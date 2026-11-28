@@ -9,7 +9,7 @@ import { useSchema } from "./schema/SchemaProvider.tsx";
 import SchemaSidebar from "./schema/SchemaSidebar.tsx";
 import SchemaSections from "./schema/SchemaSections.tsx";
 import SectionBlock from "./schema/SectionBlock.tsx";
-import LogEntryRow from "./schema/LogEntryRow.tsx";
+import LogEntryRow, { newestLogEntriesFirst } from "./schema/LogEntryRow.tsx";
 import CollapsibleSection from "./CollapsibleSection.tsx";
 import FieldInput from "./schema/FieldInput.tsx";
 import FieldValue from "./schema/FieldValue.tsx";
@@ -873,8 +873,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const logEntries = logSectionId && Array.isArray(schemaSections[logSectionId])
     ? schemaSections[logSectionId].filter((item): item is LogEntry => "body" in item)
     : [];
-  const latestLogEntry = logEntries.reduce<LogEntry | undefined>((latest, entry) =>
-    !latest || entry.date > latest.date || (entry.date === latest.date && entry.createdAt > latest.createdAt) ? entry : latest, undefined);
+  const latestLogEntry = newestLogEntriesFirst(logEntries)[0];
   const headerBadgeFields = task
     ? (["client_ref", "side", "tech_action"] as const).filter((key) => {
         const value = schemaFields[key];
