@@ -147,6 +147,20 @@ describe("schema field components", () => {
 		expect(editing).toContain("@alice");
 	});
 
+	it("shows log history newest first without changing the stored order", () => {
+		const entries = [
+			{ author: "@alice", date: "2026-10-20", createdAt: "2026-10-20T09:00:00Z", body: "Old note" },
+			{ author: "@alice", date: "2026-10-25", createdAt: "2026-10-25T08:00:00Z", body: "Earlier today" },
+			{ author: "@alice", date: "2026-10-25", createdAt: "2026-10-25T09:00:00Z", body: "Newest note" },
+			{ author: "@alice", date: "2026-10-25", createdAt: "2026-10-25T09:00:00Z", body: "Newly saved note" },
+		];
+		const html = renderToStaticMarkup(<ThemeProvider><SchemaProvider><SectionBlock sectionId="log" value={entries} mode="view" bare /></SchemaProvider></ThemeProvider>);
+		expect(html.indexOf("Newly saved note")).toBeLessThan(html.indexOf("Newest note"));
+		expect(html.indexOf("Newest note")).toBeLessThan(html.indexOf("Earlier today"));
+		expect(html.indexOf("Earlier today")).toBeLessThan(html.indexOf("Old note"));
+		expect(entries.map((entry) => entry.body)).toEqual(["Old note", "Earlier today", "Newest note", "Newly saved note"]);
+	});
+
 	it("hides empty Other content and shows preserved prose", () => {
 		expect(renderToStaticMarkup(<OtherContent other="" />)).toBe("");
 		expect(renderToStaticMarkup(<OtherContent other="Preserved note" />)).toContain("Preserved note");

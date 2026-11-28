@@ -4,6 +4,17 @@ import MermaidMarkdown from "../MermaidMarkdown.tsx";
 
 export const logRowGridClass = "grid grid-cols-[6rem_minmax(0,1fr)] sm:grid-cols-[7rem_minmax(0,1fr)]";
 
+export function newestLogEntriesFirst(entries: LogEntry[]): LogEntry[] {
+	return entries
+		.map((entry, index) => ({ entry, index }))
+		.sort((left, right) =>
+			right.entry.date.localeCompare(left.entry.date) ||
+			right.entry.createdAt.localeCompare(left.entry.createdAt) ||
+			right.index - left.index,
+		)
+		.map(({ entry }) => entry);
+}
+
 export default function LogEntryRow({ entry, preview = false }: { entry: LogEntry; preview?: boolean }) {
 	const { theme } = useTheme();
 	return <div className={logRowGridClass}>

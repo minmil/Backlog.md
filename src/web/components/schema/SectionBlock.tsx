@@ -8,7 +8,7 @@ import { useSchema } from "./SchemaProvider.tsx";
 import LanguagePill from "./LanguagePill.tsx";
 import SelectControl from "../SelectControl.tsx";
 import { FallbackLanguageCode } from "./DisplayLanguageContext.tsx";
-import LogEntryRow, { logRowGridClass } from "./LogEntryRow.tsx";
+import LogEntryRow, { newestLogEntriesFirst } from "./LogEntryRow.tsx";
 
 interface Props {
 	sectionId: string;
@@ -66,20 +66,21 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 		);
 	} else {
 		const entries = Array.isArray(value) ? value.filter((item): item is LogEntry => "body" in item) : [];
+		const orderedEntries = newestLogEntriesFirst(entries);
 		content = (
 			<div className={bare ? "" : "space-y-4"}>
-				{mode === "edit" ? <form onSubmit={(event) => { event.preventDefault(); void saveLog(); }} className={logRowGridClass}>
-					<div className="min-w-0 space-y-2 py-2 pr-3">
-						<input aria-label="Log date" type="date" className="w-full min-w-0 rounded-md border border-gray-300 bg-white px-1 py-1 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" value={date} onChange={(event) => setDate(event.target.value)} />
+				{mode === "edit" ? <form onSubmit={(event) => { event.preventDefault(); void saveLog(); }} className="mb-2 grid grid-cols-[9rem_minmax(0,1fr)] gap-4 border-b border-gray-300 pb-3 sm:grid-cols-[10.5rem_minmax(0,1fr)] dark:border-gray-600">
+					<div className="min-w-0 space-y-2 py-2">
+						<input aria-label="Log date" type="date" className="h-8 w-full min-w-0 rounded-md border border-gray-300 bg-white px-1 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" value={date} onChange={(event) => setDate(event.target.value)} />
 						<SelectControl aria-label="Log author" className="w-full" minWidthClass="w-full" triggerClassName="!h-8 !pl-2 !pr-8 !py-1 !text-[11px]" chevronClassName="!right-2" value={author} onChange={(event) => setAuthor(event.target.value)}>{schema.users.map((user) => <option key={user.handle} value={user.handle}>{user.handle}</option>)}</SelectControl>
-						<button type="submit" disabled={!body.trim() || !author || !onAppendLog || savingLog} className="h-7 w-full rounded-md bg-blue-600 px-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50 dark:bg-blue-700 dark:hover:bg-blue-600">{savingLog ? "Saving…" : "Save"}</button>
+						<button type="submit" disabled={!body.trim() || !author || !onAppendLog || savingLog} className="h-8 w-full rounded-md bg-blue-600 px-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50 dark:bg-blue-700 dark:hover:bg-blue-600">{savingLog ? "Saving…" : "Save"}</button>
 					</div>
-					<div className="min-w-0 border-l border-gray-300 py-2 pl-4 dark:border-gray-600">
-						<textarea aria-label="Log entry" value={body} onChange={(event) => { setBody(event.target.value); onLogDraftChange?.(Boolean(event.target.value.trim())); }} className="min-h-20 w-full resize-y rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" />
+					<div className="min-w-0 py-2">
+						<textarea aria-label="Log entry" value={body} onChange={(event) => { setBody(event.target.value); onLogDraftChange?.(Boolean(event.target.value.trim())); }} className="min-h-28 w-full resize-y rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" />
 						{appendError ? <p role="alert" className="text-xs text-red-600 dark:text-red-400">{appendError}</p> : null}
 					</div>
 				</form> : null}
-				{entries.map((entry, index) => bare
+				{orderedEntries.map((entry, index) => bare
 					? <LogEntryRow key={`${entry.createdAt}-${index}`} entry={entry} />
 					: <div key={`${entry.createdAt}-${index}`} className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3"><div className="text-xs text-gray-500 dark:text-gray-400">{entry.author} · {entry.date}</div><div className="prose prose-sm !max-w-none wmde-markdown" data-color-mode={theme}><MermaidMarkdown source={entry.body} /></div></div>)}
 			</div>

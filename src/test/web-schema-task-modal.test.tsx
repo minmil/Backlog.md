@@ -295,12 +295,13 @@ describe("schema task modal", () => {
 		const container = setupDom();
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.users = [{ handle: "@alice", name: "Alice", default: true }];
+		const logEntries = [
+			{ author: "@alice", date: "2026-11-10", createdAt: "2026-11-15T01:00:00.000Z", body: "Older note" },
+			{ author: "@alice", date: "2026-11-15", createdAt: "2026-11-15T00:00:00.000Z", auto: true, body: "New status" },
+		];
 		const task = {
 			id: "TASK-4", title: "Log preview", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25",
-			sections: { log: [
-				{ author: "@alice", date: "2026-11-15", createdAt: "2026-11-15T00:00:00.000Z", auto: true, body: "New status" },
-				{ author: "@alice", date: "2026-11-10", createdAt: "2026-11-15T01:00:00.000Z", body: "Older note" },
-			] },
+			sections: { log: logEntries },
 		} as Task;
 		const patches: SchemaTaskWrite[] = [];
 		apiClient.patchSchemaTask = async (_id, patch) => { patches.push(patch); return task; };
@@ -313,6 +314,7 @@ describe("schema task modal", () => {
 		await act(async () => { logSection?.querySelector("summary")?.click(); });
 		expect(logSection?.open).toBe(true);
 		expect(logSection?.querySelector("form")?.nextElementSibling?.textContent).toContain("New status");
+		expect(logSection?.textContent?.indexOf("New status")).toBeLessThan(logSection?.textContent?.indexOf("Older note") ?? 0);
 		const body = logSection?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Log entry"]');
 		const date = logSection?.querySelector<HTMLInputElement>('input[aria-label="Log date"]')?.value;
 		await act(async () => { if (body) setNativeInputValue(body, "Newest note"); });
@@ -321,5 +323,9 @@ describe("schema task modal", () => {
 		await act(async () => { logSection?.querySelector<HTMLButtonElement>('form button[type="submit"]')?.click(); });
 		expect(patches).toEqual([{ log: { section: "log", body: "Newest note", author: "@alice", date } }]);
 		expect(body?.value).toBe("");
+		const refreshedTask = { ...task, sections: { log: [...logEntries, { author: "@alice", date: date ?? "", createdAt: `${date}T12:00:00.000Z`, body: "Newest note" }] } } as Task;
+		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={refreshedTask} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
+		const refreshedLog = Array.from(container.querySelectorAll("details")).find((details) => details.querySelector("summary")?.textContent?.includes("Log"));
+		expect(refreshedLog?.querySelector("form")?.nextElementSibling?.textContent).toContain("Newest note");
 	});
 });
