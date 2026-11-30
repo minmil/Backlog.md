@@ -5,7 +5,7 @@ import { Core } from "../index.ts";
 import { MilestoneHandlers } from "../mcp/tools/milestones/handlers.ts";
 import type { CallToolResult } from "../mcp/types.ts";
 import { getTestCliPath } from "./test-cli.ts";
-import { createUniqueTestDir, initializeTestProject, safeCleanup } from "./test-utils.ts";
+import { createUniqueTestDir, initializeTestProject, safeCleanup, updateTestTaskSchema } from "./test-utils.ts";
 
 const cliPath = getTestCliPath();
 
@@ -40,6 +40,25 @@ describe("CLI milestone management", () => {
 		TEST_DIR = createUniqueTestDir("test-cli-milestone-management");
 		cleanupDirs = [TEST_DIR];
 		await setupProject(TEST_DIR, "CLI Milestone Management Project");
+	});
+
+	it("counts the configured final status in milestone lists", async () => {
+		const core = new Core(TEST_DIR);
+		await updateTestTaskSchema(core.filesystem, (schema) => {
+			const status = schema.fields.status;
+			if (status?.type === "enum") status.values = ["To Do", "Done", "Closed"];
+		});
+
+		await $`bun ${cliPath} milestone add "Release"`.cwd(TEST_DIR).quiet();
+		await $`bun ${cliPath} task create "Task" --milestone m-0 --status Done --plain`.cwd(TEST_DIR).quiet();
+		const active = await $`bun ${cliPath} milestone list --plain --show-completed`.cwd(TEST_DIR).text();
+		expect(active).toContain("Active milestones (1):");
+		expect(active).toContain("m-0: Release (0/1 done)");
+
+		await $`bun ${cliPath} task edit task-1 --status Closed --plain`.cwd(TEST_DIR).quiet();
+		const completed = await $`bun ${cliPath} milestone list --plain --show-completed`.cwd(TEST_DIR).text();
+		expect(completed).toContain("Completed milestones (1):");
+		expect(completed).toContain("m-0: Release (1/1 done)");
 	});
 
 	afterEach(async () => {

@@ -8,7 +8,6 @@ export {
 	collectArchivedMilestoneKeys,
 	collectMilestoneIds,
 	getMilestoneLabel,
-	isDoneStatus,
 	milestoneKey,
 	normalizeMilestoneName,
 	validateMilestoneName,
