@@ -360,6 +360,10 @@ Run `backlog config` with no arguments to launch the interactive wizard (the sam
 
 For filesystem-only projects (`backlog init --no-git`), the saved config forces `checkActiveBranches=false`, `remoteOperations=false`, and `autoCommit=false` so CLI, Web, and MCP local-file workflows do not depend on a Git repository.
 
+### Milestone completion
+
+Milestone progress counts tasks in the last status listed under `fields.status.values` in `backlog/task-schema.yml`. When every task in a milestone has that status, the milestone is complete. For example, with `values: [Not Started, In Progress, Closed]`, only `Closed` tasks count toward progress. If the status field also has `outcomes`, those values describe why a task closed; they do not change milestone progress.
+
 ### Definition of Done defaults
 
 Set project-wide DoD items with `backlog config` (or during `backlog init` advanced setup), in the Web UI (Settings → Definition of Done Defaults), or by editing the project config file directly:

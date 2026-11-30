@@ -1,4 +1,5 @@
 import type { Milestone, MilestoneBucket, MilestoneSummary, Task } from "../types/index.ts";
+import { isTerminalStatus } from "../utils/terminal-status.ts";
 
 const NO_MILESTONE_KEY = "__none";
 
@@ -258,14 +259,6 @@ export function getMilestoneLabel(milestoneId: string | undefined, milestoneEnti
 }
 
 /**
- * Check if a status represents a "done" state
- */
-export function isDoneStatus(status?: string | null): boolean {
-	const normalized = (status ?? "").toLowerCase();
-	return normalized.includes("done") || normalized.includes("complete");
-}
-
-/**
  * Create a milestone bucket for a given milestone
  */
 function createBucket(
@@ -290,7 +283,7 @@ function createBucket(
 		counts[status] = (counts[status] ?? 0) + 1;
 	}
 
-	const doneCount = bucketTasks.filter((t) => isDoneStatus(t.status)).length;
+	const doneCount = bucketTasks.filter((t) => isTerminalStatus(t.status, statuses)).length;
 	const progress = bucketTasks.length > 0 ? Math.round((doneCount / bucketTasks.length) * 100) : 0;
 	const isCompleted = bucketTasks.length > 0 && doneCount === bucketTasks.length;
 

@@ -19,12 +19,12 @@ const makeTask = (overrides: Partial<Task>): Task => ({
 	...overrides,
 });
 
-const renderMilestonesPage = (tasks: Task[]) =>
+const renderMilestonesPage = (tasks: Task[], configuredStatuses = statuses) =>
 	renderToString(
 		<MemoryRouter>
 			<MilestonesPage
 				tasks={tasks}
-				statuses={statuses}
+				statuses={configuredStatuses}
 				milestoneEntities={milestones}
 				archivedMilestones={[]}
 				onEditTask={() => {}}
@@ -52,16 +52,35 @@ describe("MilestonesPage unassigned filtering", () => {
 		expect(html).toContain("Milestone active");
 	});
 
-	it("shows an empty state when all unassigned tasks are done", () => {
+	it("shows an empty state when all unassigned tasks have the final status", () => {
 		const html = renderMilestonesPage([
 			makeTask({ id: "task-1", title: "Done unassigned", status: "Done" }),
-			makeTask({ id: "task-2", title: "Complete unassigned", status: "Complete" }),
+			makeTask({ id: "task-2", title: "Another done unassigned", status: "Done" }),
 		]);
 
 		expect(html).toContain("No active unassigned tasks. Completed tasks are hidden.");
 		expect(html).not.toContain("Done unassigned");
-		expect(html).not.toContain("Complete unassigned");
+		expect(html).not.toContain("Another done unassigned");
 		expect(getUnassignedCount(html)).toBe("0");
+	});
+
+	it("uses the configured final status for progress and unassigned rows", () => {
+		const html = renderMilestonesPage(
+			[
+				makeTask({ id: "task-1", title: "Done unassigned", status: "Done" }),
+				makeTask({ id: "task-2", title: "Closed unassigned", status: "Closed" }),
+				makeTask({ id: "task-3", title: "Done milestone", milestone: "m-1", status: "Done" }),
+				makeTask({ id: "task-4", title: "Closed milestone", milestone: "m-1", status: "Closed" }),
+			],
+			["To Do", "Done", "Closed"],
+		);
+
+		expect(getUnassignedCount(html)).toBe("1");
+		expect(html).toContain("Done unassigned");
+		expect(html).not.toContain("Closed unassigned");
+		expect(html).toContain("50%");
+		expect(html).toMatch(/line-through[^>]*>Closed milestone/);
+		expect(html).not.toMatch(/line-through[^>]*>Done milestone/);
 	});
 
 	it("keeps milestone-assigned groups rendering with existing behavior", () => {

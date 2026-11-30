@@ -47,6 +47,29 @@ describe("buildMilestoneBuckets", () => {
 		expect(m1?.isCompleted).toBe(true);
 	});
 
+	it("counts only the configured final status as completed", () => {
+		const milestoneTasks = [
+			makeTask({ id: "task-1", milestone: "M1", status: "Done" }),
+			makeTask({ id: "task-2", milestone: "M1", status: "Closed" }),
+		];
+		const milestones: Milestone[] = [{ id: "M1", title: "M1", description: "", rawContent: "" }];
+		const statuses = ["To Do", "Done", "Closed"];
+
+		const partial = buildMilestoneBuckets(milestoneTasks, milestones, statuses).find((bucket) => bucket.label === "M1");
+		expect(partial?.doneCount).toBe(1);
+		expect(partial?.progress).toBe(50);
+		expect(partial?.isCompleted).toBe(false);
+
+		const completed = buildMilestoneBuckets(
+			milestoneTasks.map((task) => ({ ...task, status: "Closed" })),
+			milestones,
+			statuses,
+		).find((bucket) => bucket.label === "M1");
+		expect(completed?.doneCount).toBe(2);
+		expect(completed?.progress).toBe(100);
+		expect(completed?.isCompleted).toBe(true);
+	});
+
 	it("keeps active milestones when archived titles are reused", () => {
 		const tasks = [makeTask({ id: "task-1", milestone: "m-2", status: "To Do" })];
 		const milestones: Milestone[] = [
