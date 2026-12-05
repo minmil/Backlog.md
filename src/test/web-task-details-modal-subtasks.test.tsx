@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { JSDOM } from "jsdom";
 import { renderToString } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import type { Task } from "../types/index.ts";
 import type { TaskSchema } from "../schema/types.ts";
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
+import { buildDependencyGraph } from "../utils/dependency-graph.ts";
 import { TaskDetailsModal } from "../web/components/TaskDetailsModal";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 import { ThemeProvider } from "../web/contexts/ThemeContext";
@@ -47,18 +49,20 @@ const makeTask = (id: string, status: string, parentTaskId?: string, title?: str
 const renderModal = (task: Task, availableTasks: Task[], schema = getDefaultTaskSchema()) => {
 	setupDom();
 	return renderToString(
-		<ThemeProvider>
-			<SchemaProvider initialSchema={schema}>
-			<TaskDetailsModal
-				task={task}
-				isOpen={true}
-				onClose={() => {}}
-				availableTasks={availableTasks}
-				availableStatuses={STATUSES}
-				onNavigateToTask={() => {}}
-			/>
-			</SchemaProvider>
-		</ThemeProvider>,
+		<MemoryRouter>
+			<ThemeProvider>
+				<SchemaProvider initialSchema={schema}>
+					<TaskDetailsModal
+						task={task}
+						isOpen={true}
+						onClose={() => {}}
+						availableTasks={availableTasks}
+						availableStatuses={STATUSES}
+						onNavigateToTask={() => {}}
+					/>
+				</SchemaProvider>
+			</ThemeProvider>
+		</MemoryRouter>,
 	);
 };
 
@@ -98,28 +102,47 @@ describe("Web task details modal subtask hierarchy", () => {
 		expect(document.querySelector("h2#modal-title")?.textContent).toBe("T-2 | Task TASK-2");
 	});
 
-	it("shows a relationship map after acceptance criteria with IDs, titles, statuses, and arrows", () => {
+	it("centers the task among its direct relationships with matching cards", () => {
 		const tasks = nestedCorpus();
-		const child = { ...tasks[6]!, dependencies: ["TASK-2.1"], acceptanceCriteriaItems: [{ index: 1, text: "Check the map", checked: false }] };
-		const html = renderModal(child, tasks);
+		const child = { ...tasks[6]!, dependencies: ["TASK-2.1"], fieldValues: { client_ref: "C-042" }, acceptanceCriteriaItems: [{ index: 1, text: "Check the map", checked: false }] };
+		const dependent = { ...tasks[5]!, dependencies: [child.id] };
+		const corpus = [...tasks.slice(0, 5), dependent, child, ...tasks.slice(7)];
+		const childWithGraph = { ...child, dependencyGraph: buildDependencyGraph(child, { tasks: corpus, statuses: STATUSES }) };
+		const schema: TaskSchema = structuredClone(getDefaultTaskSchema());
+		schema.fields.client_ref = { type: "sequence", label: "Client ref", scope: "status", prefixes: { "To Do": "C" }, pad: 3 };
+		schema.ui.board.card_id_field = "client_ref";
+		const html = renderModal(childWithGraph, corpus, schema);
 		expect(html.indexOf("data-relationship-map")).toBeGreaterThan(html.indexOf("Check the map"));
 		const map = new JSDOM(html).window.document.querySelector("[data-relationship-map]");
-		expect(map?.textContent).toContain("Parent with six children");
-		expect(map?.textContent).toContain("Child that has children");
-		expect(map?.textContent).toContain("↑ parent");
-		expect(map?.textContent).toContain("↓ subtask");
-		expect(map?.textContent).toContain("← depends on");
-		expect(map?.textContent).toContain("TASK-2.1");
-		expect(map?.textContent).toContain("In Progress");
+		for (const role of ["parent", "prerequisite", "current", "dependent", "subtask"]) {
+			expect(map?.querySelector(`[data-task-map-lane="${role}"]`)).not.toBeNull();
+		}
+		const current = map?.querySelector('[data-task-map-role="current"]');
+		expect(current?.textContent).toContain("T-2.6 | C-042 | Child that has children");
+		expect(current?.getAttribute("aria-current")).toBe("page");
+		expect(current?.className).toContain("border-blue-500");
+		expect(map?.querySelector('[data-task-map-role="prerequisite"]')?.textContent).toContain("T-2.1 | Task TASK-2.1");
+		expect(map?.querySelector('[data-task-map-role="dependent"]')?.textContent).toContain("T-2.5 | Task TASK-2.5");
+		expect(map?.querySelectorAll("button[data-task-map-role]").length).toBeGreaterThan(4);
 	});
 
-	it("omits both sections for a task with no parent and no children", () => {
+	it("shows unresolved prerequisites without a navigation action", () => {
+		const task = { ...makeTask("TASK-2", "To Do"), dependencies: ["TASK-404"] };
+		const map = new JSDOM(renderModal(task, [task])).window.document.querySelector("[data-relationship-map]");
+		const missing = map?.querySelector<HTMLButtonElement>('[data-task-map-role="prerequisite"]');
+		expect(missing?.disabled).toBe(true);
+		expect(missing?.textContent).toContain("T-404 | Unknown task");
+	});
+
+	it("keeps the current task centered when it has no relationships", () => {
 		const tasks = [makeTask("TASK-1", "To Do"), makeTask("TASK-9", "Done")];
 		const html = renderModal(tasks[0] as Task, tasks);
+		const map = new JSDOM(html).window.document.querySelector("[data-relationship-map]");
 
+		expect(map?.querySelectorAll("button[data-task-map-role]")).toHaveLength(1);
+		expect(map?.querySelector('[data-task-map-role="current"]')?.textContent).toContain("T-1 | Task TASK-1");
 		expect(html).not.toContain("data-subtask-list");
 		expect(html).not.toContain("data-parent-task-id");
-		expect(html).not.toContain("Subtasks");
 	});
 
 	it("lists direct children with their ids and titles", () => {
