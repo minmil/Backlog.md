@@ -898,7 +898,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
         refreshAfterCommentChange();
         onClose();
       }}
-      title={isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <>{displayId}{cardIdValue && cardIdValue !== displayId ? <span className="ml-2 font-mono text-sm text-blue-700 dark:text-blue-300" data-card-id-field={cardIdField}>· {cardIdValue}</span> : null} — <TaskDisplayTitle task={task} /></>}
+      title={isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <>{displayId}{cardIdValue && cardIdValue !== displayId ? <> | <span className="text-blue-700 dark:text-blue-300" data-card-id-field={cardIdField}>{cardIdValue}</span></> : null} | <TaskDisplayTitle task={task} /></>}
       subtitle={headerBadgeFields.length ? headerBadgeFields.map((key) => (
         <FieldValue key={key} fieldKey={key} value={schemaFields[key]} variant="card" />
       )) : undefined}

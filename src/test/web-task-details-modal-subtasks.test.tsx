@@ -86,8 +86,16 @@ describe("Web task details modal subtask hierarchy", () => {
 		const task = { ...makeTask("TASK-2", "To Do"), fieldValues: { client_ref: "C-042" } };
 		const html = renderModal(task, [task], schema);
 		const document = new JSDOM(html).window.document;
-		expect(document.querySelector("h2#modal-title")?.textContent).toContain("T-2· C-042 — Task TASK-2");
-		expect(document.querySelector('[data-card-id-field="client_ref"]')?.textContent).toContain("C-042");
+		expect(document.querySelector("h2#modal-title")?.textContent).toBe("T-2 | C-042 | Task TASK-2");
+		const cardId = document.querySelector('[data-card-id-field="client_ref"]');
+		expect(cardId?.textContent).toBe("C-042");
+		expect(cardId?.className).not.toMatch(/text-(xs|sm|lg|xl)/);
+	});
+
+	it("separates the task ID and title when no client reference is configured", () => {
+		const task = makeTask("TASK-2", "To Do");
+		const document = new JSDOM(renderModal(task, [task])).window.document;
+		expect(document.querySelector("h2#modal-title")?.textContent).toBe("T-2 | Task TASK-2");
 	});
 
 	it("shows a relationship map after acceptance criteria with IDs, titles, statuses, and arrows", () => {
