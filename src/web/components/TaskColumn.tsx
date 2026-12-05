@@ -359,7 +359,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
           >
             {/* Drop indicator for before this task */}
             {dropPosition?.index === index && dropPosition.position === 'before' && (
-              <div className="h-1 bg-blue-500 rounded-full mb-2 animate-pulse" />
+              <div className="h-1 bg-blue-500 rounded-circle mb-2 animate-pulse" />
             )}
             
             <TaskCard
@@ -411,7 +411,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
             
             {/* Drop indicator for after this task */}
             {dropPosition?.index === index && dropPosition.position === 'after' && (
-              <div className="h-1 bg-blue-500 rounded-full mt-2 animate-pulse" />
+              <div className="h-1 bg-blue-500 rounded-circle mt-2 animate-pulse" />
             )}
           </div>
         ))}

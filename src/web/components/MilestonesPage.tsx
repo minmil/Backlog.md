@@ -11,6 +11,7 @@ import StoredDate from "./StoredDate";
 import { useSchema } from "./schema/SchemaProvider.tsx";
 import { milestoneTerminology } from "../utils/milestone-terminology.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
+import { taskFieldWidth } from "./task-table-layout.ts";
 
 type RemoveTaskHandling = "clear" | "reassign";
 
@@ -62,6 +63,18 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 }) => {
 	const { schema } = useSchema();
 	const milestoneTerms = milestoneTerminology(schema);
+	const columns = schema.ui.milestones.row.filter((key) => key !== "id" && key !== "title" && schema.fields[key] && !schema.fields[key]?.hidden);
+	const gridTemplateColumns = `1.5rem 6rem minmax(12rem, 1fr) ${columns.map((key) => taskFieldWidth(key, schema)).join(" ")}`;
+	const taskTableMinWidth = `calc(${21 + (columns.length + 2) * 0.75}rem${columns.map((key) => ` + ${taskFieldWidth(key, schema)}`).join("")})`;
+	const renderTaskTableHeader = () => <div
+		className="grid gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+		style={{ gridTemplateColumns, minWidth: taskTableMinWidth }}
+	>
+		<div className="w-6" />
+		<div>ID</div>
+		<div>Title</div>
+		{columns.map((key) => <div key={key} className={key === "status" || key === "priority" ? "text-center" : undefined}>{schema.fields[key]?.label ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`}</div>)}
+	</div>;
 	const [newMilestone, setNewMilestone] = useState("");
 	const [newMilestoneDueDate, setNewMilestoneDueDate] = useState("");
 	const [error, setError] = useState<string | null>(null);
@@ -531,7 +544,7 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 
 					{/* Progress bar - only for non-empty */}
 					{!isEmpty && (
-						<div className="mt-3 w-full h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+						<div className="mt-3 w-full h-2 rounded-circle bg-gray-200 dark:bg-gray-700 overflow-hidden">
 							<div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${progress}%` }} />
 						</div>
 					)}
@@ -544,7 +557,7 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 								if (count === 0) return null;
 								return (
 									<span key={status} className={`inline-flex items-center gap-1.5 ${getInlineStatusClass(status)}`}>
-										<span className="h-2 w-2 rounded-full" style={{ backgroundColor: getStatusDotColor(status) }} />
+										<span className="h-2 w-2 rounded-circle" style={{ backgroundColor: getStatusDotColor(status) }} />
 										{count} {status}
 									</span>
 								);
@@ -624,6 +637,8 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 					{/* Task list */}
 					{isExpanded && !isEmpty && (
 						<div id={listId} className="mt-4 rounded-md border border-gray-200 dark:border-gray-700 overflow-hidden">
+							<div className="overflow-x-auto">
+							{renderTaskTableHeader()}
 							<div className="divide-y divide-gray-200 dark:divide-gray-700">
 								{sortedTasks.slice(0, 10).map((task) => {
 									return (
@@ -631,14 +646,19 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 											key={task.id}
 											task={task}
 											isDone={isTerminalStatus(task.status, statuses)}
-											statusBadgeClass={getStatusBadgeClass(task.status)}
-											priorityBadgeClass={getPriorityBadgeClass(task.priority)}
+											columns={columns}
+											gridTemplateColumns={gridTemplateColumns}
+											minWidth={taskTableMinWidth}
+											dateFormat={dateFormat}
+											statusColor={getStatusBadgeClass}
+											priorityColor={getPriorityBadgeClass}
 											onEditTask={onEditTask}
 											onDragStart={handleDragStart}
 											onDragEnd={handleDragEnd}
 										/>
 									);
 								})}
+							</div>
 							</div>
 							{sortedTasks.length > 10 && (
 								<div className="px-3 py-2 text-xs text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-700">
@@ -700,14 +720,8 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 								<>
 									{/* Table */}
 									<div className="rounded-md border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-800">
-										{/* Table header */}
-										<div className="grid grid-cols-[auto_auto_1fr_auto_auto] gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-											<div className="w-6" /> {/* Drag handle column */}
-											<div className="w-24">ID</div>
-											<div>Title</div>
-											<div className="text-center w-24">Status</div>
-											<div className="text-center w-20">Priority</div>
-										</div>
+										<div className="overflow-x-auto">
+										{renderTaskTableHeader()}
 
 										{/* Table rows */}
 										<div className="divide-y divide-gray-200 dark:divide-gray-700">
@@ -716,13 +730,18 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 													key={task.id}
 													task={task}
 													isDone={isTerminalStatus(task.status, statuses)}
-													statusBadgeClass={getStatusBadgeClass(task.status)}
-													priorityBadgeClass={getPriorityBadgeClass(task.priority)}
+													columns={columns}
+													gridTemplateColumns={gridTemplateColumns}
+													minWidth={taskTableMinWidth}
+													dateFormat={dateFormat}
+													statusColor={getStatusBadgeClass}
+													priorityColor={getPriorityBadgeClass}
 													onEditTask={onEditTask}
 													onDragStart={handleDragStart}
 													onDragEnd={handleDragEnd}
 												/>
 											))}
+										</div>
 										</div>
 
 										{/* Footer with show more/less */}

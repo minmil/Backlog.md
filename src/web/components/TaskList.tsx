@@ -29,6 +29,7 @@ import StoredDate from "./StoredDate";
 import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from "./AcceptanceCriteriaProgress";
 import LabelFilterDropdown from "./LabelFilterDropdown";
 import { SuccessToast } from "./SuccessToast";
+import { PILL_CLASS, taskFieldWidth } from "./task-table-layout.ts";
 
 interface TaskListProps {
 	onEditTask: (task: Task) => void;
@@ -47,12 +48,6 @@ interface TaskListProps {
 
 type TaskSortColumn = string;
 type SortDirection = "asc" | "desc";
-
-// Column widths in rem, in render order: ID, Title, Status, Priority, Ordinal, Labels,
-// Assignee, Milestone, Created. Each metadata column is sized to the wider of its header
-// label and its cell content; Title is the one flexible column (null) and absorbs whatever
-// the content area has left, so the table fits a laptop viewport instead of overflowing it.
-const FIELD_WIDTHS_REM: Record<string, number> = { status: 6.5, priority: 6.5, ordinal: 6, labels: 8, assignee: 6.5, milestone: 8, created_date: 6 };
 
 // Below this the table scrolls horizontally rather than crushing the columns.
 const TASK_TITLE_MIN_WIDTH_REM = 12;
@@ -128,20 +123,17 @@ const TaskList: React.FC<TaskListProps> = ({
 }) => {
 	const { schema, registry } = useSchema();
 	const milestoneTerms = milestoneTerminology(schema);
-	const { resolve: resolveDisplayField, title: displayTitle, showFallback, lang: displayLang } = useTaskDisplay();
+	const { resolve: resolveDisplayField, title: displayTitle, showFallback, fieldValue, lang: displayLang } = useTaskDisplay();
 	const configuredColumnKeys = schema.ui.task_list.columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"));
 	const columnKeys = configuredColumnKeys.includes("id") || configuredColumnKeys.includes("title")
 		? configuredColumnKeys
 		: ["id", "title", ...configuredColumnKeys];
 	const filterKeys = schema.ui.task_list.filters.filter((key) => schema.fields[key] && !schema.fields[key]?.hidden);
 	const customFilterKeys = filterKeys.filter((key) => !["status", "priority", "milestone", "labels"].includes(key));
-	const columnWidths = columnKeys.map((key) => key === "id" ? 6 : key === "title" ? null : FIELD_WIDTHS_REM[key] ?? 8);
-	const tableMinWidth = columnWidths.reduce<number>((total, width) => total + (width ?? TASK_TITLE_MIN_WIDTH_REM), 0);
-	const fieldValue = (task: Task, key: string): RegistryFieldValue | undefined => {
-		if (schema.fields[key]?.lang || registry.translationGroup(key).length > 1) return resolveDisplayField(task, key).value;
-		const supplied = (task as Task & { fields?: Record<string, RegistryFieldValue> }).fields;
-		return supplied?.[key] ?? registry.getField(task, key);
-	};
+	const columnWidths = columnKeys.map((key) => key === "id" ? "6rem" : key === "title" ? null : taskFieldWidth(key, schema));
+	const tableMinWidth = columnWidths.every((width) => width === null || width.endsWith("rem"))
+		? `${columnWidths.reduce((total, width) => total + (width === null ? TASK_TITLE_MIN_WIDTH_REM : Number.parseFloat(width)), 0)}rem`
+		: `calc(${TASK_TITLE_MIN_WIDTH_REM}rem + ${columnWidths.filter((width) => width !== null).join(" + ")})`;
 	const [searchParams, setSearchParams] = useSearchParams();
 	const priorityOrder = availablePriorities?.length ? availablePriorities : (schema.fields.priority?.values ?? []);
 	const statusOptions = useMemo(
@@ -653,7 +645,7 @@ const TaskList: React.FC<TaskListProps> = ({
 	};
 
 	const renderSortableHeader = (label: string, column: TaskSortColumn) => (
-		<th key={column} className="px-3 py-2" aria-sort={getSortAriaValue(column)}>
+		<th key={column} className={`px-3 py-2 ${column === "status" || column === "priority" ? "text-center" : ""}`} aria-sort={getSortAriaValue(column)}>
 			<button
 				type="button"
 				onClick={() => handleSortChange(column)}
@@ -669,7 +661,7 @@ const TaskList: React.FC<TaskListProps> = ({
 		<colgroup>
 			{columnWidths.map((width, index) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: the column order follows the schema
-				<col key={index} style={width === null ? undefined : { width: `${width}rem` }} />
+				<col key={index} style={width === null ? undefined : { width }} />
 			))}
 		</colgroup>
 	);
@@ -693,8 +685,8 @@ const TaskList: React.FC<TaskListProps> = ({
 	const renderFieldCell = (task: Task, key: string) => {
 		const value = fieldValue(task, key);
 		const display = resolveDisplayField(task, key);
-		if (key === "status") return <td key={key} className="px-3 py-2.5"><span className={`inline-flex rounded-circle px-2 py-0.5 text-[11px] font-medium ${getStatusColor(String(value ?? ""))}`}>{value}</span></td>;
-		if (key === "priority") return <td key={key} className="px-3 py-2.5">{value ? <span className={`inline-flex rounded-circle px-2 py-0.5 text-[11px] font-medium ${getPriorityColor(String(value))}`}>{formatPriorityLabel(String(value), priorityOrder)}</span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
+		if (key === "status") return <td key={key} className="px-3 py-2.5 text-center"><span className={`${PILL_CLASS} ${getStatusColor(String(value ?? ""))}`}>{value}</span></td>;
+		if (key === "priority") return <td key={key} className="px-3 py-2.5 text-center">{value ? <span className={`${PILL_CLASS} ${getPriorityColor(String(value))}`}>{formatPriorityLabel(String(value), priorityOrder)}</span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
 		if (key === "ordinal") return <td key={key} className="px-3 py-2.5 text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap">{value ?? <span className="text-gray-300 dark:text-gray-600">—</span>}</td>;
 		if (key === "labels" && Array.isArray(value)) return <td key={key} className="px-3 py-2.5">{value.length ? <div className="flex items-center gap-1 min-w-0">{value.slice(0, 2).map((label) => <span key={label} className="inline-flex max-w-[7rem] truncate rounded-circle bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700 dark:bg-gray-700 dark:text-gray-200" title={label}>{label}</span>)}{value.length > 2 && <span className="text-[11px] text-gray-500 dark:text-gray-400">+{value.length - 2}</span>}</div> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
 		if (key === "assignee" && Array.isArray(value)) return <td key={key} className="px-3 py-2.5">{value.length ? <div className="flex items-center gap-1.5">{value.slice(0, 2).map((assignee) => <span key={assignee} title={assignee} className="inline-flex h-6 w-6 items-center justify-center rounded-circle bg-blue-100 text-[10px] font-semibold text-blue-700 dark:bg-blue-900/50 dark:text-blue-200">{getAssigneeInitials(assignee)}</span>)}{value.length > 2 && <span className="text-[11px] text-gray-500 dark:text-gray-400">+{value.length - 2}</span>}</div> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
@@ -808,7 +800,7 @@ const TaskList: React.FC<TaskListProps> = ({
 				<div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
 					<div className="sticky top-0 z-10 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/95 backdrop-blur supports-[backdrop-filter]:bg-gray-50/90 supports-[backdrop-filter]:dark:bg-gray-700/85">
 						<div ref={tableHeaderScrollRef} className="overflow-x-auto" style={{ overflowY: "hidden" }}>
-							<table className="w-full table-fixed border-collapse" style={{ minWidth: `${tableMinWidth}rem` }}>
+							<table className="w-full table-fixed border-collapse" style={{ minWidth: tableMinWidth }}>
 								{renderColumnGroup()}
 								<thead>
 									<tr className="text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-300">
@@ -819,7 +811,7 @@ const TaskList: React.FC<TaskListProps> = ({
 						</div>
 					</div>
 					<div ref={tableBodyScrollRef} className="overflow-x-auto" style={{ overflowY: "hidden" }}>
-						<table className="w-full table-fixed border-collapse" style={{ minWidth: `${tableMinWidth}rem` }}>
+						<table className="w-full table-fixed border-collapse" style={{ minWidth: tableMinWidth }}>
 							{renderColumnGroup()}
 							<tbody className="divide-y divide-gray-200 dark:divide-gray-700">
 								{visibleTasks.map((task) => {

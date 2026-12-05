@@ -1,5 +1,6 @@
 import type React from "react";
 import { formatPriorityLabel } from "../../../utils/priority-config.ts";
+import { PILL_CLASS } from "../task-table-layout.ts";
 
 const PALETTES = [
 	"bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
@@ -54,10 +55,12 @@ export default function EnumBadge({
 			data-task-project={fieldKey === "project" ? value : undefined}
 			title={`${fieldKey}: ${value}`}
 			className={fieldKey === "priority"
-				? `inline-flex max-w-full items-center rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors duration-200 ${priorityStyle[value.toLowerCase()] ?? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200"} ${className}`
-				: `inline-flex max-w-full items-center rounded-full px-2 py-0.5 text-[10px] font-semibold leading-4 ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index ?? 0]} ${className}`}
+				? `${PILL_CLASS} transition-colors duration-200 ${priorityStyle[value.toLowerCase()] ?? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200"} ${className}`
+				: fieldKey === "status"
+					? `${PILL_CLASS} ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index ?? 0]} ${className}`
+					: `inline-flex max-w-full items-center rounded-circle px-2 py-0.5 text-[10px] font-semibold leading-4 ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index ?? 0]} ${className}`}
 		>
-			<span className="truncate">{fieldKey === "priority" ? value.toLowerCase() === "medium" ? "Med" : formatPriorityLabel(value) : value}</span>
+			<span className={fieldKey === "priority" || fieldKey === "status" ? undefined : "truncate"}>{fieldKey === "priority" ? value.toLowerCase() === "medium" ? "Med" : formatPriorityLabel(value) : value}</span>
 		</span>
 	);
 }

@@ -217,7 +217,7 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
 				{steps.map((step, index) => (
 					<div key={step} className="flex items-center">
 						<div
-							className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
+							className={`w-8 h-8 rounded-circle flex items-center justify-center text-sm font-medium ${
 								index <= currentIndex
 									? "bg-blue-500 dark:bg-blue-600 text-white"
 									: "bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
@@ -931,7 +931,7 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
 			<div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-8 max-w-2xl w-full">
 				{/* Header */}
 				<div className="text-center mb-6">
-					<div className="inline-flex items-center justify-center w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-full mb-3">
+					<div className="inline-flex items-center justify-center w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-circle mb-3">
 						<svg
 							className="w-6 h-6 text-blue-600 dark:text-blue-400"
 							fill="none"

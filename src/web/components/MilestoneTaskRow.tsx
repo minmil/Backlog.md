@@ -1,12 +1,21 @@
 import React from "react";
 import type { Task } from "../../types";
-import TaskDisplayTitle from "./schema/TaskDisplayTitle.tsx";
+import { formatPriorityLabel } from "../../utils/priority-config.ts";
+import { PILL_CLASS } from "./task-table-layout.ts";
+import FieldValue from "./schema/FieldValue.tsx";
+import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
+import { FallbackLanguageCode } from "./schema/DisplayLanguageContext.tsx";
+import { useSchema } from "./schema/SchemaProvider.tsx";
 
 interface MilestoneTaskRowProps {
 	task: Task;
 	isDone: boolean;
-	statusBadgeClass: string;
-	priorityBadgeClass: string;
+	columns: string[];
+	gridTemplateColumns: string;
+	minWidth: string;
+	dateFormat?: string;
+	statusColor: (status: string) => string;
+	priorityColor: (priority?: string) => string;
 	onEditTask: (task: Task) => void;
 	onDragStart: (event: React.DragEvent, task: Task) => void;
 	onDragEnd: (event: React.DragEvent) => void;
@@ -24,53 +33,37 @@ const DragHandle = () => (
 );
 
 const MilestoneTaskRow: React.FC<MilestoneTaskRowProps> = ({
-	task,
-	isDone,
-	statusBadgeClass,
-	priorityBadgeClass,
-	onEditTask,
-	onDragStart,
-	onDragEnd,
-}) => (
-	<div
+	task, isDone, columns, gridTemplateColumns, minWidth, dateFormat, statusColor, priorityColor,
+	onEditTask, onDragStart, onDragEnd,
+}) => {
+	const { schema } = useSchema();
+	const { fieldValue, resolve, showFallback } = useTaskDisplay();
+	return <div
 		draggable
 		onDragStart={(event) => onDragStart(event, task)}
 		onDragEnd={onDragEnd}
 		onClick={() => onEditTask(task)}
-		className="group grid grid-cols-[auto_auto_1fr_auto_auto] gap-3 items-center px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
+		className="group grid gap-3 items-center px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
+		style={{ gridTemplateColumns, minWidth }}
 	>
-		<div className="w-6 flex justify-center opacity-40 group-hover:opacity-100 transition-opacity">
-			<DragHandle />
-		</div>
-
-		<div className={`w-24 text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap ${isDone ? "opacity-60" : ""}`}>
-			{task.id}
-		</div>
-
-		<div className={`min-w-0 overflow-hidden ${isDone ? "opacity-60" : ""}`}>
-			<span
-				className={`text-sm truncate block whitespace-nowrap ${
-					isDone ? "line-through text-gray-500" : "text-gray-900 dark:text-gray-100"
-				}`}
-			>
+		<div className="w-6 flex justify-center opacity-40 group-hover:opacity-100 transition-opacity"><DragHandle /></div>
+		<div className={`text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap ${isDone ? "opacity-60" : ""}`}>{task.id}</div>
+		<div className="min-w-0 overflow-hidden">
+			<span className={`text-sm truncate block whitespace-nowrap ${isDone ? "line-through text-gray-500 opacity-60" : "text-gray-900 dark:text-gray-100"}`}>
 				<TaskDisplayTitle task={task} />
 			</span>
 		</div>
-
-		<div className="w-24 flex justify-center">
-			<span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${statusBadgeClass}`}>{task.status}</span>
-		</div>
-
-		<div className="w-20 flex justify-center">
-			{task.priority ? (
-				<span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${priorityBadgeClass}`}>
-					{task.priority}
-				</span>
-			) : (
-				<span className="text-xs text-gray-300 dark:text-gray-600">—</span>
-			)}
-		</div>
-	</div>
-);
+		{columns.map((key) => {
+			const value = fieldValue(task, key);
+			const centered = key === "status" || key === "priority";
+			const display = resolve(task, key);
+			return <div key={key} className={`${centered ? "text-center" : "text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap"} ${isDone ? "opacity-60" : ""}`}>
+				{key === "status" ? <span className={`${PILL_CLASS} ${statusColor(String(value ?? ""))}`}>{value}</span>
+					: key === "priority" ? value ? <span className={`${PILL_CLASS} ${priorityColor(String(value))}`}>{formatPriorityLabel(String(value), schema.fields.priority?.values)}</span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>
+					: <><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</>}
+			</div>;
+		})}
+	</div>;
+};
 
 export default MilestoneTaskRow;
