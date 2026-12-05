@@ -118,11 +118,21 @@ describe("Web task details modal subtask hierarchy", () => {
 			expect(map?.querySelector(`[data-task-map-lane="${role}"]`)).not.toBeNull();
 		}
 		const current = map?.querySelector('[data-task-map-role="current"]');
-		expect(current?.textContent).toContain("T-2.6 | C-042 | Child that has children");
+		expect(current?.querySelector('[data-task-map-segment="id"]')?.textContent).toBe("T-2.6");
+		expect(current?.querySelector('[data-task-map-segment="reference"]')?.textContent).toBe("C-042");
+		expect(current?.querySelector('[data-task-map-segment="title"]')?.textContent).toBe("Child that has children");
+		expect(current?.querySelector('[data-task-map-segment="id"]')?.className).toContain("border-r");
+		expect(current?.querySelector('[data-task-map-segment="reference"]')?.className).toContain("border-r");
+		expect(map?.textContent).not.toContain("|");
 		expect(current?.getAttribute("aria-current")).toBe("page");
 		expect(current?.className).toContain("border-blue-500");
-		expect(map?.querySelector('[data-task-map-role="prerequisite"]')?.textContent).toContain("T-2.1 | Task TASK-2.1");
-		expect(map?.querySelector('[data-task-map-role="dependent"]')?.textContent).toContain("T-2.5 | Task TASK-2.5");
+		expect(map?.querySelector('[data-task-map-role="prerequisite"]')?.textContent).toContain("Task TASK-2.1");
+		expect(map?.querySelector('[data-task-map-role="dependent"]')?.textContent).toContain("Task TASK-2.5");
+		for (const relationship of ["parent", "prerequisite", "dependent", "subtask"]) {
+			expect(map?.querySelector(`[data-task-map-connector="${relationship}"]`)).not.toBeNull();
+		}
+		expect(map?.querySelector('[data-task-map-lane="parent"]')?.className).toContain("lg:w-[135%]");
+		expect(map?.querySelector('[data-task-map-lane="subtask"] .border-l-2')).not.toBeNull();
 		expect(map?.querySelectorAll("button[data-task-map-role]").length).toBeGreaterThan(4);
 	});
 
@@ -131,7 +141,8 @@ describe("Web task details modal subtask hierarchy", () => {
 		const map = new JSDOM(renderModal(task, [task])).window.document.querySelector("[data-relationship-map]");
 		const missing = map?.querySelector<HTMLButtonElement>('[data-task-map-role="prerequisite"]');
 		expect(missing?.disabled).toBe(true);
-		expect(missing?.textContent).toContain("T-404 | Unknown task");
+		expect(missing?.querySelector('[data-task-map-segment="id"]')?.textContent).toBe("T-404");
+		expect(missing?.querySelector('[data-task-map-segment="title"]')?.textContent).toBe("Unknown task");
 	});
 
 	it("keeps the current task centered when it has no relationships", () => {
@@ -140,7 +151,8 @@ describe("Web task details modal subtask hierarchy", () => {
 		const map = new JSDOM(html).window.document.querySelector("[data-relationship-map]");
 
 		expect(map?.querySelectorAll("button[data-task-map-role]")).toHaveLength(1);
-		expect(map?.querySelector('[data-task-map-role="current"]')?.textContent).toContain("T-1 | Task TASK-1");
+		expect(map?.querySelector('[data-task-map-role="current"] [data-task-map-segment="id"]')?.textContent).toBe("T-1");
+		expect(map?.querySelector('[data-task-map-role="current"] [data-task-map-segment="reference"]')).toBeNull();
 		expect(html).not.toContain("data-subtask-list");
 		expect(html).not.toContain("data-parent-task-id");
 	});
