@@ -61,12 +61,22 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 	onRefreshData,
 	dateFormat,
 }) => {
-	const { schema } = useSchema();
+	const { schema, registry } = useSchema();
 	const milestoneTerms = milestoneTerminology(schema);
 	const columns = schema.ui.milestone_tasks.columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"));
-	const columnWidths = columns.map((key) => key === "id" ? "6rem" : key === "title" ? "12rem" : taskFieldWidth(key, schema));
-	const gridTemplateColumns = `1.5rem ${columns.map((key, index) => key === "title" ? "minmax(12rem, 1fr)" : columnWidths[index]).join(" ")}`;
-	const taskTableMinWidth = `calc(${1.5 + columns.length * 0.75}rem${columnWidths.map((width) => ` + ${width}`).join("")})`;
+	const activeTasks = tasks.filter((task) => task.source !== "archived");
+	const longestId = Math.max(2, ...activeTasks.map((task) => task.id.length));
+	const longestTechAction = schema.fields.tech_action
+		? Math.max(schema.fields.tech_action.label?.length ?? 0, ...activeTasks.map((task) => String(registry.getField(task, "tech_action") ?? "").length))
+		: 0;
+	const columnWidths = columns.map((key) => {
+		if (key === "id") return `max(3.5rem, calc(${longestId}ch + 1.25rem))`;
+		if (key === "title") return "clamp(18rem, 25vw, 30rem)";
+		if (key === "tech_action") return `max(8rem, calc(${Math.ceil(longestTechAction * 0.8)}ch + 2.5rem))`;
+		return taskFieldWidth(key, schema);
+	});
+	const gridTemplateColumns = `1.5rem ${columnWidths.join(" ")}`;
+	const taskTableMinWidth = `calc(${3 + columns.length * 0.75}rem${columnWidths.map((width) => ` + ${width}`).join("")})`;
 	const renderTaskTableHeader = () => <div
 		className="grid gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
 		style={{ gridTemplateColumns, minWidth: taskTableMinWidth }}

@@ -2,7 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { JSDOM } from "jsdom";
 import { renderToString } from "react-dom/server";
 import type { Task } from "../types/index.ts";
+import type { TaskSchema } from "../schema/types.ts";
+import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import { TaskDetailsModal } from "../web/components/TaskDetailsModal";
+import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 import { ThemeProvider } from "../web/contexts/ThemeContext";
 
 const STATUSES = ["To Do", "In Progress", "Done"];
@@ -41,10 +44,11 @@ const makeTask = (id: string, status: string, parentTaskId?: string, title?: str
 		...(parentTaskId ? { parentTaskId } : {}),
 	}) as Task;
 
-const renderModal = (task: Task, availableTasks: Task[]) => {
+const renderModal = (task: Task, availableTasks: Task[], schema = getDefaultTaskSchema()) => {
 	setupDom();
 	return renderToString(
 		<ThemeProvider>
+			<SchemaProvider initialSchema={schema}>
 			<TaskDetailsModal
 				task={task}
 				isOpen={true}
@@ -53,6 +57,7 @@ const renderModal = (task: Task, availableTasks: Task[]) => {
 				availableStatuses={STATUSES}
 				onNavigateToTask={() => {}}
 			/>
+			</SchemaProvider>
 		</ThemeProvider>,
 	);
 };
@@ -74,6 +79,32 @@ const nestedCorpus = (): Task[] => [
 ];
 
 describe("Web task details modal subtask hierarchy", () => {
+	it("shows the configured client reference in the task header", () => {
+		const schema: TaskSchema = structuredClone(getDefaultTaskSchema());
+		schema.fields.client_ref = { type: "sequence", label: "Client ref", scope: "status", prefixes: { "To Do": "C" }, pad: 3 };
+		schema.ui.board.card_id_field = "client_ref";
+		const task = { ...makeTask("TASK-2", "To Do"), fieldValues: { client_ref: "C-042" } };
+		const html = renderModal(task, [task], schema);
+		const document = new JSDOM(html).window.document;
+		expect(document.querySelector("h2#modal-title")?.textContent).toContain("T-2· C-042 — Task TASK-2");
+		expect(document.querySelector('[data-card-id-field="client_ref"]')?.textContent).toContain("C-042");
+	});
+
+	it("shows a relationship map after acceptance criteria with IDs, titles, statuses, and arrows", () => {
+		const tasks = nestedCorpus();
+		const child = { ...tasks[6]!, dependencies: ["TASK-2.1"], acceptanceCriteriaItems: [{ index: 1, text: "Check the map", checked: false }] };
+		const html = renderModal(child, tasks);
+		expect(html.indexOf("data-relationship-map")).toBeGreaterThan(html.indexOf("Check the map"));
+		const map = new JSDOM(html).window.document.querySelector("[data-relationship-map]");
+		expect(map?.textContent).toContain("Parent with six children");
+		expect(map?.textContent).toContain("Child that has children");
+		expect(map?.textContent).toContain("↑ parent");
+		expect(map?.textContent).toContain("↓ subtask");
+		expect(map?.textContent).toContain("← depends on");
+		expect(map?.textContent).toContain("TASK-2.1");
+		expect(map?.textContent).toContain("In Progress");
+	});
+
 	it("omits both sections for a task with no parent and no children", () => {
 		const tasks = [makeTask("TASK-1", "To Do"), makeTask("TASK-9", "Done")];
 		const html = renderModal(tasks[0] as Task, tasks);

@@ -93,6 +93,21 @@ describe("task schema", () => {
 		).toThrow(/Use either milestone_tasks or milestones/);
 	});
 
+	test("task list frozen columns are a distinct leading field list", () => {
+		const configured = getDefaultTaskSchemaText()
+			.replace("frozen_columns: []", "frozen_columns: [id, title]")
+			.replace("columns: [id, title, status, priority, ordinal", "columns: [status, priority, ordinal");
+		const schema = parseTaskSchema(configured);
+		expect(schema.ui.task_list.frozen_columns).toEqual(["id", "title"]);
+		expect(schema.ui.task_list.columns.slice(0, 2)).toEqual(["status", "priority"]);
+		expect(() =>
+			parseTaskSchema(configured.replace("columns: [status, priority", "columns: [id, status, priority")),
+		).toThrow(/either frozen_columns or columns/);
+		expect(
+			parseTaskSchema(configured.replace("    frozen_columns: [id, title]\n", "")).ui.task_list.frozen_columns,
+		).toEqual([]);
+	});
+
 	test("board card ID accepts one visible sequence field", () => {
 		const sequenceSchema = altered(
 			"  priority: {type: enum",

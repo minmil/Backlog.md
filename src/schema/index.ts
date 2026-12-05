@@ -437,7 +437,11 @@ function validateArea(
 			issues.push({ key: `${path}.${name}`, message: `${key} is always shown and must not be listed` });
 		else if (
 			field.hidden &&
-			!(name === "columns" && key === "id" && (path === "ui.task_list" || path === "ui.milestone_tasks"))
+			!(
+				(name === "columns" || name === "frozen_columns") &&
+				key === "id" &&
+				(path === "ui.task_list" || path === "ui.milestone_tasks")
+			)
 		)
 			issues.push({ key: `${path}.${name}`, message: `Hidden field ${key} cannot appear here` });
 		else if (filter && !FILTERABLE_TYPES.has(field.type))
@@ -472,7 +476,7 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 		issues.push({ key: "ui.task_detail", message: "Use either task_detail or detail, not both" });
 	for (const [name, area, attributes] of [
 		["board", board, ["card_fields", "card_id_field", "filters", "card", "card_id"]],
-		["task_list", taskList, ["columns", "filters"]],
+		["task_list", taskList, ["frozen_columns", "columns", "filters"]],
 		["statistics", statistics, ["filters"]],
 		["milestone_tasks", milestoneTasks, source?.milestone_tasks === undefined ? ["row"] : ["columns"]],
 		["task_detail", taskDetail, source?.task_detail === undefined ? ["order"] : ["field_order"]],
@@ -482,6 +486,18 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 		else if (area) addUnknownAttributes(area, new Set(attributes), `ui.${name}`, issues);
 	}
 	const cardId = pick(board, "card_id_field", "card_id", "ui.board");
+	const frozenColumns =
+		taskList?.frozen_columns === undefined
+			? []
+			: validateArea(taskList, "ui.task_list", "frozen_columns", fields, issues);
+	const taskListColumns = validateArea(taskList, "ui.task_list", "columns", fields, issues);
+	for (const key of frozenColumns) {
+		if (taskListColumns.includes(key))
+			issues.push({
+				key: "ui.task_list.frozen_columns",
+				message: `Field ${key} must appear in either frozen_columns or columns, not both`,
+			});
+	}
 	if (cardId !== undefined) {
 		if (typeof cardId !== "string" || !cardId || !fields[cardId])
 			issues.push({ key: "ui.board.card_id_field", message: "Expected a declared sequence field key" });
@@ -501,7 +517,8 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 			filters: validateArea(board, "ui.board", "filters", fields, issues, true),
 		},
 		task_list: {
-			columns: validateArea(taskList, "ui.task_list", "columns", fields, issues),
+			frozen_columns: frozenColumns,
+			columns: taskListColumns,
 			filters: validateArea(taskList, "ui.task_list", "filters", fields, issues, true),
 		},
 		statistics: {

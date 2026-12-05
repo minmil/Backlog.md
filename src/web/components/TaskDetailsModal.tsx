@@ -20,6 +20,7 @@ import { findDirectSubtasks, findParentTask, summarizeSubtaskProgress } from "..
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
 import { createUrlPath } from "../utils/urlHelpers";
 import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
+import TaskRelationshipTree from "./TaskRelationshipTree.tsx";
 import { useSnapshotMode } from "../contexts/SnapshotModeContext.tsx";
 import { publishedTask } from "../../export/html-snapshot-render.ts";
 
@@ -869,6 +870,8 @@ export const TaskDetailsModal: React.FC<Props> = ({
 	const canDemote = Boolean(task && !snapshotMode && !isDraftMode && !isOpenDraft && !isReadOnly);
 	const { title: displayTitle } = useTaskDisplay();
   const displayId = task?.id.replace(/^TASK-/i, "T-") ?? "";
+  const cardIdField = schema.ui.board.card_id_field;
+  const cardIdValue = cardIdField && typeof schemaFields[cardIdField] === "string" ? String(schemaFields[cardIdField]) : "";
   const logSectionId = Object.keys(schema.sections).find((id) => schema.sections[id]?.kind === "log");
   const logEntries = logSectionId && Array.isArray(schemaSections[logSectionId])
     ? schemaSections[logSectionId].filter((item): item is LogEntry => "body" in item)
@@ -876,6 +879,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const latestLogEntry = newestLogEntriesFirst(logEntries)[0];
   const headerBadgeFields = task
     ? (["client_ref", "side", "tech_action"] as const).filter((key) => {
+        if (key === cardIdField) return false;
         const value = schemaFields[key];
         return schema.fields[key] && value !== undefined && value !== null && value !== "" && (!Array.isArray(value) || value.length > 0);
       })
@@ -894,7 +898,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
         refreshAfterCommentChange();
         onClose();
       }}
-      title={isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <>{displayId} — <TaskDisplayTitle task={task} /></>}
+      title={isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <>{displayId}{cardIdValue && cardIdValue !== displayId ? <span className="ml-2 font-mono text-sm text-blue-700 dark:text-blue-300" data-card-id-field={cardIdField}>· {cardIdValue}</span> : null} — <TaskDisplayTitle task={task} /></>}
       subtitle={headerBadgeFields.length ? headerBadgeFields.map((key) => (
         <FieldValue key={key} fieldKey={key} value={schemaFields[key]} variant="card" />
       )) : undefined}
@@ -1102,9 +1106,9 @@ export const TaskDetailsModal: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]" onClickCapture={confirmNavigationAwayFromEdits}>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]" onClickCapture={confirmNavigationAwayFromEdits}>
         {/* Main content */}
-        <div className="space-y-6 md:col-span-2 xl:col-span-1">
+        <div className="space-y-6">
           {/* Title field for create mode */}
           {isCreateMode && (
             <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
@@ -1123,11 +1127,15 @@ export const TaskDetailsModal: React.FC<Props> = ({
             onAppendLog={handleAppendLog}
             onLogDraftChange={(id, hasDraft) => setLogDrafts((current) => ({ ...current, [id]: hasDraft }))}
           />
+		  {task && <div onClickCapture={confirmNavigationAwayFromEdits}>
+		    <TaskRelationshipTree task={task} parent={parentTask} subtasks={subtasks} graph={dependencyGraph} tasks={availableTasks} onNavigate={onNavigateToTask} />
+		  </div>}
 
         </div>
 
         {/* Sidebar */}
-        <div className="space-y-4 md:col-span-1 xl:col-span-2 xl:grid xl:grid-cols-2 xl:content-start xl:gap-4 xl:space-y-0">
+        <div className="space-y-3">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Details</h3>
           <SchemaSidebar
             values={schemaFields}
             onChange={(key, value) => {

@@ -67,7 +67,7 @@ export interface TaskSchema {
 	sections: Record<string, SchemaSection>;
 	ui: {
 		board: { card_fields: string[]; card_id_field?: string; filters: string[] };
-		task_list: { columns: string[]; filters: string[] };
+		task_list: { frozen_columns: string[]; columns: string[]; filters: string[] };
 		statistics: { filters: string[] };
 		milestone_tasks: { columns: string[] };
 		task_detail: { field_order: string[] };

@@ -11,13 +11,8 @@ import { pinTimeZone } from "./pin-timezone.ts";
 
 // jsdom performs no layout, so these tests cannot show that the rendered table fits a
 // viewport or that no scrollbar appears. They pin the width budget the browser then has
-// to honour: every column still renders, only Title flexes, and the table's declared
-// minimum width stays inside the narrowest laptop content area we support.
-//
-// Narrowest supported case: a 1440px viewport with the side navigation expanded leaves
-// 1440 - 320 (sidebar) - 1 (border) - ~15 (vertical scrollbar) - 32 (page padding) ~= 1072px,
-// which is 67rem. 66rem keeps a rem of slack.
-const CONTENT_BUDGET_REM = 66;
+// to honour: every column still renders, Title gets useful space, and the table
+// scrolls horizontally when the columns cannot fit the viewport.
 
 const EXPECTED_HEADERS = [
 	"ID",
@@ -120,12 +115,7 @@ describe("TaskList table width budget", () => {
 
 		expect(headers).toEqual(EXPECTED_HEADERS);
 		expect(container.querySelectorAll("tbody tr td")).toHaveLength(EXPECTED_HEADERS.length);
-		// The viewer is nine hours ahead of UTC; a due date names a day and does not move with it.
-		expect(container.textContent).toContain("Due: 2026-08-10");
-		const renderedDue = Array.from(container.querySelectorAll("span")).find(
-			(element) => element.textContent === "2026-08-10",
-		);
-		expect(renderedDue?.getAttribute("title")).toBeNull();
+		expect(container.textContent).not.toContain("Due: 2026-08-10");
 	});
 
 	it("leaves Title as the only flexible column", () => {
@@ -145,7 +135,7 @@ describe("TaskList table width budget", () => {
 		expect((header as HTMLTableElement).style.minWidth).toBe((body as HTMLTableElement).style.minWidth);
 	});
 
-	it("keeps the table minimum width inside the narrowest laptop content area", () => {
+	it("gives Title a larger minimum width and allows horizontal scrolling", () => {
 		const container = renderTaskList();
 		const table = getTables(container)[0] as HTMLTableElement;
 		const minWidthRem = parseRem(table.style.minWidth);
@@ -154,9 +144,43 @@ describe("TaskList table width budget", () => {
 			.map(parseRem);
 		const fixedTotalRem = fixedWidthsRem.reduce((total, width) => total + width, 0);
 
-		expect(minWidthRem).toBeLessThanOrEqual(CONTENT_BUDGET_REM);
-		// The minimum has to come from the columns themselves, plus room for the title.
-		expect(minWidthRem).toBeGreaterThan(fixedTotalRem);
+		expect(minWidthRem - fixedTotalRem).toBe(20);
+		expect(table.parentElement?.className).toContain("overflow-x-auto");
+	});
+
+	it("shows the due date only when its column is configured", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.ui.task_list.columns.push("due_date");
+		const container = renderTaskList(schema);
+		const renderedDue = Array.from(container.querySelectorAll("td span")).find((element) => element.textContent === "2026-08-10");
+		expect(renderedDue?.getAttribute("title")).toBeNull();
+		expect(container.querySelector("td:nth-child(10)")?.textContent).toContain("2026-08-10");
+	});
+
+	it("pins configured leading columns in both header and body", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.ui.task_list.frozen_columns = ["id", "title"];
+		schema.ui.task_list.columns = ["status", "priority"];
+		const container = renderTaskList(schema);
+		const headers = Array.from(container.querySelectorAll("thead th"));
+		expect(headers.map((cell) => cell.textContent?.replace(/[↕▲▼]/g, "").trim())).toEqual(["ID", "Title", "Status", "Priority"]);
+		expect((headers[0] as HTMLElement).style.left).toBe("0px");
+		expect((headers[1] as HTMLElement).style.left).toBe("calc(6rem)");
+		expect(headers[0]?.className).toContain("lg:sticky");
+		const cells = Array.from(container.querySelectorAll("tbody td"));
+		expect((cells[1] as HTMLElement).style.left).toBe("calc(6rem)");
+		expect(cells[1]?.className).toContain("lg:sticky");
+		expect(cells[2]?.className).not.toContain("lg:sticky");
+	});
+
+	it("does not insert ID and Title ahead of an explicit frozen prefix", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.fields.phase = { type: "enum", label: "Phase", values: ["Ready"] };
+		schema.ui.task_list.frozen_columns = ["phase"];
+		schema.ui.task_list.columns = ["status"];
+		const container = renderTaskList(schema);
+		expect(Array.from(container.querySelectorAll("thead th"), (cell) => cell.textContent?.replace(/[↕▲▼]/g, "").trim())).toEqual(["Phase", "Status"]);
+		expect((container.querySelector("thead th") as HTMLElement).style.left).toBe("0px");
 	});
 
 	it("uses schema columns and renders custom field values", () => {

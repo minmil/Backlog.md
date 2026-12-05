@@ -104,6 +104,22 @@ describe("schema milestone columns and pills", () => {
 		}
 	});
 
+	it("sizes IDs from active tasks, bounds Title, and fits tech-action pills", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.fields.tech_action = { type: "enum", label: "Tech action", values: ["Pending triage", "Awaiting prod deployment"] };
+		schema.ui.milestone_tasks.columns = ["id", "title", "tech_action"];
+		const active = { ...task("T-40.2"), fieldValues: { tech_action: "Awaiting prod deployment" } };
+		const archived = { ...task("T-123456789.1"), source: "archived" as const };
+		const container = render(schema, "milestones", { tasks: [active, archived] });
+		const row = Array.from(container.querySelectorAll("[draggable]")).find((element) => element.textContent?.includes("T-40.2")) as HTMLElement;
+		expect(row.style.gridTemplateColumns).toContain("6ch + 1.25rem");
+		expect(row.style.gridTemplateColumns).toContain("clamp(18rem, 25vw, 30rem)");
+		expect(row.style.gridTemplateColumns).toContain("20ch + 2.5rem");
+		const pill = row.querySelector('[data-field="tech_action"]') as HTMLElement;
+		expect(pill.textContent).toBe("Awaiting prod deployment");
+		expect(pill.className).toContain("rounded-circle");
+	});
+
 	it("keeps status pills rounded and on one line while widening both views", () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		const defaultWidth = taskFieldWidth("status", schema);

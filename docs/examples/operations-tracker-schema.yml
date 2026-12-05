@@ -49,6 +49,7 @@ ui:
     card_fields: [type, project, priority, client_facing, side, tech_action, release_item, uat_date, prod_date, labels, created_date, updated_date, due_date, assignee]
     filters: [assignee, labels, type, project, priority, client_facing, side, tech_action, release_item, uat_date, prod_date]
   task_list:
+    frozen_columns: [id, title]
     columns: [status, type, project, priority, tech_action, release_item, raised_date, uat_date, prod_date, ordinal, labels, assignee, milestone, created_date]
     filters: [status, priority, milestone, labels, project, type, side, tech_action, release_item, uat_date]
   statistics:

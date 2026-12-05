@@ -25,7 +25,6 @@ import { milestoneTerminology } from "../utils/milestone-terminology.ts";
 import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
 import { FallbackLanguageCode } from "./schema/DisplayLanguageContext.tsx";
 import CleanupModal from "./CleanupModal";
-import StoredDate from "./StoredDate";
 import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from "./AcceptanceCriteriaProgress";
 import LabelFilterDropdown from "./LabelFilterDropdown";
 import { SuccessToast } from "./SuccessToast";
@@ -50,7 +49,8 @@ type TaskSortColumn = string;
 type SortDirection = "asc" | "desc";
 
 // Below this the table scrolls horizontally rather than crushing the columns.
-const TASK_TITLE_MIN_WIDTH_REM = 12;
+const TASK_TITLE_MIN_WIDTH_REM = 20;
+const FROZEN_TASK_TITLE_WIDTH_REM = 22;
 
 function compareTaskIdsAscending(a: Task, b: Task): number {
 	return compareTaskIds(a.id, b.id);
@@ -124,13 +124,15 @@ const TaskList: React.FC<TaskListProps> = ({
 	const { schema, registry } = useSchema();
 	const milestoneTerms = milestoneTerminology(schema);
 	const { resolve: resolveDisplayField, title: displayTitle, showFallback, fieldValue, lang: displayLang } = useTaskDisplay();
-	const configuredColumnKeys = schema.ui.task_list.columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"));
-	const columnKeys = configuredColumnKeys.includes("id") || configuredColumnKeys.includes("title")
+	const frozenColumnKeys = schema.ui.task_list.frozen_columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"));
+	const configuredColumnKeys = [...frozenColumnKeys, ...schema.ui.task_list.columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"))];
+	const columnKeys = frozenColumnKeys.length > 0 || configuredColumnKeys.includes("id") || configuredColumnKeys.includes("title")
 		? configuredColumnKeys
 		: ["id", "title", ...configuredColumnKeys];
 	const filterKeys = schema.ui.task_list.filters.filter((key) => schema.fields[key] && !schema.fields[key]?.hidden);
 	const customFilterKeys = filterKeys.filter((key) => !["status", "priority", "milestone", "labels"].includes(key));
-	const columnWidths = columnKeys.map((key) => key === "id" ? "6rem" : key === "title" ? null : taskFieldWidth(key, schema));
+	const columnWidths = columnKeys.map((key, index) => key === "id" ? "6rem" : key === "title" ? index < frozenColumnKeys.length ? `${FROZEN_TASK_TITLE_WIDTH_REM}rem` : null : taskFieldWidth(key, schema));
+	const frozenOffsets = frozenColumnKeys.map((_, index) => index === 0 ? "0px" : `calc(${columnWidths.slice(0, index).join(" + ")})`);
 	const tableMinWidth = columnWidths.every((width) => width === null || width.endsWith("rem"))
 		? `${columnWidths.reduce((total, width) => total + (width === null ? TASK_TITLE_MIN_WIDTH_REM : Number.parseFloat(width)), 0)}rem`
 		: `calc(${TASK_TITLE_MIN_WIDTH_REM}rem + ${columnWidths.filter((width) => width !== null).join(" + ")})`;
@@ -644,8 +646,8 @@ const TaskList: React.FC<TaskListProps> = ({
 		);
 	};
 
-	const renderSortableHeader = (label: string, column: TaskSortColumn) => (
-		<th key={column} className={`px-3 py-2 ${column === "status" || column === "priority" ? "text-center" : ""}`} aria-sort={getSortAriaValue(column)}>
+	const renderSortableHeader = (label: string, column: TaskSortColumn, index: number) => (
+		<th key={column} className={`px-3 py-2 ${column === "status" || column === "priority" ? "text-center" : ""} ${index < frozenColumnKeys.length ? "lg:sticky z-20 bg-gray-50 dark:bg-gray-700" : ""} ${index === frozenColumnKeys.length - 1 ? "border-r border-gray-200 dark:border-gray-600" : ""}`} style={index < frozenColumnKeys.length ? { left: frozenOffsets[index] } : undefined} aria-sort={getSortAriaValue(column)}>
 			<button
 				type="button"
 				onClick={() => handleSortChange(column)}
@@ -695,6 +697,16 @@ const TaskList: React.FC<TaskListProps> = ({
 			return <td key={key} className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-300 truncate" title={label}>{label}</td>;
 		}
 		return <td key={key} className="px-3 py-2.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap"><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
+	};
+	const freezeCell = (cell: React.ReactElement<React.TdHTMLAttributes<HTMLTableCellElement>>, index: number, task: Task) => {
+		if (index >= frozenColumnKeys.length) return cell;
+		const background = task.branch
+			? "bg-amber-50/50 group-hover:bg-amber-100/70 dark:bg-amber-900/10 dark:group-hover:bg-amber-900/20"
+			: "bg-white group-hover:bg-gray-50 dark:bg-gray-800 dark:group-hover:bg-gray-700";
+		return React.cloneElement(cell, {
+			className: `${cell.props.className ?? ""} lg:sticky z-[2] ${background} ${index === frozenColumnKeys.length - 1 ? "border-r border-gray-200 dark:border-gray-700" : ""}`,
+			style: { ...cell.props.style, left: frozenOffsets[index] },
+		});
 	};
 	const visibleTasks = sortedDisplayTasks.filter((task) => (!overdueOnly || (task.overdue?.length ?? 0) > 0) && customFilterKeys.every((key) => {
 		const wanted = customFilters[key];
@@ -804,7 +816,7 @@ const TaskList: React.FC<TaskListProps> = ({
 								{renderColumnGroup()}
 								<thead>
 									<tr className="text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-300">
-										{columnKeys.map((key) => renderSortableHeader(key === "id" ? "ID" : schema.fields[key]?.label ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`, key))}
+										{columnKeys.map((key, index) => renderSortableHeader(key === "id" ? "ID" : schema.fields[key]?.label ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`, key, index))}
 									</tr>
 								</thead>
 							</table>
@@ -821,13 +833,13 @@ const TaskList: React.FC<TaskListProps> = ({
 										<tr
 											key={task.id}
 											onClick={() => onEditTask(task)}
-											className={`cursor-pointer transition-colors ${
+											className={`group cursor-pointer transition-colors ${
 												isFromOtherBranch
 													? "bg-amber-50/50 hover:bg-amber-100/70 dark:bg-amber-900/10 dark:hover:bg-amber-900/20"
 													: "bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700/50"
 											}`}
 										>
-											{columnKeys.map((key) => key === "id" ? <td key={key} className="px-3 py-2.5 text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap">
+											{columnKeys.map((key, index) => freezeCell(key === "id" ? <td key={key} className="px-3 py-2.5 text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap">
 												{task.id}
 											</td> : key === "title" ? <td key={key} className="px-3 py-2.5">
 												<div className="flex items-center gap-2 min-w-0">
@@ -861,12 +873,7 @@ const TaskList: React.FC<TaskListProps> = ({
 														</span>
 													)}
 												</div>
-												{task.dueDate && (
-													<div className="mt-1 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-														Due: <StoredDate value={task.dueDate} dateFormat={dateFormat} />
-													</div>
-												)}
-											</td> : renderFieldCell(task, key))}
+											</td> : renderFieldCell(task, key), index, task))}
 										</tr>
 									);
 								})}

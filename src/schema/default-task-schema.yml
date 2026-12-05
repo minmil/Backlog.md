@@ -43,6 +43,7 @@ ui:
     # card_id_field: client_ref  # Optional: show one declared, visible sequence beside the task ID.
     filters: [assignee, labels, type, priority]
   task_list:
+    frozen_columns: []
     columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]
     filters: [status, priority, milestone, labels]
   # Add any declared, visible filterable field here to scope every Statistics metric.
