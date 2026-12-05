@@ -40,6 +40,7 @@ sections:
 ui:
   board:
     card: [type, priority, labels, created_date, updated_date, due_date, assignee]
+    # card_id: client_ref  # Optional: show one declared, visible sequence beside the task ID.
     filters: [assignee, labels, type, priority]
   task_list:
     columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]
