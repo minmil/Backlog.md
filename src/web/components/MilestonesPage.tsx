@@ -63,17 +63,16 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 }) => {
 	const { schema } = useSchema();
 	const milestoneTerms = milestoneTerminology(schema);
-	const columns = schema.ui.milestones.row.filter((key) => key !== "id" && key !== "title" && schema.fields[key] && !schema.fields[key]?.hidden);
-	const gridTemplateColumns = `1.5rem 6rem minmax(12rem, 1fr) ${columns.map((key) => taskFieldWidth(key, schema)).join(" ")}`;
-	const taskTableMinWidth = `calc(${21 + (columns.length + 2) * 0.75}rem${columns.map((key) => ` + ${taskFieldWidth(key, schema)}`).join("")})`;
+	const columns = schema.ui.milestone_tasks.columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"));
+	const columnWidths = columns.map((key) => key === "id" ? "6rem" : key === "title" ? "12rem" : taskFieldWidth(key, schema));
+	const gridTemplateColumns = `1.5rem ${columns.map((key, index) => key === "title" ? "minmax(12rem, 1fr)" : columnWidths[index]).join(" ")}`;
+	const taskTableMinWidth = `calc(${1.5 + columns.length * 0.75}rem${columnWidths.map((width) => ` + ${width}`).join("")})`;
 	const renderTaskTableHeader = () => <div
 		className="grid gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
 		style={{ gridTemplateColumns, minWidth: taskTableMinWidth }}
 	>
 		<div className="w-6" />
-		<div>ID</div>
-		<div>Title</div>
-		{columns.map((key) => <div key={key} className={key === "status" || key === "priority" ? "text-center" : undefined}>{schema.fields[key]?.label ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`}</div>)}
+		{columns.map((key) => <div key={key} className={key === "status" || key === "priority" ? "text-center" : undefined}>{schema.fields[key]?.label ?? (key === "id" ? "ID" : `${key.charAt(0).toUpperCase()}${key.slice(1)}`)}</div>)}
 	</div>;
 	const [newMilestone, setNewMilestone] = useState("");
 	const [newMilestoneDueDate, setNewMilestoneDueDate] = useState("");

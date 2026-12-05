@@ -35,7 +35,7 @@ describe("status outcomes", () => {
 		expect(schema.fields.outcome?.values).toEqual(schema.fields.status?.outcomes);
 		expect(schema.fields.outcome_date?.managed).toBe(true);
 		expect(schema.fields.status?.outcome_clears).toEqual(["tech_action"]);
-		expect(schema.ui.detail.order).toEqual([]);
+		expect(schema.ui.task_detail.field_order).toEqual([]);
 		expect(detailFieldOrder(schema).slice(0, 5)).toEqual(["title", "status", "outcome", "outcome_date", "tech_action"]);
 		expect(() =>
 			parseTaskSchema(
@@ -54,6 +54,18 @@ describe("status outcomes", () => {
 		expect(() => parseTaskSchema(configured.replaceAll("[tech_action]", "[tech_action, tech_action]"))).toThrow(
 			/unique/,
 		);
+	});
+
+	test("task detail field order puts listed fields first and appends other visible fields", () => {
+		const reordered = parseTaskSchema(
+			getDefaultTaskSchemaText().replace("field_order: []", "field_order: [due_date, status]"),
+		);
+		const order = detailFieldOrder(reordered);
+		expect(order.slice(0, 2)).toEqual(["due_date", "status"]);
+		expect(order).toContain("title");
+		expect(order).toContain("assignee");
+		expect(order.indexOf("title")).toBeGreaterThan(order.indexOf("status"));
+		expect(order).not.toContain("branch");
 	});
 
 	test("closing defaults to Done, stamps the date, and round trips through Markdown", () => {

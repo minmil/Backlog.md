@@ -115,7 +115,7 @@ describe("Web task project UI", () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.project!.values = ["Web"];
 		schema.fields.project!.hidden = false;
-		schema.ui.board.card = ["project", ...schema.ui.board.card];
+		schema.ui.board.card_fields = ["project", ...schema.ui.board.card_fields];
 		const webHtml = renderToString(
 			<SchemaProvider initialSchema={schema}>
 				<TaskCard
@@ -296,7 +296,7 @@ describe("Web board project filter", () => {
 			schema.fields.project!.values = availableProjects;
 			schema.fields.project!.hidden = false;
 			schema.ui.board.filters.push("project");
-			schema.ui.board.card.push("project");
+			schema.ui.board.card_fields.push("project");
 		}
 		activeRoot = createRoot(container);
 		act(() => {

@@ -35,12 +35,12 @@ sections:
 
 ui:
   board:
-    card: [type, priority, labels, created_date, updated_date, due_date, assignee]
+    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]
     filters: [assignee, labels, type, priority]
   task_list:
     columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]
     filters: [status, priority, milestone, labels]
-  milestones:
-    row: [status, priority]
-  detail:
-    order: []
+  milestone_tasks:
+    columns: [id, title, status, priority]
+  task_detail:
+    field_order: []

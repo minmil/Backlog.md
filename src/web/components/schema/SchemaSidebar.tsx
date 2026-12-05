@@ -8,7 +8,7 @@ import { useDisplayLanguage, FallbackLanguageCode } from "./DisplayLanguageConte
 
 export function detailFieldOrder(schema: ReturnType<typeof useSchema>["schema"]): string[] {
 	const all = Object.keys(schema.fields).filter((key) => !schema.fields[key]?.hidden);
-	const requested = schema.ui.detail.order.filter((key) => all.includes(key));
+	const requested = schema.ui.task_detail.field_order.filter((key) => all.includes(key));
 	const order = [...new Set([...requested, ...all])];
 	if (schema.fields.outcome && !requested.includes("outcome")) {
 		const generated = ["outcome", ...(schema.fields.outcome_date ? ["outcome_date"] : [])];

@@ -47,13 +47,11 @@ const MilestoneTaskRow: React.FC<MilestoneTaskRowProps> = ({
 		style={{ gridTemplateColumns, minWidth }}
 	>
 		<div className="w-6 flex justify-center opacity-40 group-hover:opacity-100 transition-opacity"><DragHandle /></div>
-		<div className={`text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap ${isDone ? "opacity-60" : ""}`}>{task.id}</div>
-		<div className="min-w-0 overflow-hidden">
-			<span className={`text-sm truncate block whitespace-nowrap ${isDone ? "line-through text-gray-500 opacity-60" : "text-gray-900 dark:text-gray-100"}`}>
-				<TaskDisplayTitle task={task} />
-			</span>
-		</div>
 		{columns.map((key) => {
+			if (key === "id") return <div key={key} className={`text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap ${isDone ? "opacity-60" : ""}`}>{task.id}</div>;
+			if (key === "title") return <div key={key} className="min-w-0 overflow-hidden">
+				<span className={`text-sm truncate block whitespace-nowrap ${isDone ? "line-through text-gray-500 opacity-60" : "text-gray-900 dark:text-gray-100"}`}><TaskDisplayTitle task={task} /></span>
+			</div>;
 			const value = fieldValue(task, key);
 			const centered = key === "status" || key === "priority";
 			const display = resolve(task, key);

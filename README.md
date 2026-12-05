@@ -360,6 +360,21 @@ Run `backlog config` with no arguments to launch the interactive wizard (the sam
 
 For filesystem-only projects (`backlog init --no-git`), the saved config forces `checkActiveBranches=false`, `remoteOperations=false`, and `autoCommit=false` so CLI, Web, and MCP local-file workflows do not depend on a Git repository.
 
+### Task UI layout
+
+The `ui` section of `backlog/task-schema.yml` selects fields for the browser views:
+
+| Setting | Purpose |
+| --- | --- |
+| `board.card_fields` | Fields on each board card. Cards group badges, lists, and footer values, preserving the configured order within each group. The task ID and title are always shown. |
+| `board.card_id_field` | Optional visible sequence field shown beside the internal task ID. |
+| `board.filters`, `task_list.filters` | Fields available as filter controls in those views. |
+| `task_list.columns` | Columns in the All Tasks table, in configured order. If neither `id` nor `title` is listed, both are prepended for existing layouts. |
+| `milestone_tasks.columns` | Task table columns under each milestone and under Unassigned, in exact configured order. Include `id` or `title` only where you want them. The drag handle has its own fixed gutter. |
+| `task_detail.field_order` | Fields placed first in task view, edit, and create. All other visible fields follow in schema declaration order; this list does not hide fields. Translations stay beside their source field. |
+
+Existing schemas using `board.card`, `board.card_id`, `milestones.row`, or `detail.order` still load. Use the names above for new or updated schemas; do not set an old and new name for the same setting together.
+
 ### Milestone completion
 
 Milestone progress counts tasks in the last status listed under `fields.status.values` in `backlog/task-schema.yml`. When every task in a milestone has that status, the milestone is complete. For example, with `values: [Not Started, In Progress, Closed]`, only `Closed` tasks count toward progress. If the status field also has `outcomes`, those values describe why a task closed; they do not change milestone progress.

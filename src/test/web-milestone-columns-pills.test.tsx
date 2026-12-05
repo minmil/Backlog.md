@@ -74,18 +74,33 @@ describe("schema milestone columns and pills", () => {
 		schema.fields.client = { type: "enum", label: "Customer", values: ["Acme"] };
 		schema.fields.client_ref = { type: "text", label: "Reference" };
 		schema.fields.secret = { type: "text", label: "Secret", hidden: true };
-		schema.ui.milestones.row = ["status", "client", "client_ref", "assignee", "secret", "id", "title"];
+		schema.ui.milestone_tasks.columns = ["status", "client", "client_ref", "assignee", "secret", "id", "title"];
 		const container = render(schema, "milestones");
 		const headers = Array.from(container.querySelectorAll(".overflow-x-auto > .grid")).filter((element) => element.textContent?.includes("Title"));
 		expect(headers).toHaveLength(2);
 		for (const header of headers) {
-			expect(Array.from(header.children, (cell) => cell.textContent?.trim())).toEqual(["", "ID", "Title", "Status", "Customer", "Reference", "Assignee"]);
+			expect(Array.from(header.children, (cell) => cell.textContent?.trim())).toEqual(["", "Status", "Customer", "Reference", "Assignee", "ID", "Title"]);
 			const row = header.parentElement?.querySelector("[draggable]") as HTMLElement;
+			expect(Array.from(row.children, (cell) => cell.textContent?.trim()).slice(0, 5)).toEqual(["", "Awaiting Release", "Acme", "AC-42", "@alex"]);
 			expect(row.textContent).toContain("Acme");
 			expect(row.textContent).toContain("AC-42");
 			expect(row.textContent).toContain("@alex");
 			expect(row.textContent).not.toContain("hidden value");
 			expect(row.style.gridTemplateColumns).toBe((header as HTMLElement).style.gridTemplateColumns);
+		}
+	});
+
+	it("omits ID and Title when they are not configured as milestone columns", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.ui.milestone_tasks.columns = ["status", "priority"];
+		const container = render(schema, "milestones");
+		const headers = Array.from(container.querySelectorAll(".overflow-x-auto > .grid")).filter((element) => element.textContent?.includes("Status"));
+		expect(headers).toHaveLength(2);
+		for (const header of headers) {
+			expect(Array.from(header.children, (cell) => cell.textContent?.trim())).toEqual(["", "Status", "Priority"]);
+			const row = header.parentElement?.querySelector("[draggable]") as HTMLElement;
+			expect(row.children).toHaveLength(3);
+			expect(row.textContent).not.toContain("Task task-");
 		}
 	});
 
@@ -148,7 +163,7 @@ describe("schema milestone columns and pills", () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.client = { type: "text", label: "Client", lang: "en" };
 		schema.fields.client_ja = { type: "text", label: "Client", lang: "ja", translation_of: "client" };
-		schema.ui.milestones.row = ["status", "client", "due_date"];
+		schema.ui.milestone_tasks.columns = ["status", "title", "client", "due_date"];
 		const completed = { ...task("task-3", "m-1"), status: "Done", dueDate: "2026-01-01",
 			overdue: ["due_date"], fieldValues: { client: "Acme", client_ja: "顧客" } };
 		const container = render(schema, "milestones", { tasks: [task("task-2", "m-1"), completed], url: "/milestones?lang=ja" });

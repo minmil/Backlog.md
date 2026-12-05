@@ -62,9 +62,35 @@ describe("task schema", () => {
 	});
 
 	test("UI entries must name declared visible fields", () => {
-		expect(getDefaultTaskSchema().ui.board.card).toContain("priority");
-		expect(() => parseTaskSchema(altered("card: [type,", "card: [unknown,"))).toThrow(/Unknown field unknown/);
-		expect(() => parseTaskSchema(altered("card: [type,", "card: [branch,"))).toThrow(/Hidden field branch/);
+		expect(getDefaultTaskSchema().ui.board.card_fields).toContain("priority");
+		expect(() => parseTaskSchema(altered("card_fields: [type,", "card_fields: [unknown,"))).toThrow(
+			/Unknown field unknown/,
+		);
+		expect(() => parseTaskSchema(altered("card_fields: [type,", "card_fields: [branch,"))).toThrow(
+			/Hidden field branch/,
+		);
+		expect(
+			parseTaskSchema(altered("columns: [id, title, status, priority]", "columns: [status, id, priority]")).ui
+				.milestone_tasks.columns,
+		).toEqual(["status", "id", "priority"]);
+	});
+
+	test("legacy UI layout names normalize to the canonical names", () => {
+		const legacy = getDefaultTaskSchemaText()
+			.replace("card_fields:", "card:")
+			.replace("  milestone_tasks:\n    columns:", "  milestones:\n    row:")
+			.replace("  task_detail:\n", "  detail:\n")
+			.replace("    field_order:", "    order:");
+		const schema = parseTaskSchema(legacy);
+		expect(schema.ui.board.card_fields).toContain("priority");
+		expect(schema.ui.milestone_tasks.columns).toEqual(["id", "title", "status", "priority"]);
+		expect(schema.ui.task_detail.field_order).toEqual([]);
+		expect(() => parseTaskSchema(legacy.replace("    card: [", "    card_fields: [type]\n    card: ["))).toThrow(
+			/Use either card_fields or card/,
+		);
+		expect(() =>
+			parseTaskSchema(legacy.replace("  milestones:\n", "  milestone_tasks: {columns: [id]}\n  milestones:\n")),
+		).toThrow(/Use either milestone_tasks or milestones/);
 	});
 
 	test("board card ID accepts one visible sequence field", () => {
@@ -72,18 +98,19 @@ describe("task schema", () => {
 			"  priority: {type: enum",
 			"  client_ref: {type: sequence, label: Client ID, scope: status, prefixes: {To Do: TD, In Progress: IP, Done: DN}, pad: 3}\n  priority: {type: enum",
 		);
-		const configured = sequenceSchema.replace("  board:\n", "  board:\n    card_id: client_ref\n");
-		expect(parseTaskSchema(configured).ui.board.card_id).toBe("client_ref");
-		expect(getDefaultTaskSchema().ui.board.card_id).toBeUndefined();
-		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: missing"))).toThrow(
-			/ui.board.card_id/,
+		const configured = sequenceSchema.replace("  board:\n", "  board:\n    card_id_field: client_ref\n");
+		expect(parseTaskSchema(configured).ui.board.card_id_field).toBe("client_ref");
+		expect(parseTaskSchema(configured.replace("card_id_field:", "card_id:")).ui.board.card_id_field).toBe("client_ref");
+		expect(getDefaultTaskSchema().ui.board.card_id_field).toBeUndefined();
+		expect(() => parseTaskSchema(configured.replace("card_id_field: client_ref", "card_id_field: missing"))).toThrow(
+			/ui.board.card_id_field/,
 		);
-		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: priority"))).toThrow(
+		expect(() => parseTaskSchema(configured.replace("card_id_field: client_ref", "card_id_field: priority"))).toThrow(
 			/visible sequence/,
 		);
-		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: [client_ref]"))).toThrow(
-			/ui.board.card_id/,
-		);
+		expect(() =>
+			parseTaskSchema(configured.replace("card_id_field: client_ref", "card_id_field: [client_ref]")),
+		).toThrow(/ui.board.card_id_field/);
 		expect(() => parseTaskSchema(configured.replace("pad: 3", "pad: 3, hidden: true"))).toThrow(/visible sequence/);
 	});
 

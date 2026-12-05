@@ -66,11 +66,11 @@ export interface TaskSchema {
 	fields: Record<string, SchemaField>;
 	sections: Record<string, SchemaSection>;
 	ui: {
-		board: { card: string[]; card_id?: string; filters: string[] };
+		board: { card_fields: string[]; card_id_field?: string; filters: string[] };
 		task_list: { columns: string[]; filters: string[] };
 		statistics: { filters: string[] };
-		milestones: { row: string[] };
-		detail: { order: string[] };
+		milestone_tasks: { columns: string[] };
+		task_detail: { field_order: string[] };
 	};
 }
 

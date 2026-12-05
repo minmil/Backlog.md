@@ -433,9 +433,12 @@ function validateArea(
 	for (const key of value) {
 		const field = fields[key];
 		if (!field) issues.push({ key: `${path}.${name}`, message: `Unknown field ${key}` });
-		else if (path === "ui.board" && name === "card" && (key === "id" || key === "title"))
+		else if (path === "ui.board" && name === "card_fields" && (key === "id" || key === "title"))
 			issues.push({ key: `${path}.${name}`, message: `${key} is always shown and must not be listed` });
-		else if (field.hidden && !(path === "ui.task_list" && name === "columns" && key === "id"))
+		else if (
+			field.hidden &&
+			!(name === "columns" && key === "id" && (path === "ui.task_list" || path === "ui.milestone_tasks"))
+		)
 			issues.push({ key: `${path}.${name}`, message: `Hidden field ${key} cannot appear here` });
 		else if (filter && !FILTERABLE_TYPES.has(field.type))
 			issues.push({ key: `${path}.${name}`, message: `Field ${key} (${field.type}) cannot be filtered here` });
@@ -447,34 +450,54 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	const source = record(value);
 	if (!source) issues.push({ key: "ui", message: "Expected a mapping" });
 	if (source)
-		addUnknownAttributes(source, new Set(["board", "task_list", "statistics", "milestones", "detail"]), "ui", issues);
+		addUnknownAttributes(
+			source,
+			new Set(["board", "task_list", "statistics", "milestone_tasks", "task_detail", "milestones", "detail"]),
+			"ui",
+			issues,
+		);
 	const board = record(source?.board);
 	const taskList = record(source?.task_list);
 	const statistics = source?.statistics === undefined ? null : record(source.statistics);
-	const milestones = record(source?.milestones);
-	const detail = record(source?.detail);
+	const milestoneTasks = record(source?.milestone_tasks ?? source?.milestones);
+	const taskDetail = record(source?.task_detail ?? source?.detail);
+	const pick = (area: Record<string, unknown> | null, current: string, former: string, path: string): unknown => {
+		if (area && Object.hasOwn(area, current) && Object.hasOwn(area, former))
+			issues.push({ key: `${path}.${current}`, message: `Use either ${current} or ${former}, not both` });
+		return area?.[current] ?? area?.[former];
+	};
+	if (source?.milestone_tasks !== undefined && source.milestones !== undefined)
+		issues.push({ key: "ui.milestone_tasks", message: "Use either milestone_tasks or milestones, not both" });
+	if (source?.task_detail !== undefined && source.detail !== undefined)
+		issues.push({ key: "ui.task_detail", message: "Use either task_detail or detail, not both" });
 	for (const [name, area, attributes] of [
-		["board", board, ["card", "card_id", "filters"]],
+		["board", board, ["card_fields", "card_id_field", "filters", "card", "card_id"]],
 		["task_list", taskList, ["columns", "filters"]],
 		["statistics", statistics, ["filters"]],
-		["milestones", milestones, ["row"]],
-		["detail", detail, ["order"]],
+		["milestone_tasks", milestoneTasks, source?.milestone_tasks === undefined ? ["row"] : ["columns"]],
+		["task_detail", taskDetail, source?.task_detail === undefined ? ["order"] : ["field_order"]],
 	] as const) {
 		if (!area && !(name === "statistics" && source?.statistics === undefined))
 			issues.push({ key: `ui.${name}`, message: "Expected a mapping" });
 		else if (area) addUnknownAttributes(area, new Set(attributes), `ui.${name}`, issues);
 	}
-	const cardId = board?.card_id;
+	const cardId = pick(board, "card_id_field", "card_id", "ui.board");
 	if (cardId !== undefined) {
 		if (typeof cardId !== "string" || !cardId || !fields[cardId])
-			issues.push({ key: "ui.board.card_id", message: "Expected a declared sequence field key" });
+			issues.push({ key: "ui.board.card_id_field", message: "Expected a declared sequence field key" });
 		else if (fields[cardId].hidden || fields[cardId].type !== "sequence")
-			issues.push({ key: "ui.board.card_id", message: "Field must be a visible sequence" });
+			issues.push({ key: "ui.board.card_id_field", message: "Field must be a visible sequence" });
 	}
 	return {
 		board: {
-			card: validateArea(board, "ui.board", "card", fields, issues),
-			...(typeof cardId === "string" ? { card_id: cardId } : {}),
+			card_fields: validateArea(
+				{ card_fields: pick(board, "card_fields", "card", "ui.board") },
+				"ui.board",
+				"card_fields",
+				fields,
+				issues,
+			),
+			...(typeof cardId === "string" ? { card_id_field: cardId } : {}),
 			filters: validateArea(board, "ui.board", "filters", fields, issues, true),
 		},
 		task_list: {
@@ -486,8 +509,24 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 				? validateArea(statistics, "ui.statistics", "filters", fields, issues, true)
 				: ["project", "assignee"].filter((key) => fields[key] && !fields[key].hidden),
 		},
-		milestones: { row: validateArea(milestones, "ui.milestones", "row", fields, issues) },
-		detail: { order: validateArea(detail, "ui.detail", "order", fields, issues) },
+		milestone_tasks: {
+			columns: validateArea(
+				{ columns: source?.milestone_tasks === undefined ? milestoneTasks?.row : milestoneTasks?.columns },
+				"ui.milestone_tasks",
+				"columns",
+				fields,
+				issues,
+			),
+		},
+		task_detail: {
+			field_order: validateArea(
+				{ field_order: source?.task_detail === undefined ? taskDetail?.order : taskDetail?.field_order },
+				"ui.task_detail",
+				"field_order",
+				fields,
+				issues,
+			),
+		},
 	};
 }
 
@@ -525,11 +564,11 @@ export function parseTaskSchema(content: string, path?: string): TaskSchema {
 	const sections = validateSections(source.sections, issues);
 	const ui = validateUi(source.ui, fields, issues);
 	if (fields.outcome) {
-		const index = ui.detail.order.indexOf("status");
+		const index = ui.task_detail.field_order.indexOf("status");
 		const additions = ["outcome", ...(fields.outcome_date ? ["outcome_date"] : [])].filter(
-			(key) => !ui.detail.order.includes(key),
+			(key) => !ui.task_detail.field_order.includes(key),
 		);
-		if (index >= 0) ui.detail.order.splice(index + 1, 0, ...additions);
+		if (index >= 0) ui.task_detail.field_order.splice(index + 1, 0, ...additions);
 	}
 	if (issues.length) throw new TaskSchemaError(issues, path);
 	return { users, fields, sections, ui };

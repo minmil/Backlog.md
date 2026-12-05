@@ -95,8 +95,8 @@ const TaskCard: React.FC<TaskCardProps> = ({
   const { schema, registry } = useSchema();
   const snapshotMode = useSnapshotMode();
   const { resolve, title, showFallback } = useTaskDisplay();
-  const cardIdField = schema.ui.board.card_id;
-  const cardFields = schema.ui.board.card.filter((key) => key !== cardIdField && schema.fields[key] && !schema.fields[key]?.hidden);
+  const cardIdField = schema.ui.board.card_id_field;
+  const cardFields = schema.ui.board.card_fields.filter((key) => key !== cardIdField && schema.fields[key] && !schema.fields[key]?.hidden);
   const fieldValue = (key: string): RegistryFieldValue | undefined => {
     if (schema.fields[key]?.lang || registry.translationGroup(key).length > 1) return resolve(task, key).value;
     const supplied = (task as Task & { fields?: Record<string, RegistryFieldValue> }).fields;

@@ -10,7 +10,7 @@ describe("schema board card", () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.side = { type: "enum", label: "Side", values: ["Buyer", "Seller"] };
 		schema.fields.estimate = { type: "number", label: "Estimate" };
-		schema.ui.board.card = ["side", "type", "estimate", "created_date"];
+		schema.ui.board.card_fields = ["side", "type", "estimate", "created_date"];
 		const task = {
 			id: "TASK-1", title: "Configurable card", status: "To Do", assignee: [], labels: [], dependencies: [],
 			createdDate: "2026-10-25", type: "bug", priority: "high", fieldValues: { side: "Buyer", estimate: 5 },
@@ -28,7 +28,7 @@ describe("schema board card", () => {
 		const task = { id: "TASK-1", title: "Client task", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25", fieldValues: { client_ref: "C1-007" } } satisfies Task;
 		const omitted = renderToString(<SchemaProvider initialSchema={schema}><TaskCard task={task} onUpdate={() => {}} onEdit={() => {}} /></SchemaProvider>);
 		expect(omitted).not.toContain('data-field="client_ref"');
-		schema.ui.board.card = ["client_ref", ...schema.ui.board.card];
+		schema.ui.board.card_fields = ["client_ref", ...schema.ui.board.card_fields];
 		const html = renderToString(<SchemaProvider initialSchema={schema}><TaskCard task={task} onUpdate={() => {}} onEdit={() => {}} /></SchemaProvider>);
 		expect(html).toContain('data-field="client_ref"');
 		expect(html).toContain("C1-007");
@@ -37,8 +37,8 @@ describe("schema board card", () => {
 	it("shows a configured sequence beside the internal ID and only once", () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.external_ticket = { type: "sequence", label: "Client ticket", scope: "status", prefixes: { "To Do": "TD", "In Progress": "IP", Done: "DN" }, pad: 3 };
-		schema.ui.board.card_id = "external_ticket";
-		schema.ui.board.card = ["external_ticket", ...schema.ui.board.card];
+		schema.ui.board.card_id_field = "external_ticket";
+		schema.ui.board.card_fields = ["external_ticket", ...schema.ui.board.card_fields];
 		const task = {
 			id: "TASK-1", title: "Client task", status: "To Do", assignee: [], labels: [], dependencies: [],
 			createdDate: "2026-10-25", type: "bug", fieldValues: { external_ticket: "CLIENT-123" },
