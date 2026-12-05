@@ -78,11 +78,11 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 	const gridTemplateColumns = `1.5rem ${columnWidths.join(" ")}`;
 	const taskTableMinWidth = `calc(${3 + columns.length * 0.75}rem${columnWidths.map((width) => ` + ${width}`).join("")})`;
 	const renderTaskTableHeader = () => <div
-		className="grid gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+		className="grid gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
 		style={{ gridTemplateColumns, minWidth: taskTableMinWidth }}
 	>
 		<div className="w-6" />
-		{columns.map((key) => <div key={key} className={key === "status" || key === "priority" ? "text-center" : undefined}>{schema.fields[key]?.label ?? (key === "id" ? "ID" : `${key.charAt(0).toUpperCase()}${key.slice(1)}`)}</div>)}
+		{columns.map((key) => <div key={key} className={`text-xs ${key === "status" || key === "priority" ? "text-center" : ""}`}>{schema.fields[key]?.label ?? (key === "id" ? "ID" : `${key.charAt(0).toUpperCase()}${key.slice(1)}`)}</div>)}
 	</div>;
 	const [newMilestone, setNewMilestone] = useState("");
 	const [newMilestoneDueDate, setNewMilestoneDueDate] = useState("");
