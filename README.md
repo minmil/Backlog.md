@@ -240,6 +240,13 @@ backlog browser --port 8080
 backlog browser --no-open
 ```
 
+When running the source CLI from a different Backlog project, pass the source checkout's Bun config so its Tailwind plugin loads:
+
+```bash
+cd /path/to/data-project
+bun --config=/path/to/backlog-source/bunfig.toml /path/to/backlog-source/src/cli.ts browser
+```
+
 **Features:**
 - Interactive Kanban board with drag-and-drop
 - Multi-select cards to move several tasks to one column
