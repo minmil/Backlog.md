@@ -67,6 +67,26 @@ describe("task schema", () => {
 		expect(() => parseTaskSchema(altered("card: [type,", "card: [branch,"))).toThrow(/Hidden field branch/);
 	});
 
+	test("board card ID accepts one visible sequence field", () => {
+		const sequenceSchema = altered(
+			"  priority: {type: enum",
+			"  client_ref: {type: sequence, label: Client ID, scope: status, prefixes: {To Do: TD, In Progress: IP, Done: DN}, pad: 3}\n  priority: {type: enum",
+		);
+		const configured = sequenceSchema.replace("  board:\n", "  board:\n    card_id: client_ref\n");
+		expect(parseTaskSchema(configured).ui.board.card_id).toBe("client_ref");
+		expect(getDefaultTaskSchema().ui.board.card_id).toBeUndefined();
+		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: missing"))).toThrow(
+			/ui.board.card_id/,
+		);
+		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: priority"))).toThrow(
+			/visible sequence/,
+		);
+		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: [client_ref]"))).toThrow(
+			/ui.board.card_id/,
+		);
+		expect(() => parseTaskSchema(configured.replace("pad: 3", "pad: 3, hidden: true"))).toThrow(/visible sequence/);
+	});
+
 	test("filters reject non-filterable types", () => {
 		expect(getDefaultTaskSchema().ui.board.filters).toContain("priority");
 		expect(getDefaultTaskSchema().ui.statistics.filters).toEqual(["assignee", "type", "priority"]);

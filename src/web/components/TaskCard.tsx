@@ -95,12 +95,16 @@ const TaskCard: React.FC<TaskCardProps> = ({
   const { schema, registry } = useSchema();
   const snapshotMode = useSnapshotMode();
   const { resolve, title, showFallback } = useTaskDisplay();
-  const cardFields = schema.ui.board.card.filter((key) => schema.fields[key] && !schema.fields[key]?.hidden);
+  const cardIdField = schema.ui.board.card_id;
+  const cardFields = schema.ui.board.card.filter((key) => key !== cardIdField && schema.fields[key] && !schema.fields[key]?.hidden);
   const fieldValue = (key: string): RegistryFieldValue | undefined => {
     if (schema.fields[key]?.lang || registry.translationGroup(key).length > 1) return resolve(task, key).value;
     const supplied = (task as Task & { fields?: Record<string, RegistryFieldValue> }).fields;
     return supplied?.[key] ?? registry.getField(task, key);
   };
+  const cardIdValue = cardIdField ? fieldValue(cardIdField) : undefined;
+  const cardId = typeof cardIdValue === 'string' && cardIdValue.trim() ? cardIdValue : undefined;
+  const cardIdLabel = cardIdField ? schema.fields[cardIdField]?.label ?? cardIdField : '';
   const badgeFields = cardFields.filter((key) => ['enum', 'bool', 'sequence'].includes(schema.fields[key]?.type ?? ''));
   const listFields = cardFields.filter((key) => ['multi-enum', 'string-list', 'task-ref-list'].includes(schema.fields[key]?.type ?? ''));
   const footerFields = cardFields.filter((key) => !badgeFields.includes(key) && !listFields.includes(key));
@@ -111,6 +115,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
   const accessibleLabel = acceptanceCriteriaProgress
     ? `Open ${task.id}: ${String(title(task).value ?? '')}. Acceptance criteria progress: ${acceptanceCriteriaProgress.checked} of ${acceptanceCriteriaProgress.total}`
     : `Open ${task.id}: ${String(title(task).value ?? '')}`;
+  const cardLabel = cardId ? `${accessibleLabel}. ${cardIdLabel}: ${cardId}` : accessibleLabel;
 
   const handleDragStart = (e: React.DragEvent) => {
     // Prevent dragging cross-branch tasks
@@ -194,7 +199,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
         draggable={!snapshotMode && !isFromOtherBranch}
 		role="button"
 		tabIndex={0}
-		aria-label={accessibleLabel}
+		aria-label={cardLabel}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onClick={(event) => {
@@ -231,8 +236,11 @@ const TaskCard: React.FC<TaskCardProps> = ({
         )}
 
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="shrink-0 font-mono text-xs text-gray-400 transition-colors duration-200 dark:text-gray-500">{task.id.replace(/^TASK-/i, 'T-')}</span>
-          {(subtaskProgress || acceptanceCriteriaProgress && acceptanceCriteriaProgress.total > 1) && <span className="flex items-center gap-2">
+          <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-gray-400 transition-colors duration-200 dark:text-gray-500">
+            <span className="shrink-0">{task.id.replace(/^TASK-/i, 'T-')}</span>
+            {cardId && <span className="min-w-0 truncate font-medium text-gray-600 dark:text-gray-300" data-field={cardIdField} title={`${cardIdLabel}: ${cardId}`}>{cardId}</span>}
+          </span>
+          {(subtaskProgress || acceptanceCriteriaProgress && acceptanceCriteriaProgress.total > 1) && <span className="flex shrink-0 items-center gap-2">
             {subtaskProgress && <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-medium tabular-nums text-blue-600 dark:text-blue-300" role="progressbar" aria-label="Subtask progress" aria-valuemin={0} aria-valuemax={subtaskProgress.total} aria-valuenow={subtaskProgress.completed} title={`${subtaskProgress.completed} of ${subtaskProgress.total} subtasks complete`}><svg className="h-3 w-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 1.5h4l2 2V10.5H3z" /><path d="M7 1.5v2h2M4.5 6h3M4.5 8h3" /></svg>{subtaskProgress.completed}/{subtaskProgress.total}</span>}
             {acceptanceCriteriaProgress && acceptanceCriteriaProgress.total > 1 && <AcceptanceCriteriaProgress task={task} density="card" />}
           </span>}

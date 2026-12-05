@@ -33,4 +33,23 @@ describe("schema board card", () => {
 		expect(html).toContain('data-field="client_ref"');
 		expect(html).toContain("C1-007");
 	});
+
+	it("shows a configured sequence beside the internal ID and only once", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.fields.external_ticket = { type: "sequence", label: "Client ticket", scope: "status", prefixes: { "To Do": "TD", "In Progress": "IP", Done: "DN" }, pad: 3 };
+		schema.ui.board.card_id = "external_ticket";
+		schema.ui.board.card = ["external_ticket", ...schema.ui.board.card];
+		const task = {
+			id: "TASK-1", title: "Client task", status: "To Do", assignee: [], labels: [], dependencies: [],
+			createdDate: "2026-10-25", type: "bug", fieldValues: { external_ticket: "CLIENT-123" },
+		} satisfies Task;
+		const render = (value: Task) => renderToString(<SchemaProvider initialSchema={schema}><TaskCard task={value} onUpdate={() => {}} onEdit={() => {}} subtaskProgress={{ completed: 1, total: 2 }} /></SchemaProvider>);
+		const html = render(task);
+		expect(html).toContain("T-1");
+		expect(html).toContain('title="Client ticket: CLIENT-123"');
+		expect(html.match(/data-field="external_ticket"/g)).toHaveLength(1);
+		expect(html.indexOf('data-field="external_ticket"')).toBeLessThan(html.indexOf('aria-label="Subtask progress"'));
+		expect(html.indexOf('data-field="external_ticket"')).toBeLessThan(html.indexOf('data-field="type"'));
+		expect(render({ ...task, fieldValues: {} })).not.toContain('data-field="external_ticket"');
+	});
 });

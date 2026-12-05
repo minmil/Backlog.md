@@ -891,14 +891,14 @@ const Board: React.FC<BoardProps> = ({
                       <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 transition-colors duration-200 truncate">
                         {getLaneLabel(lane)}
                       </h3>
-                      <span className="shrink-0 px-2 py-0.5 text-xs font-medium rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors duration-200">
+                      <span className="shrink-0 px-2 py-0.5 text-xs font-medium rounded-circle bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors duration-200">
                         {taskCount}
                       </span>
                     </div>
 
                     {/* Mini progress bar */}
                     <div className="flex items-center gap-2 shrink-0">
-                      <div className="w-20 h-1.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                      <div className="w-20 h-1.5 rounded-circle bg-gray-200 dark:bg-gray-700 overflow-hidden">
                         <div
                           className="h-full bg-emerald-500 transition-all duration-300"
                           style={{ width: `${progress}%` }}

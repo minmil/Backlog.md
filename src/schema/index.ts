@@ -454,7 +454,7 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	const milestones = record(source?.milestones);
 	const detail = record(source?.detail);
 	for (const [name, area, attributes] of [
-		["board", board, ["card", "filters"]],
+		["board", board, ["card", "card_id", "filters"]],
 		["task_list", taskList, ["columns", "filters"]],
 		["statistics", statistics, ["filters"]],
 		["milestones", milestones, ["row"]],
@@ -464,9 +464,17 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 			issues.push({ key: `ui.${name}`, message: "Expected a mapping" });
 		else if (area) addUnknownAttributes(area, new Set(attributes), `ui.${name}`, issues);
 	}
+	const cardId = board?.card_id;
+	if (cardId !== undefined) {
+		if (typeof cardId !== "string" || !cardId || !fields[cardId])
+			issues.push({ key: "ui.board.card_id", message: "Expected a declared sequence field key" });
+		else if (fields[cardId].hidden || fields[cardId].type !== "sequence")
+			issues.push({ key: "ui.board.card_id", message: "Field must be a visible sequence" });
+	}
 	return {
 		board: {
 			card: validateArea(board, "ui.board", "card", fields, issues),
+			...(typeof cardId === "string" ? { card_id: cardId } : {}),
 			filters: validateArea(board, "ui.board", "filters", fields, issues, true),
 		},
 		task_list: {
