@@ -75,6 +75,25 @@ describe("task schema", () => {
 		).toEqual(["status", "id", "priority"]);
 	});
 
+	test("task detail field sections preserve order and reject invalid references", () => {
+		const sectioned = altered(
+			"    field_order: []",
+			"    field_sections:\n      - title: Workflow\n        fields: [status, assignee]\n      - title: Planning\n        fields: [due_date]",
+		);
+		const schema = parseTaskSchema(sectioned);
+		expect(schema.ui.task_detail.field_sections).toEqual([
+			{ title: "Workflow", fields: ["status", "assignee"] },
+			{ title: "Planning", fields: ["due_date"] },
+		]);
+		expect(() => parseTaskSchema(sectioned.replace("[due_date]", "[unknown]"))).toThrow(/Unknown field unknown/);
+		expect(() => parseTaskSchema(sectioned.replace("[due_date]", "[status]"))).toThrow(
+			/must not repeat across sections/,
+		);
+		expect(() =>
+			parseTaskSchema(sectioned.replace("    field_sections:", "    field_order: []\n    field_sections:")),
+		).toThrow(/either field_order or field_sections/);
+	});
+
 	test("legacy UI layout names normalize to the canonical names", () => {
 		const legacy = getDefaultTaskSchemaText()
 			.replace("card_fields:", "card:")

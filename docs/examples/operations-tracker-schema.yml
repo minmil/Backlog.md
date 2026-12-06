@@ -41,7 +41,8 @@ sections:
   description: {kind: markdown, title: Description, lang: en}
   description_ja: {kind: markdown, title: Description (JA), lang: ja, translation_of: description}
   acceptance: {kind: checklist, title: Acceptance Criteria}
-  log: {kind: log, title: Log}
+  updates: {kind: update, title: Updates}
+  history: {kind: history, title: History}
 
 ui:
   board:
@@ -57,4 +58,10 @@ ui:
   milestone_tasks:
     columns: [id, title, status, priority]
   task_detail:
-    field_order: []
+    field_sections:
+      - title: Workflow
+        fields: [status, tech_action, side, assignee, due_date]
+      - title: Classification
+        fields: [project, client_ref, type, priority, client_facing]
+      - title: Delivery
+        fields: [milestone, raised_date, uat_date, prod_date]

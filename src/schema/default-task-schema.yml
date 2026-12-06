@@ -35,7 +35,8 @@ fields:
 sections:
   description: {kind: markdown, title: Description}
   acceptance: {kind: checklist, title: Acceptance Criteria}
-  log: {kind: log, title: Log}
+  log: {kind: log, title: Updates}
+  history: {kind: history, title: History}
 
 ui:
   board:

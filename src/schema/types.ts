@@ -17,7 +17,7 @@ export const FIELD_TYPES = [
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
-export type SectionKind = "markdown" | "checklist" | "log";
+export type SectionKind = "markdown" | "checklist" | "log" | "update" | "history";
 export type SchemaCondition = Record<string, string | boolean | Array<string | boolean>>;
 
 export interface SchemaUser {
@@ -61,6 +61,11 @@ export interface SchemaSection {
 	required?: boolean;
 }
 
+export interface TaskDetailFieldSection {
+	title: string;
+	fields: string[];
+}
+
 export interface TaskSchema {
 	users: SchemaUser[];
 	fields: Record<string, SchemaField>;
@@ -70,7 +75,7 @@ export interface TaskSchema {
 		task_list: { frozen_columns: string[]; columns: string[]; filters: string[] };
 		statistics: { filters: string[] };
 		milestone_tasks: { columns: string[] };
-		task_detail: { field_order: string[] };
+		task_detail: { field_order: string[]; field_sections?: TaskDetailFieldSection[] };
 	};
 }
 

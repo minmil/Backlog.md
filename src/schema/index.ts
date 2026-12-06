@@ -401,8 +401,11 @@ function validateSections(value: unknown, issues: SchemaIssue[]): Record<string,
 		addUnknownAttributes(item, SECTION_ATTRIBUTES, `sections.${key}`, issues);
 		if (!FIELD_ID.test(key))
 			issues.push({ key: `sections.${key}`, message: "Section ID must match ^[a-z][a-z0-9_]{0,39}$" });
-		if (!["markdown", "checklist", "log"].includes(String(item.kind)))
-			issues.push({ key: `sections.${key}.kind`, message: "Expected markdown, checklist or log" });
+		if (!["markdown", "checklist", "log", "update", "history"].includes(String(item.kind)))
+			issues.push({
+				key: `sections.${key}.kind`,
+				message: "Expected markdown, checklist, update or history (log is a legacy update)",
+			});
 		if (typeof item.title !== "string" || !item.title.trim())
 			issues.push({ key: `sections.${key}.title`, message: "Expected a nonempty title" });
 		if (item.required !== undefined && typeof item.required !== "boolean")
@@ -412,6 +415,10 @@ function validateSections(value: unknown, issues: SchemaIssue[]): Record<string,
 		sections[key] = item as unknown as SchemaSection;
 	}
 	for (const [key, section] of Object.entries(sections)) validateTranslation(key, section, sections, "section", issues);
+	if (Object.values(sections).filter((section) => section.kind === "update" || section.kind === "log").length > 1)
+		issues.push({ key: "sections", message: "Declare only one update section" });
+	if (Object.values(sections).filter((section) => section.kind === "history").length > 1)
+		issues.push({ key: "sections", message: "Declare only one history section" });
 	return sections;
 }
 
@@ -479,13 +486,41 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 		["task_list", taskList, ["frozen_columns", "columns", "filters"]],
 		["statistics", statistics, ["filters"]],
 		["milestone_tasks", milestoneTasks, source?.milestone_tasks === undefined ? ["row"] : ["columns"]],
-		["task_detail", taskDetail, source?.task_detail === undefined ? ["order"] : ["field_order"]],
+		["task_detail", taskDetail, source?.task_detail === undefined ? ["order"] : ["field_order", "field_sections"]],
 	] as const) {
 		if (!area && !(name === "statistics" && source?.statistics === undefined))
 			issues.push({ key: `ui.${name}`, message: "Expected a mapping" });
 		else if (area) addUnknownAttributes(area, new Set(attributes), `ui.${name}`, issues);
 	}
 	const cardId = pick(board, "card_id_field", "card_id", "ui.board");
+	const sectionDefinitions = taskDetail?.field_sections;
+	const fieldSections: Array<{ title: string; fields: string[] }> = [];
+	if (sectionDefinitions !== undefined) {
+		if (taskDetail?.field_order !== undefined)
+			issues.push({ key: "ui.task_detail", message: "Use either field_order or field_sections, not both" });
+		if (!Array.isArray(sectionDefinitions))
+			issues.push({ key: "ui.task_detail.field_sections", message: "Expected a list of named field sections" });
+		else {
+			for (const [index, raw] of sectionDefinitions.entries()) {
+				const entry = record(raw);
+				const path = `ui.task_detail.field_sections.${index}`;
+				if (!entry) {
+					issues.push({ key: path, message: "Expected a mapping" });
+					continue;
+				}
+				addUnknownAttributes(entry, new Set(["title", "fields"]), path, issues);
+				if (typeof entry.title !== "string" || !entry.title.trim())
+					issues.push({ key: `${path}.title`, message: "Expected a nonempty title" });
+				fieldSections.push({
+					title: typeof entry.title === "string" ? entry.title : "",
+					fields: validateArea(entry, path, "fields", fields, issues),
+				});
+			}
+			const listed = fieldSections.flatMap((section) => section.fields);
+			if (new Set(listed).size !== listed.length)
+				issues.push({ key: "ui.task_detail.field_sections", message: "Field keys must not repeat across sections" });
+		}
+	}
 	const frozenColumns =
 		taskList?.frozen_columns === undefined
 			? []
@@ -537,12 +572,20 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 		},
 		task_detail: {
 			field_order: validateArea(
-				{ field_order: source?.task_detail === undefined ? taskDetail?.order : taskDetail?.field_order },
+				{
+					field_order:
+						sectionDefinitions === undefined
+							? source?.task_detail === undefined
+								? taskDetail?.order
+								: taskDetail?.field_order
+							: [],
+				},
 				"ui.task_detail",
 				"field_order",
 				fields,
 				issues,
 			),
+			...(sectionDefinitions !== undefined ? { field_sections: fieldSections } : {}),
 		},
 	};
 }
@@ -581,11 +624,15 @@ export function parseTaskSchema(content: string, path?: string): TaskSchema {
 	const sections = validateSections(source.sections, issues);
 	const ui = validateUi(source.ui, fields, issues);
 	if (fields.outcome) {
-		const index = ui.task_detail.field_order.indexOf("status");
+		const target =
+			ui.task_detail.field_sections?.find((section) => section.fields.includes("status"))?.fields ??
+			ui.task_detail.field_order;
+		const index = target.indexOf("status");
+		const listed = ui.task_detail.field_sections?.flatMap((section) => section.fields) ?? ui.task_detail.field_order;
 		const additions = ["outcome", ...(fields.outcome_date ? ["outcome_date"] : [])].filter(
-			(key) => !ui.task_detail.field_order.includes(key),
+			(key) => !listed.includes(key),
 		);
-		if (index >= 0) ui.task_detail.field_order.splice(index + 1, 0, ...additions);
+		if (index >= 0) target.splice(index + 1, 0, ...additions);
 	}
 	if (issues.length) throw new TaskSchemaError(issues, path);
 	return { users, fields, sections, ui };
