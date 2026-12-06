@@ -11,6 +11,7 @@ Call `get_backlog_instructions` and read the matching `instruction` before actin
 - `task-creation` — before creating or splitting tasks
 - `task-execution` — before planning, changing status or assignee, adding notes, or implementing
 - `task-finalization` — before checking acceptance criteria, writing final summaries, or marking work finished
+- `task-schema` — before creating or changing `backlog/task-schema.yml`
 
 These are the same guides exposed at `backlog://workflow/...`. Omit `instruction` or use `overview` for this overview; it does not replace the detailed guides.
 

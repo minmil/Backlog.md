@@ -12,8 +12,18 @@ import {
 	MCP_WORKFLOW_OVERVIEW,
 	MCP_WORKFLOW_OVERVIEW_TOOLS,
 } from "../guidelines/mcp/index.ts";
+import taskSchemaGuide from "../guidelines/task-schema.md" with { type: "text" };
 
-export const WORKFLOW_GUIDE_KEYS = ["overview", "task-creation", "task-execution", "task-finalization"] as const;
+/** One guide serves CLI and MCP readers alike: it describes the schema file, not commands or tools. */
+const TASK_SCHEMA_GUIDE = taskSchemaGuide.trim();
+
+export const WORKFLOW_GUIDE_KEYS = [
+	"overview",
+	"task-creation",
+	"task-execution",
+	"task-finalization",
+	"task-schema",
+] as const;
 export const INSTRUCTION_GUIDE_KEYS = [...WORKFLOW_GUIDE_KEYS, "init-required"] as const;
 
 export type WorkflowGuideKey = (typeof WORKFLOW_GUIDE_KEYS)[number];
@@ -63,6 +73,14 @@ export const WORKFLOW_GUIDES: WorkflowGuideDefinition<WorkflowGuideKey>[] = [
 		mimeType: "text/markdown",
 		resourceText: MCP_TASK_FINALIZATION_GUIDE,
 	},
+	{
+		key: "task-schema",
+		uri: "backlog://workflow/task-schema",
+		name: "Task Schema Guide",
+		description: "How to write backlog/task-schema.yml for a project",
+		mimeType: "text/markdown",
+		resourceText: TASK_SCHEMA_GUIDE,
+	},
 ];
 
 const CLI_INSTRUCTION_TEXT_BY_KEY: Record<WorkflowGuideKey, string> = {
@@ -70,6 +88,7 @@ const CLI_INSTRUCTION_TEXT_BY_KEY: Record<WorkflowGuideKey, string> = {
 	"task-creation": CLI_TASK_CREATION_GUIDE,
 	"task-execution": CLI_TASK_EXECUTION_GUIDE,
 	"task-finalization": CLI_TASK_FINALIZATION_GUIDE,
+	"task-schema": TASK_SCHEMA_GUIDE,
 };
 
 export const INSTRUCTION_GUIDES: WorkflowGuideDefinition[] = [

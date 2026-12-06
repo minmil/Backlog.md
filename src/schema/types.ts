@@ -17,7 +17,9 @@ export const FIELD_TYPES = [
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
-export type SectionKind = "markdown" | "checklist" | "log" | "update" | "history";
+/** `log` is the older name for `update`. */
+export const SECTION_KINDS = ["markdown", "checklist", "update", "history", "log"] as const;
+export type SectionKind = (typeof SECTION_KINDS)[number];
 export type SchemaCondition = Record<string, string | boolean | Array<string | boolean>>;
 
 export interface SchemaUser {

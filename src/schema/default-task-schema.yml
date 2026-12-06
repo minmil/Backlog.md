@@ -1,4 +1,5 @@
 # Task fields and body sections are configured here. Edit this file to suit your project.
+# Every option is described by `backlog instructions task-schema`; check changes with `backlog schema validate`.
 # Example: project.values: [Website, API], then set project.hidden: false and add
 # project to ui.board.card_fields and ui.board.filters to show it on the board.
 users: []

@@ -367,27 +367,15 @@ Run `backlog config` with no arguments to launch the interactive wizard (the sam
 
 For filesystem-only projects (`backlog init --no-git`), the saved config forces `checkActiveBranches=false`, `remoteOperations=false`, and `autoCommit=false` so CLI, Web, and MCP local-file workflows do not depend on a Git repository.
 
-### Task UI layout
+### Task schema
 
-The `ui` section of `backlog/task-schema.yml` selects fields for the browser views:
+`backlog/task-schema.yml` declares a project's users, task fields, body sections, and what each browser view shows. The full reference, with every option, its purpose, and a complete worked example, ships with the CLI. You can give it to an agent together with a description of your use case, and the agent can write the schema from it:
 
-| Setting | Purpose |
-| --- | --- |
-| `board.card_fields` | Fields on each board card. Cards group badges, lists, and footer values, preserving the configured order within each group. The task ID and title are always shown. |
-| `board.card_id_field` | Optional visible sequence field shown beside the internal task ID. |
-| `board.filters`, `task_list.filters` | Fields available as filter controls in those views. |
-| `task_list.frozen_columns` | Optional leading All Tasks columns that stay visible during horizontal scrolling. List each field here or in `columns`, never both. |
-| `task_list.columns` | Remaining All Tasks columns in configured order. Older layouts without frozen columns retain their order; if neither `id` nor `title` is listed, both are prepended. With frozen columns, only listed fields appear. |
-| `milestone_tasks.columns` | Task table columns under each milestone and under Unassigned, in exact configured order. Include `id` or `title` only where you want them. The drag handle has its own fixed gutter. |
-| `board.user_display`, `task_list.user_display`, `milestone_tasks.user_display` | How that view shows people: `name` (the user's name) or `initials` (a round badge with the name on hover). Every view defaults to `name`; the task view always shows names. Initials come from a user's `initials` in `users` when set (one to three characters), otherwise from the first and last words of the name. |
-| `task_detail.header` | What the task view header shows; only listed fields appear. `fields` is the row under the title as groups separated by a divider (a flat list is one group): dates read relative to today, enums as pills, people by name. `reference_field` is a visible sequence shown beside the task ID. `parent_fields` appear beside the parent task link. Without this setting the header shows only the ID and title. |
-| `task_detail.field_order` | Fields placed first in task view, edit, and create. All other visible fields follow in schema declaration order; this list does not hide fields. Translations stay beside their source field. |
+```bash
+backlog instructions task-schema
+```
 
-Existing schemas using `board.card`, `board.card_id`, `milestones.row`, or `detail.order` still load. Use the names above for new or updated schemas; do not set an old and new name for the same setting together.
-
-### Milestone completion
-
-Milestone progress counts tasks in the last status listed under `fields.status.values` in `backlog/task-schema.yml`. When every task in a milestone has that status, the milestone is complete. For example, with `values: [Not Started, In Progress, Closed]`, only `Closed` tasks count toward progress. If the status field also has `outcomes`, those values describe why a task closed; they do not change milestone progress.
+MCP clients read the same guide at `backlog://workflow/task-schema`, and its source is [src/guidelines/task-schema.md](src/guidelines/task-schema.md). Check a schema, and every stored task against it, with `backlog schema validate`.
 
 ### Definition of Done defaults
 

@@ -11,6 +11,7 @@ import {
 	type SchemaIssue,
 	type SchemaSection,
 	type SchemaUser,
+	SECTION_KINDS,
 	type TaskDetailHeader,
 	type TaskSchema,
 	TaskSchemaError,
@@ -69,7 +70,7 @@ export const MOVED_CONFIG_KEYS: Record<string, string> = {
 	default_reporter: "users.default",
 	definition_of_done: "sections",
 };
-const FIELD_ATTRIBUTES = new Set([
+export const FIELD_ATTRIBUTES = new Set([
 	"type",
 	"label",
 	"description",
@@ -91,8 +92,17 @@ const FIELD_ATTRIBUTES = new Set([
 	"pad",
 	"assign_when",
 ]);
-const SECTION_ATTRIBUTES = new Set(["kind", "title", "description", "lang", "translation_of", "required"]);
-const USER_ATTRIBUTES = new Set(["handle", "name", "initials", "default"]);
+export const SECTION_ATTRIBUTES = new Set(["kind", "title", "description", "lang", "translation_of", "required"]);
+export const USER_ATTRIBUTES = new Set(["handle", "name", "initials", "default"]);
+/** Settings each view accepts under `ui`, by their current names; validateUi also maps the older names. */
+export const UI_ATTRIBUTES = {
+	board: ["card_fields", "card_id_field", "filters", "user_display"],
+	task_list: ["frozen_columns", "columns", "filters", "user_display"],
+	statistics: ["filters"],
+	milestone_tasks: ["columns", "user_display"],
+	task_detail: ["field_order", "field_sections", "header"],
+} as const;
+export const HEADER_ATTRIBUTES = new Set(["reference_field", "fields", "parent_fields"]);
 const FIELD_ID = /^[a-z][a-z0-9_]{0,39}$/;
 const USER_HANDLE = /^@[A-Za-z0-9._-]+$/;
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
@@ -408,7 +418,7 @@ function validateSections(value: unknown, issues: SchemaIssue[]): Record<string,
 		addUnknownAttributes(item, SECTION_ATTRIBUTES, `sections.${key}`, issues);
 		if (!FIELD_ID.test(key))
 			issues.push({ key: `sections.${key}`, message: "Section ID must match ^[a-z][a-z0-9_]{0,39}$" });
-		if (!["markdown", "checklist", "log", "update", "history"].includes(String(item.kind)))
+		if (!(SECTION_KINDS as readonly string[]).includes(String(item.kind)))
 			issues.push({
 				key: `sections.${key}.kind`,
 				message: "Expected markdown, checklist, update or history (log is a legacy update)",
@@ -478,7 +488,7 @@ function validateHeader(
 		issues.push({ key: path, message: "Expected a mapping" });
 		return undefined;
 	}
-	addUnknownAttributes(header, new Set(["reference_field", "fields", "parent_fields"]), path, issues);
+	addUnknownAttributes(header, HEADER_ATTRIBUTES, path, issues);
 	validateReference(header.reference_field, `${path}.reference_field`);
 	const rawGroups = header.fields ?? [];
 	const nested = Array.isArray(rawGroups) && rawGroups.some(Array.isArray);
@@ -511,12 +521,7 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	const source = record(value);
 	if (!source) issues.push({ key: "ui", message: "Expected a mapping" });
 	if (source)
-		addUnknownAttributes(
-			source,
-			new Set(["board", "task_list", "statistics", "milestone_tasks", "task_detail", "milestones", "detail"]),
-			"ui",
-			issues,
-		);
+		addUnknownAttributes(source, new Set([...Object.keys(UI_ATTRIBUTES), "milestones", "detail"]), "ui", issues);
 	const board = record(source?.board);
 	const taskList = record(source?.task_list);
 	const statistics = source?.statistics === undefined ? null : record(source.statistics);
@@ -532,15 +537,15 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	if (source?.task_detail !== undefined && source.detail !== undefined)
 		issues.push({ key: "ui.task_detail", message: "Use either task_detail or detail, not both" });
 	for (const [name, area, attributes] of [
-		["board", board, ["card_fields", "card_id_field", "filters", "user_display", "card", "card_id"]],
-		["task_list", taskList, ["frozen_columns", "columns", "filters", "user_display"]],
-		["statistics", statistics, ["filters"]],
-		["milestone_tasks", milestoneTasks, source?.milestone_tasks === undefined ? ["row"] : ["columns", "user_display"]],
+		["board", board, [...UI_ATTRIBUTES.board, "card", "card_id"]],
+		["task_list", taskList, UI_ATTRIBUTES.task_list],
+		["statistics", statistics, UI_ATTRIBUTES.statistics],
 		[
-			"task_detail",
-			taskDetail,
-			source?.task_detail === undefined ? ["order", "header"] : ["field_order", "field_sections", "header"],
+			"milestone_tasks",
+			milestoneTasks,
+			source?.milestone_tasks === undefined ? ["row"] : UI_ATTRIBUTES.milestone_tasks,
 		],
+		["task_detail", taskDetail, source?.task_detail === undefined ? ["order", "header"] : UI_ATTRIBUTES.task_detail],
 	] as const) {
 		if (!area && !(name === "statistics" && source?.statistics === undefined))
 			issues.push({ key: `ui.${name}`, message: "Expected a mapping" });
