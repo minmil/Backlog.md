@@ -8,6 +8,7 @@ import {
 	checklistCheck,
 	checklistRemove,
 	checklistUncheck,
+	type LogEntry,
 	logAppend,
 	parseSections,
 	serializeSections,
@@ -209,7 +210,7 @@ describe("schema section engine", () => {
 		]);
 	});
 
-	it("records tracked field changes once and skips them when no log section exists", async () => {
+	it("groups tracked field changes in History and leaves Updates for people", async () => {
 		const path = createUniqueTestDir("schema-sections-tracked");
 		createdDirectories.push(path);
 		const core = new Core(path);
@@ -222,9 +223,16 @@ describe("schema section engine", () => {
 		await core.updateTaskFromInput(created.task.id, { schemaFields: { side: "Client" } }, false);
 		await core.updateTaskFromInput(created.task.id, { schemaFields: { side: "Client" } }, false);
 		let reloaded = await core.filesystem.loadTask(created.task.id);
-		expect(reloaded?.sections?.log).toMatchObject([{ author: "@alice", auto: true, body: "Side: ∅ → Client" }]);
+		expect(reloaded?.sections?.history).toMatchObject([
+			{ event: "created", body: "Task created" },
+			{ event: "updated", body: "Side: ∅ → Client" },
+		]);
+		const history = reloaded?.sections?.history;
+		if (!Array.isArray(history)) throw new Error("Missing task history");
+		expect((history as LogEntry[])[1]?.createdAt).toBe(reloaded?.updatedDate);
+		expect(reloaded?.sections?.log).toEqual([]);
 		await updateTestTaskSchema(core.filesystem, (value) => {
-			delete value.sections.log;
+			delete value.sections.history;
 		});
 		await core.updateTaskFromInput(created.task.id, { schemaFields: { side: "Us" } }, false);
 		reloaded = await core.filesystem.loadTask(created.task.id);
@@ -249,6 +257,6 @@ describe("schema section engine", () => {
 			false,
 		);
 		const reloaded = await core.filesystem.loadTask(created.task.id);
-		expect(reloaded?.sections?.log).toMatchObject([{ author: "@max", auto: true, body: "Side: ∅ → Client" }]);
+		expect(reloaded?.sections?.history).toMatchObject([{ event: "created", author: "@max", body: "Side: ∅ → Client" }]);
 	});
 });

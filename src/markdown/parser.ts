@@ -117,7 +117,10 @@ export function parseTask(content: string, _legacySchema?: unknown, suppliedSche
 	// surfaces migrate. The schema section engine is the only body parser.
 	const descriptionSection = parsedSections.sections.description;
 	const acceptanceSection = parsedSections.sections.acceptance;
-	const logSection = parsedSections.sections.log;
+	const updateSectionId = Object.entries(taskSchema.sections).find(
+		([, definition]) => definition.kind === "update" || definition.kind === "log",
+	)?.[0];
+	const logSection = updateSectionId ? parsedSections.sections[updateSectionId] : undefined;
 
 	return {
 		id,

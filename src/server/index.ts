@@ -198,9 +198,13 @@ function readSchemaChecklist(value: unknown, schema: TaskSchema): SchemaChecklis
 
 function readSchemaLog(value: unknown, schema: TaskSchema): NonNullable<TaskUpdateInput["appendLog"]> {
 	const log = payloadObject(value, "log");
-	const section = log.section ?? "log";
-	if (typeof section !== "string" || schema.sections[section]?.kind !== "log") {
-		throw new SchemaApiError("log.section", "Expected a configured log section.");
+	const section =
+		log.section ??
+		Object.entries(schema.sections).find(
+			([, definition]) => definition.kind === "update" || definition.kind === "log",
+		)?.[0];
+	if (typeof section !== "string" || !["log", "update"].includes(schema.sections[section]?.kind ?? "")) {
+		throw new SchemaApiError("log.section", "Expected a configured update section.");
 	}
 	if (typeof log.body !== "string" || !log.body.trim()) throw new SchemaApiError("log.body", "Expected nonempty text.");
 	if (log.author !== undefined && typeof log.author !== "string")
@@ -1249,7 +1253,10 @@ export class BacklogServer {
 				}
 				input = { ...input, sectionItems, sectionChecks };
 			}
-			if (payload.log !== undefined) input.appendLog = readSchemaLog(payload.log, registry.schema);
+			if (payload.log !== undefined && payload.update !== undefined)
+				throw new SchemaApiError("update", "Use either update or log, not both.");
+			if (payload.update !== undefined || payload.log !== undefined)
+				input.appendLog = readSchemaLog(payload.update ?? payload.log, registry.schema);
 			const { task } = await this.core.createTaskFromInput(input);
 			return Response.json(this.taskResponse(task), { status: 201 });
 		} catch (error) {
@@ -1431,7 +1438,10 @@ export class BacklogServer {
 					}
 				}
 			}
-			if (payload.log !== undefined) update.appendLog = readSchemaLog(payload.log, registry.schema);
+			if (payload.log !== undefined && payload.update !== undefined)
+				throw new SchemaApiError("update", "Use either update or log, not both.");
+			if (payload.update !== undefined || payload.log !== undefined)
+				update.appendLog = readSchemaLog(payload.update ?? payload.log, registry.schema);
 			const task = isDraftId(taskId)
 				? (await this.core.editTaskOrDraft(taskId, update)).task
 				: await this.core.updateTaskFromInput(taskId, update);

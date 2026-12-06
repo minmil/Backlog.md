@@ -93,6 +93,7 @@ export interface SchemaTaskWrite {
 		items?: Array<{ index: number; text: string; checked: boolean }>;
 	}>;
 	log?: { section: string; body: string; author?: string; date?: string };
+	update?: { section: string; body: string; author?: string; date?: string };
 }
 
 export interface InitializationStatus {

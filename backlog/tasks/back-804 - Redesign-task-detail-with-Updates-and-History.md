@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-06T02:02:00Z'
-updated_date: '2026-12-06T02:05:00Z'
+updated_date: '2026-12-06T02:36:00Z'
 labels: []
 dependencies: []
 references:
@@ -21,6 +21,13 @@ modified_files:
   - src/schema/default-task-schema.yml
   - docs/examples/operations-tracker-schema.yml
   - src/test/task-schema.test.ts
+  - src/core/backlog.ts
+  - src/server/index.ts
+  - src/web/lib/api.ts
+  - src/web/snapshot-backend.ts
+  - src/markdown/parser.ts
+  - src/cli.ts
+  - src/test/schema-sections.test.ts
 ordinal: 412000
 ---
 

@@ -1,4 +1,5 @@
 import type { TaskSchema } from "../schema/types.ts";
+import { formatUtcTimestamp } from "../utils/utc-timestamp.ts";
 
 export interface ChecklistItem {
 	index: number;
@@ -314,10 +315,11 @@ export function historyAppend(
 	now = new Date(),
 ): void {
 	definitionFor(parsed, id, schema, "history");
+	const timestamp = formatUtcTimestamp(now);
 	(parsed.sections[id] as LogEntry[]).push({
 		author: input.author || "System",
-		date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
-		createdAt: now.toISOString(),
+		date: timestamp.slice(0, 10),
+		createdAt: timestamp,
 		auto: true,
 		event: input.event,
 		body: input.body,
