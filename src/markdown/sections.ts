@@ -1,4 +1,5 @@
 import type { TaskSchema } from "../schema/types.ts";
+import { formatUtcTimestamp } from "../utils/utc-timestamp.ts";
 
 export interface ChecklistItem {
 	index: number;
@@ -11,6 +12,7 @@ export interface LogEntry {
 	date: string;
 	createdAt: string;
 	auto?: boolean;
+	event?: "created" | "updated";
 	body: string;
 }
 
@@ -154,6 +156,7 @@ function parseLog(value: string): LogEntry[] {
 				date: headers.date,
 				createdAt: headers.created,
 				...(headers.auto === "true" && { auto: true }),
+				...(headers.event === "created" || headers.event === "updated" ? { event: headers.event } : {}),
 				body: body.join("\n").replace(/^\n|\n$/g, ""),
 			});
 		}
@@ -174,7 +177,12 @@ export function parseSections(body: string, schema: TaskSchema): ParsedSections 
 		other += body.slice(cursor, range.start);
 		const value = rawSectionBody(body.slice(range.start, range.end), range.id);
 		const kind = schema.sections[range.id]?.kind;
-		sections[range.id] = kind === "checklist" ? parseChecklist(value) : kind === "log" ? parseLog(value) : value;
+		sections[range.id] =
+			kind === "checklist"
+				? parseChecklist(value)
+				: kind === "log" || kind === "update" || kind === "history"
+					? parseLog(value)
+					: value;
 		cursor = range.end;
 	}
 	other += body.slice(cursor);
@@ -271,7 +279,9 @@ export function logAppend(
 	schema: TaskSchema,
 	now = new Date(),
 ): void {
-	definitionFor(parsed, id, schema, "log");
+	if (schema.sections[id]?.kind !== "log" && schema.sections[id]?.kind !== "update")
+		throw new Error(`Section '${id}' must be an update section.`);
+	if (!(id in parsed.sections)) parsed.sections[id] = [];
 	const author = input.author ?? schema.users.find((user) => user.default)?.handle;
 	if (!author || !schema.users.some((user) => user.handle === author)) {
 		throw new Error(`Unknown log author '${author ?? ""}'. Add the handle to task-schema.yml users.`);
@@ -296,6 +306,26 @@ export function logAppend(
 	});
 }
 
+/** Automatic record of a committed task mutation; never exposed as a human update input. */
+export function historyAppend(
+	parsed: ParsedSections,
+	id: string,
+	input: { event: "created" | "updated"; body: string; author?: string },
+	schema: TaskSchema,
+	now = new Date(),
+): void {
+	definitionFor(parsed, id, schema, "history");
+	const timestamp = formatUtcTimestamp(now);
+	(parsed.sections[id] as LogEntry[]).push({
+		author: input.author || "System",
+		date: timestamp.slice(0, 10),
+		createdAt: timestamp,
+		auto: true,
+		event: input.event,
+		body: input.body,
+	});
+}
+
 function sectionText(value: SectionValue, kind: string): string {
 	if (kind === "markdown") return value as string;
 	if (kind === "checklist") {
@@ -310,6 +340,7 @@ function sectionText(value: SectionValue, kind: string): string {
 				`date: ${entry.date}`,
 				`created: ${entry.createdAt}`,
 				...(entry.auto ? ["auto: true"] : []),
+				...(entry.event ? [`event: ${entry.event}`] : []),
 				"---",
 				entry.body,
 				"---",

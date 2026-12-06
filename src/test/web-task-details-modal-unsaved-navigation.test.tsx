@@ -76,7 +76,7 @@ function LocationProbe() {
 	return null;
 }
 
-const renderModal = async (modalTask: Task | undefined): Promise<HTMLElement> => {
+const renderModal = async (modalTask: Task | undefined, onNavigateToTask?: (related: Task) => void): Promise<HTMLElement> => {
 	setupDom();
 	currentPath = "";
 	const container = document.getElementById("root");
@@ -92,6 +92,7 @@ const renderModal = async (modalTask: Task | undefined): Promise<HTMLElement> =>
 							isOpen={true}
 							onClose={() => {}}
 							availableTasks={[task, dependency]}
+							onNavigateToTask={onNavigateToTask}
 						/>
 					</TaskIdIndexProvider>
 				</ThemeProvider>
@@ -208,20 +209,51 @@ describe("Task details modal navigation with unsaved edits", () => {
 		expect(currentPath).toBe("/tasks/BACK-2");
 	});
 
-	it("protects a log draft that is the only unsaved work", async () => {
+	it("protects an update draft that is the only unsaved work", async () => {
 		const container = await mountModal();
-		await startEditing(container);
 
-		const logBox = container.querySelector('textarea[aria-label="Log entry"]');
-		expect(logBox).toBeTruthy();
-		await typeInto(logBox as HTMLTextAreaElement, "Draft log entry nobody has submitted yet");
+		const updateBox = container.querySelector('input[aria-label="New update"]');
+		expect(updateBox).toBeTruthy();
+		await typeInto(updateBox as HTMLInputElement, "Draft update nobody has submitted yet");
 
 		const prompts = declineOnConfirm();
-		const event = await click(findChipLink(container));
+		const event = await click(findCommentLink(container));
 
 		expect(prompts.length).toBe(1);
 		expect(event.defaultPrevented).toBe(true);
 		expect(currentPath).toBe("/tasks/BACK-1");
+	});
+
+	it("protects an update draft when opening a task from the map", async () => {
+		let navigatedTo = "";
+		const container = await renderModal(task, (related) => { navigatedTo = related.id; });
+		const updateBox = container.querySelector('input[aria-label="New update"]');
+		expect(updateBox).toBeTruthy();
+		await typeInto(updateBox as HTMLInputElement, "An update still being written");
+		const relatedCard = container.querySelector('button[data-task-map-role="prerequisite"]');
+		expect(relatedCard).toBeTruthy();
+		const prompts = declineOnConfirm();
+		await click(relatedCard as HTMLButtonElement);
+		expect(prompts).toHaveLength(1);
+		expect(navigatedTo).toBe("");
+		window.confirm = () => true;
+		await click(relatedCard as HTMLButtonElement);
+		expect(navigatedTo).toBe(dependency.id);
+	});
+
+	it("keeps an update draft when task editing is cancelled", async () => {
+		const container = await mountModal();
+		const updateBox = container.querySelector('input[aria-label="New update"]');
+		expect(updateBox).toBeTruthy();
+		await typeInto(updateBox as HTMLInputElement, "Unposted update");
+		await startEditing(container);
+		const cancel = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Cancel");
+		expect(cancel).toBeTruthy();
+		await click(cancel as HTMLButtonElement);
+		expect((container.querySelector('input[aria-label="New update"]') as HTMLInputElement).value).toBe("Unposted update");
+		const prompts = declineOnConfirm();
+		await click(findCommentLink(container));
+		expect(prompts).toHaveLength(1);
 	});
 
 	it("protects create-mode metadata entered before any title", async () => {

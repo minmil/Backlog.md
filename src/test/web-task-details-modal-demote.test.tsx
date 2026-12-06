@@ -77,10 +77,12 @@ async function renderModal(
 		);
 		await Promise.resolve();
 	});
+	const more = document.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
+	if (more && props.isOpen !== false && more.getAttribute("aria-expanded") === "false") await act(async () => { more.click(); });
 }
 
 function findDemoteButton(container: HTMLElement): HTMLButtonElement | undefined {
-	return Array.from(container.querySelectorAll("button")).find((button) => button.title === "Move task to drafts");
+	return Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Re-draft");
 }
 
 async function click(element: Element): Promise<void> {
@@ -199,7 +201,7 @@ describe("Web task demotion", () => {
 			await waitFor(() => container.textContent?.includes("Demotion failed") ?? false);
 
 			expect(closeCalls).toBe(0);
-			expect(findDemoteButton(container)?.disabled).toBe(false);
+			expect(container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')?.disabled).toBe(false);
 			expect(container.querySelector("[role='alert']")?.textContent).toContain("Demotion failed");
 		} finally {
 			apiClient.demoteTask = originalDemoteTask;
@@ -268,7 +270,7 @@ describe("Web task demotion", () => {
 			await click(findDemoteButton(container) as HTMLButtonElement);
 			await requestStarted;
 
-			expect(findDemoteButton(container)?.disabled).toBe(true);
+			expect(container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')?.disabled).toBe(true);
 			expect((container.querySelector("button[aria-label='Close modal']") as HTMLButtonElement | null)?.disabled).toBe(
 				true,
 			);
@@ -276,7 +278,7 @@ describe("Web task demotion", () => {
 			await renderModal(localTask, { ...callbacks, isOpen: false });
 			const replacement = { ...localTask, id: "DRAFT-420", title: "Replacement task" };
 			await renderModal(replacement, callbacks);
-			expect(findDemoteButton(container)?.disabled).toBe(false);
+			expect(container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')?.disabled).toBe(false);
 
 			resolveRequest?.();
 			await act(async () => {
@@ -287,7 +289,7 @@ describe("Web task demotion", () => {
 			expect(closeCalls).toBe(0);
 			expect(saveCalls).toBe(0);
 			expect(draftEvents).toBe(0);
-			expect(container.textContent).toContain("DRAFT-420 — Replacement task");
+			expect(container.querySelector("#modal-title")?.textContent).toContain("Replacement task");
 		} finally {
 			resolveRequest?.();
 			window.removeEventListener("drafts-updated", onDraftsUpdated);

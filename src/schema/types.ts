@@ -17,14 +17,21 @@ export const FIELD_TYPES = [
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
-export type SectionKind = "markdown" | "checklist" | "log";
+/** `log` is the older name for `update`. */
+export const SECTION_KINDS = ["markdown", "checklist", "update", "history", "log"] as const;
+export type SectionKind = (typeof SECTION_KINDS)[number];
 export type SchemaCondition = Record<string, string | boolean | Array<string | boolean>>;
 
 export interface SchemaUser {
 	handle: string;
 	name: string;
+	/** Shown where a view displays users as initials; derived from the name when omitted. */
+	initials?: string;
 	default?: boolean;
 }
+
+/** How a view shows a user: the full name or initials. */
+export type UserDisplay = "name" | "initials";
 
 export interface SchemaField {
 	type: FieldType;
@@ -61,16 +68,31 @@ export interface SchemaSection {
 	required?: boolean;
 }
 
+export interface TaskDetailFieldSection {
+	title: string;
+	fields: string[];
+}
+
+/** What the task view header shows. Only listed fields appear, so custom fields never need code to be displayed. */
+export interface TaskDetailHeader {
+	/** A visible sequence shown beside the task ID in the title row. */
+	reference_field?: string;
+	/** The row under the title, as groups separated by a divider. */
+	fields: string[][];
+	/** Fields shown beside the parent task in the link above the title. */
+	parent_fields: string[];
+}
+
 export interface TaskSchema {
 	users: SchemaUser[];
 	fields: Record<string, SchemaField>;
 	sections: Record<string, SchemaSection>;
 	ui: {
-		board: { card: string[]; card_id?: string; filters: string[] };
-		task_list: { columns: string[]; filters: string[] };
+		board: { card_fields: string[]; card_id_field?: string; filters: string[]; user_display?: UserDisplay };
+		task_list: { frozen_columns: string[]; columns: string[]; filters: string[]; user_display?: UserDisplay };
 		statistics: { filters: string[] };
-		milestones: { row: string[] };
-		detail: { order: string[] };
+		milestone_tasks: { columns: string[]; user_display?: UserDisplay };
+		task_detail: { field_order: string[]; field_sections?: TaskDetailFieldSection[]; header?: TaskDetailHeader };
 	};
 }
 

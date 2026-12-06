@@ -62,9 +62,69 @@ describe("task schema", () => {
 	});
 
 	test("UI entries must name declared visible fields", () => {
-		expect(getDefaultTaskSchema().ui.board.card).toContain("priority");
-		expect(() => parseTaskSchema(altered("card: [type,", "card: [unknown,"))).toThrow(/Unknown field unknown/);
-		expect(() => parseTaskSchema(altered("card: [type,", "card: [branch,"))).toThrow(/Hidden field branch/);
+		expect(getDefaultTaskSchema().ui.board.card_fields).toContain("priority");
+		expect(() => parseTaskSchema(altered("card_fields: [type,", "card_fields: [unknown,"))).toThrow(
+			/Unknown field unknown/,
+		);
+		expect(() => parseTaskSchema(altered("card_fields: [type,", "card_fields: [branch,"))).toThrow(
+			/Hidden field branch/,
+		);
+		expect(
+			parseTaskSchema(altered("columns: [id, title, status, priority]", "columns: [status, id, priority]")).ui
+				.milestone_tasks.columns,
+		).toEqual(["status", "id", "priority"]);
+	});
+
+	test("task detail field sections preserve order and reject invalid references", () => {
+		const sectioned = altered(
+			"    field_order: []",
+			"    field_sections:\n      - title: Workflow\n        fields: [status, assignee]\n      - title: Planning\n        fields: [due_date]",
+		);
+		const schema = parseTaskSchema(sectioned);
+		expect(schema.ui.task_detail.field_sections).toEqual([
+			{ title: "Workflow", fields: ["status", "assignee"] },
+			{ title: "Planning", fields: ["due_date"] },
+		]);
+		expect(() => parseTaskSchema(sectioned.replace("[due_date]", "[unknown]"))).toThrow(/Unknown field unknown/);
+		expect(() => parseTaskSchema(sectioned.replace("[due_date]", "[status]"))).toThrow(
+			/must not repeat across sections/,
+		);
+		expect(() =>
+			parseTaskSchema(sectioned.replace("    field_sections:", "    field_order: []\n    field_sections:")),
+		).toThrow(/either field_order or field_sections/);
+	});
+
+	test("legacy UI layout names normalize to the canonical names", () => {
+		const legacy = getDefaultTaskSchemaText()
+			.replace("card_fields:", "card:")
+			.replace("  milestone_tasks:\n    columns:", "  milestones:\n    row:")
+			.replace("  task_detail:\n", "  detail:\n")
+			.replace("    field_order:", "    order:");
+		const schema = parseTaskSchema(legacy);
+		expect(schema.ui.board.card_fields).toContain("priority");
+		expect(schema.ui.milestone_tasks.columns).toEqual(["id", "title", "status", "priority"]);
+		expect(schema.ui.task_detail.field_order).toEqual([]);
+		expect(() => parseTaskSchema(legacy.replace("    card: [", "    card_fields: [type]\n    card: ["))).toThrow(
+			/Use either card_fields or card/,
+		);
+		expect(() =>
+			parseTaskSchema(legacy.replace("  milestones:\n", "  milestone_tasks: {columns: [id]}\n  milestones:\n")),
+		).toThrow(/Use either milestone_tasks or milestones/);
+	});
+
+	test("task list frozen columns are a distinct leading field list", () => {
+		const configured = getDefaultTaskSchemaText()
+			.replace("frozen_columns: []", "frozen_columns: [id, title]")
+			.replace("columns: [id, title, status, priority, ordinal", "columns: [status, priority, ordinal");
+		const schema = parseTaskSchema(configured);
+		expect(schema.ui.task_list.frozen_columns).toEqual(["id", "title"]);
+		expect(schema.ui.task_list.columns.slice(0, 2)).toEqual(["status", "priority"]);
+		expect(() =>
+			parseTaskSchema(configured.replace("columns: [status, priority", "columns: [id, status, priority")),
+		).toThrow(/either frozen_columns or columns/);
+		expect(
+			parseTaskSchema(configured.replace("    frozen_columns: [id, title]\n", "")).ui.task_list.frozen_columns,
+		).toEqual([]);
 	});
 
 	test("board card ID accepts one visible sequence field", () => {
@@ -72,18 +132,19 @@ describe("task schema", () => {
 			"  priority: {type: enum",
 			"  client_ref: {type: sequence, label: Client ID, scope: status, prefixes: {To Do: TD, In Progress: IP, Done: DN}, pad: 3}\n  priority: {type: enum",
 		);
-		const configured = sequenceSchema.replace("  board:\n", "  board:\n    card_id: client_ref\n");
-		expect(parseTaskSchema(configured).ui.board.card_id).toBe("client_ref");
-		expect(getDefaultTaskSchema().ui.board.card_id).toBeUndefined();
-		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: missing"))).toThrow(
-			/ui.board.card_id/,
+		const configured = sequenceSchema.replace("  board:\n", "  board:\n    card_id_field: client_ref\n");
+		expect(parseTaskSchema(configured).ui.board.card_id_field).toBe("client_ref");
+		expect(parseTaskSchema(configured.replace("card_id_field:", "card_id:")).ui.board.card_id_field).toBe("client_ref");
+		expect(getDefaultTaskSchema().ui.board.card_id_field).toBeUndefined();
+		expect(() => parseTaskSchema(configured.replace("card_id_field: client_ref", "card_id_field: missing"))).toThrow(
+			/ui.board.card_id_field/,
 		);
-		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: priority"))).toThrow(
+		expect(() => parseTaskSchema(configured.replace("card_id_field: client_ref", "card_id_field: priority"))).toThrow(
 			/visible sequence/,
 		);
-		expect(() => parseTaskSchema(configured.replace("card_id: client_ref", "card_id: [client_ref]"))).toThrow(
-			/ui.board.card_id/,
-		);
+		expect(() =>
+			parseTaskSchema(configured.replace("card_id_field: client_ref", "card_id_field: [client_ref]")),
+		).toThrow(/ui.board.card_id_field/);
 		expect(() => parseTaskSchema(configured.replace("pad: 3", "pad: 3, hidden: true"))).toThrow(/visible sequence/);
 	});
 
@@ -128,6 +189,58 @@ describe("task schema", () => {
 			parseTaskSchema(altered("users: []", "users: [{handle: '@a', name: A, default: true}]")).users[0]?.handle,
 		).toBe("@a");
 		expect(() => parseTaskSchema(altered("users: []", "users: [{handle: '@a', name: A}]"))).toThrow(/Exactly one user/);
+	});
+
+	test("the task view header lists declared fields in groups", () => {
+		const text = getDefaultTaskSchemaText();
+		expect(parseTaskSchema(text).ui.task_detail.header).toEqual({
+			fields: [
+				["status", "priority"],
+				["due_date", "assignee"],
+			],
+			parent_fields: ["status"],
+		});
+		const flat = parseTaskSchema(
+			text.replace("fields: [[status, priority], [due_date, assignee]]", "fields: [status, assignee]"),
+		);
+		expect(flat.ui.task_detail.header?.fields).toEqual([["status", "assignee"]]);
+		expect(() => parseTaskSchema(text.replace("[due_date, assignee]]", "[due_date, side]]"))).toThrow(
+			/ui.task_detail.header.fields.1: Unknown field side/,
+		);
+		expect(() => parseTaskSchema(text.replace("[due_date, assignee]]", "[due_date, status]]"))).toThrow(
+			/must not repeat across groups/,
+		);
+		expect(() => parseTaskSchema(text.replace("[due_date, assignee]]", "[title]]"))).toThrow(/title is always shown/);
+		expect(() =>
+			parseTaskSchema(
+				text.replace("parent_fields: [status]", "parent_fields: [status]\n      reference_field: priority"),
+			),
+		).toThrow(/ui.task_detail.header.reference_field/);
+		expect(() =>
+			parseTaskSchema(text.replace("parent_fields: [status]", "parent_fields: [status]\n      badge: dot")),
+		).toThrow(/ui.task_detail.header.badge: Unknown attribute/);
+	});
+
+	test("users may set initials and each view may choose how it shows users", () => {
+		expect(
+			parseTaskSchema(altered("users: []", "users: [{handle: '@a', name: Alex Morgan, initials: AxM, default: true}]"))
+				.users[0]?.initials,
+		).toBe("AxM");
+		expect(() =>
+			parseTaskSchema(altered("users: []", "users: [{handle: '@a', name: A, initials: ABCD, default: true}]")),
+		).toThrow(/users.0.initials/);
+		const configured = parseTaskSchema(
+			altered("  task_list:\n", "  task_list:\n    user_display: initials\n").replace(
+				"  board:\n",
+				"  board:\n    user_display: name\n",
+			),
+		);
+		expect(configured.ui.task_list.user_display).toBe("initials");
+		expect(configured.ui.board.user_display).toBe("name");
+		expect(getDefaultTaskSchema().ui.board.user_display).toBeUndefined();
+		expect(() => parseTaskSchema(altered("  task_list:\n", "  task_list:\n    user_display: full\n"))).toThrow(
+			/ui.task_list.user_display/,
+		);
 	});
 
 	test("loader rejects moved config keys and old fields file", () => {

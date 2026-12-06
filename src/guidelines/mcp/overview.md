@@ -15,6 +15,7 @@ Read the matching resource before taking these actions; this overview does not r
 - `backlog://workflow/task-creation` — before creating or splitting tasks
 - `backlog://workflow/task-execution` — before planning, changing status or assignee, adding notes, or implementing
 - `backlog://workflow/task-finalization` — before checking acceptance criteria, writing final summaries, or marking work finished
+- `backlog://workflow/task-schema` — before creating or changing `backlog/task-schema.yml`
 
 ### Task Lifecycle
 

@@ -9,6 +9,8 @@ import LanguagePill from "./LanguagePill.tsx";
 import SelectControl from "../SelectControl.tsx";
 import { FallbackLanguageCode } from "./DisplayLanguageContext.tsx";
 import LogEntryRow, { newestLogEntriesFirst } from "./LogEntryRow.tsx";
+import { sectionHeadingClass } from "../section-heading.ts";
+import UserChip from "./UserChip.tsx";
 
 interface Props {
 	sectionId: string;
@@ -16,21 +18,26 @@ interface Props {
 	mode: "view" | "edit";
 	onChange?: (value: string | ChecklistItem[]) => void;
 	onToggleChecklist?: (index: number, checked: boolean) => void | Promise<void>;
+	onAddChecklist?: (text: string) => void | Promise<void>;
 	checklistBusy?: boolean;
 	readOnly?: boolean;
 	onAppendLog?: (entry: LogInput) => void | Promise<void>;
 	onLogDraftChange?: (hasDraft: boolean) => void;
 	fallbackLang?: string;
 	bare?: boolean;
+	/** Overrides the section's own title, e.g. the root title for a translated member in view mode. */
+	title?: string;
 }
 
-export default function SectionBlock({ sectionId, value, mode, onChange, onToggleChecklist, checklistBusy, readOnly, onAppendLog, onLogDraftChange, fallbackLang, bare = false }: Props): ReactElement | null {
+export default function SectionBlock({ sectionId, value, mode, onChange, onToggleChecklist, onAddChecklist, checklistBusy, readOnly, onAppendLog, onLogDraftChange, fallbackLang, bare = false, title: titleOverride }: Props): ReactElement | null {
 	const { schema } = useSchema();
 	const { theme } = useTheme();
 	const section = schema.sections[sectionId];
 	const [author, setAuthor] = useState(() => schema.users.find((user) => user.default)?.handle ?? schema.users[0]?.handle ?? "");
 	const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
 	const [body, setBody] = useState("");
+	const [addingItem, setAddingItem] = useState(false);
+	const [newItem, setNewItem] = useState("");
 	const [appendError, setAppendError] = useState<string | null>(null);
 	const [savingLog, setSavingLog] = useState(false);
 	const saveLog = async () => {
@@ -48,8 +55,9 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 		}
 	};
 	if (!section) return null;
-	const title = section.title;
+	const title = titleOverride ?? section.title;
 	let content: ReactElement | null = null;
+	let headerExtra: ReactElement | null = null;
 	if (section.kind === "markdown") {
 		const text = typeof value === "string" ? value : "";
 		content = mode === "view" ? (
@@ -59,11 +67,19 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 		);
 	} else if (section.kind === "checklist") {
 		const items = Array.isArray(value) ? value.filter((item): item is ChecklistItem => "checked" in item) : [];
-		content = mode === "edit" ? (
-			<AcceptanceCriteriaEditor criteria={items} onChange={(next) => onChange?.(next)} label="" />
-		) : (
-			<ul className="space-y-2">{items.map((item) => <li key={item.index} className="flex items-center gap-2 text-sm text-gray-900 dark:text-gray-100"><input type="checkbox" checked={item.checked} disabled={readOnly || checklistBusy || !onToggleChecklist} aria-label={item.text} onChange={(event) => void onToggleChecklist?.(item.index, event.target.checked)} className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded" /><span>{item.text}</span></li>)}</ul>
-		);
+		if (mode === "edit") {
+			content = <AcceptanceCriteriaEditor criteria={items} onChange={(next) => onChange?.(next)} label="" />;
+		} else {
+			// "None yet" and "+ Add" sit beside the heading, so an empty list costs one line.
+			headerExtra = <>
+				{items.length === 0 ? <span className="text-sm text-gray-500 dark:text-gray-400">None yet</span> : null}
+				{!readOnly && onAddChecklist && !addingItem ? <button type="button" onClick={() => setAddingItem(true)} className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-300">+ Add</button> : null}
+			</>;
+			content = items.length || addingItem ? <div className="space-y-2">
+				{items.length ? <ul className="space-y-2">{items.map((item) => <li key={item.index} className="flex items-center gap-2 text-sm text-gray-900 dark:text-gray-100"><input type="checkbox" checked={item.checked} disabled={readOnly || checklistBusy || !onToggleChecklist} aria-label={item.text} onChange={(event) => void onToggleChecklist?.(item.index, event.target.checked)} className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded" /><span>{item.text}</span></li>)}</ul> : null}
+				{addingItem && onAddChecklist ? <form onSubmit={(event) => { event.preventDefault(); if (newItem.trim()) { void onAddChecklist(newItem.trim()); setNewItem(""); setAddingItem(false); } }} className="flex gap-2"><input autoFocus aria-label={`New ${title.toLowerCase()} item`} value={newItem} onChange={(event) => setNewItem(event.target.value)} className="min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" /><button type="submit" className="text-sm text-blue-600">Add</button><button type="button" onClick={() => setAddingItem(false)} className="text-sm text-gray-500">Cancel</button></form> : null}
+			</div> : null;
+		}
 	} else {
 		const entries = Array.isArray(value) ? value.filter((item): item is LogEntry => "body" in item) : [];
 		const orderedEntries = newestLogEntriesFirst(entries);
@@ -82,10 +98,10 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 				</form> : null}
 				{orderedEntries.map((entry, index) => bare
 					? <LogEntryRow key={`${entry.createdAt}-${index}`} entry={entry} />
-					: <div key={`${entry.createdAt}-${index}`} className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3"><div className="text-xs text-gray-500 dark:text-gray-400">{entry.author} · {entry.date}</div><div className="prose prose-sm !max-w-none wmde-markdown" data-color-mode={theme}><MermaidMarkdown source={entry.body} /></div></div>)}
+					: <div key={`${entry.createdAt}-${index}`} className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3"><div className="text-xs text-gray-500 dark:text-gray-400">{entry.author ? <><UserChip handle={entry.author} /> · </> : null}{entry.date}</div><div className="prose prose-sm !max-w-none wmde-markdown" data-color-mode={theme}><MermaidMarkdown source={entry.body} /></div></div>)}
 			</div>
 		);
 	}
 	if (bare) return <div>{content}</div>;
-	return <section className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"><h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-gray-100"><span>{title}</span>{section.lang ? <LanguagePill lang={section.lang} /> : null}</h2>{content}{fallbackLang ? <FallbackLanguageCode lang={fallbackLang} /> : null}</section>;
+	return <section className="space-y-2"><div className="flex items-center gap-3"><h2 className={`flex items-center gap-2 ${sectionHeadingClass}`}><span>{title}</span>{mode === "edit" && section.lang ? <LanguagePill lang={section.lang} /> : null}{section.kind === "checklist" && Array.isArray(value) && value.length ? <span className="text-xs font-normal normal-case tracking-normal text-gray-500 dark:text-gray-400">· {value.filter((item) => "checked" in item && item.checked).length} of {value.length} done</span> : null}</h2>{headerExtra}</div>{content}{fallbackLang ? <FallbackLanguageCode lang={fallbackLang} /> : null}</section>;
 }

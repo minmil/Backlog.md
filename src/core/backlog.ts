@@ -24,6 +24,7 @@ import {
 	checklistRemove,
 	checklistReplace,
 	checklistUncheck,
+	historyAppend,
 	logAppend,
 	parseSections,
 	setMarkdown,
@@ -2321,7 +2322,10 @@ export class Core {
 				for (const index of indices) checklistCheck(createdSections, id, index, taskSchema);
 			}
 			if (input.appendLog) {
-				logAppend(createdSections, input.appendLog.section ?? "log", input.appendLog, taskSchema);
+				const updateId = Object.entries(taskSchema.sections).find(
+					([, section]) => section.kind === "update" || section.kind === "log",
+				)?.[0];
+				logAppend(createdSections, input.appendLog.section ?? updateId ?? "log", input.appendLog, taskSchema);
 			}
 			const task: Task = {
 				id,
@@ -2360,8 +2364,24 @@ export class Core {
 				}),
 			};
 			await this.prepareSequenceFields(task);
+			const historyId = Object.entries(taskSchema.sections).find(([, section]) => section.kind === "history")?.[0];
 			const trackedLogId = Object.entries(taskSchema.sections).find(([, section]) => section.kind === "log")?.[0];
-			if (trackedLogId) {
+			if (historyId) {
+				const initial = Object.entries(taskSchema.fields).flatMap(([key, definition]) => {
+					if (!definition.track_changes) return [];
+					const value = registry.getField(task, key);
+					if (value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0))
+						return [];
+					return [`${definition.label ?? key}: ∅ → ${String(registry.format(key, value, "plain"))}`];
+				});
+				historyAppend(
+					createdSections,
+					historyId,
+					{ event: "created", body: initial.join("\n") || "Task created", author: input.actingUser },
+					taskSchema,
+					new Date(createdDate),
+				);
+			} else if (trackedLogId) {
 				for (const [key, definition] of Object.entries(taskSchema.fields)) {
 					if (!definition.track_changes) continue;
 					const value = registry.getField(task, key);
@@ -2468,7 +2488,7 @@ export class Core {
 	 * Write a task that lives on the board. The check is made against the stored record, not the
 	 * object the caller holds, so an archived task cannot be written through this method either.
 	 */
-	async updateTask(task: Task, autoCommit?: boolean): Promise<string> {
+	async updateTask(task: Task, autoCommit?: boolean, actingUser?: string): Promise<string> {
 		normalizeAssignee(task);
 		const write = async () => {
 			// The stored record also tells whether the status changed, for the status callback.
@@ -2478,7 +2498,37 @@ export class Core {
 			const oldStatus = originalTask?.status ?? "";
 			const newStatus = task.status ?? "";
 			if (hasUpdatedDateRelevantChanges(originalTask, task)) {
-				task.updatedDate = formatUtcTimestamp();
+				const now = new Date();
+				task.updatedDate = formatUtcTimestamp(now);
+				const schema = this.fs.taskSchema;
+				const historyId = Object.entries(schema.sections).find(([, section]) => section.kind === "history")?.[0];
+				if (historyId && originalTask) {
+					const registry = new FieldRegistry(schema);
+					const changes = Object.entries(schema.fields).flatMap(([key, field]) => {
+						if (!field.track_changes) return [];
+						const previous = registry.getField(originalTask, key);
+						const next = registry.getField(task, key);
+						if (JSON.stringify(previous) === JSON.stringify(next)) return [];
+						const display = (value: typeof next) =>
+							value === undefined || value === "" || (Array.isArray(value) && value.length === 0)
+								? "∅"
+								: String(registry.format(key, value, "plain"));
+						return [`${field.label ?? key}: ${display(previous)} → ${display(next)}`];
+					});
+					const sections = task.sections ?? parseSections(task.rawContent ?? "", schema).sections;
+					historyAppend(
+						{ sections, other: task.other ?? "", source: task.rawContent ?? "" },
+						historyId,
+						{
+							event: "updated",
+							body: changes.join("\n") || "Task updated",
+							author: actingUser,
+						},
+						schema,
+						now,
+					);
+					task.sections = sections;
+				}
 			} else if (originalTask?.updatedDate) {
 				task.updatedDate = originalTask.updatedDate;
 			} else {
@@ -2916,12 +2966,15 @@ export class Core {
 			}
 			for (const entry of [...(input.appendLog ? [input.appendLog] : []), ...appendLogs]) {
 				const logId =
-					entry.section ?? Object.entries(taskSchema.sections).find(([, section]) => section.kind === "log")?.[0];
+					entry.section ??
+					Object.entries(taskSchema.sections).find(
+						([, section]) => section.kind === "update" || section.kind === "log",
+					)?.[0];
 				if (!logId) throw new Error("No log section is configured in task-schema.yml.");
 				logAppend(parsed, logId, entry, taskSchema);
 			}
 			const trackedLogId = Object.entries(taskSchema.sections).find(([, section]) => section.kind === "log")?.[0];
-			if (trackedLogId) {
+			if (trackedLogId && !Object.values(taskSchema.sections).some((section) => section.kind === "history")) {
 				for (const body of trackedChanges) {
 					logAppend(parsed, trackedLogId, { body, author: input.actingUser, auto: true }, taskSchema);
 				}
@@ -2970,7 +3023,7 @@ export class Core {
 				return current;
 			}
 
-			await this.updateTask(current, autoCommit);
+			await this.updateTask(current, autoCommit, input.actingUser);
 			return current;
 		});
 	}

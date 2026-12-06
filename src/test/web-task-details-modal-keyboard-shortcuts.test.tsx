@@ -234,6 +234,7 @@ describe("Web task popup keyboard shortcuts", () => {
 				archives += 1;
 			},
 		});
+		await click(container.querySelector('button[aria-label="More actions"]') as HTMLButtonElement);
 		const archive = findButton(container, "Archive");
 		expect(archive).toBeTruthy();
 		window.confirm = (message) => {
@@ -244,7 +245,8 @@ describe("Web task popup keyboard shortcuts", () => {
 		await click(archive as HTMLButtonElement);
 		expect(archives).toBe(0);
 		window.confirm = () => true;
-		await click(archive as HTMLButtonElement);
+		await click(container.querySelector('button[aria-label="More actions"]') as HTMLButtonElement);
+		await click(findButton(container, "Archive") as HTMLButtonElement);
 		expect(archives).toBe(1);
 	});
 

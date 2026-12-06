@@ -8,18 +8,18 @@ import { parseSections, type ChecklistItem, type LogEntry, type LogInput, type S
 import { useSchema } from "./schema/SchemaProvider.tsx";
 import SchemaSidebar from "./schema/SchemaSidebar.tsx";
 import SchemaSections from "./schema/SchemaSections.tsx";
-import SectionBlock from "./schema/SectionBlock.tsx";
-import LogEntryRow, { newestLogEntriesFirst } from "./schema/LogEntryRow.tsx";
-import CollapsibleSection from "./CollapsibleSection.tsx";
 import FieldInput from "./schema/FieldInput.tsx";
-import FieldValue from "./schema/FieldValue.tsx";
-import { DependencyGraphSection } from "./DependencyGraphSection";
-import { formatReadinessBlockers } from "../../utils/readiness";
 import { buildTaskIdIndex, resolveTaskReference } from "../utils/task-id-links";
-import { findDirectSubtasks, findParentTask, summarizeSubtaskProgress } from "../../utils/task-subtasks.ts";
+import { findDirectSubtasks, findParentTask } from "../../utils/task-subtasks.ts";
+import { formatReadinessBlockers } from "../../utils/readiness.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
-import { createUrlPath } from "../utils/urlHelpers";
-import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
+import TaskDisplayTitle from "./schema/TaskDisplayTitle.tsx";
+import TaskRelationshipTree from "./TaskRelationshipTree.tsx";
+import TaskUpdates from "./schema/TaskUpdates.tsx";
+import TaskHistory from "./schema/TaskHistory.tsx";
+import LanguageToggle from "./schema/LanguageToggle.tsx";
+import { identityDividerClass } from "./task-identity.ts";
+import HeaderField, { hasHeaderValue } from "./schema/HeaderField.tsx";
 import { useSnapshotMode } from "../contexts/SnapshotModeContext.tsx";
 import { publishedTask } from "../../export/html-snapshot-render.ts";
 
@@ -181,41 +181,6 @@ const buildTaskDetailsFormState = ({
   dueDate: task?.dueDate || "",
 });
 
-const SectionHeader: React.FC<{ title: string; right?: React.ReactNode }> = ({ title, right }) => (
-  <div className="flex items-center justify-between mb-3">
-    <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 tracking-tight transition-colors duration-200">
-      {title}
-    </h3>
-    {right ? <div className="ml-2 text-xs text-gray-500 dark:text-gray-400">{right}</div> : null}
-  </div>
-);
-
-const HierarchyStatusBadge: React.FC<{ status: string; statuses: string[] }> = ({ status, statuses }) => {
-  const normalized = (status ?? '').toLowerCase();
-  const tone = isTerminalStatus(status, statuses)
-    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-    : normalized.includes('progress')
-      ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
-      : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300';
-  return (
-    <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${tone}`}>
-      {status}
-    </span>
-  );
-};
-
-const HierarchyChevron: React.FC = () => (
-  <svg
-    className="h-4 w-4 shrink-0 text-gray-400 transition-transform duration-200 group-hover:translate-x-0.5 dark:text-gray-500"
-    fill="none"
-    stroke="currentColor"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-  </svg>
-);
-
 export const TaskDetailsModal: React.FC<Props> = ({
   task,
   isOpen,
@@ -246,6 +211,9 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const schemaSectionBaselineRef = useRef(schemaSectionBaseline.sections);
   const [pendingLog, setPendingLog] = useState<{ section: string; entry: LogInput } | null>(null);
   const [logDrafts, setLogDrafts] = useState<Record<string, boolean>>({});
+  const [moreOpen, setMoreOpen] = useState(false);
+  const mainColumnRef = useRef<HTMLDivElement>(null);
+  const sideColumnRef = useRef<HTMLDivElement>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // A task from another branch or in the archive is shown but cannot be changed here.
   const isReadOnly = snapshotMode ? !onProposeEdit : (task ? isReadOnlyTask(task) : false);
@@ -311,25 +279,16 @@ export const TaskDetailsModal: React.FC<Props> = ({
   // Both derived at read time and delivered with the task itself, so there is nothing to resolve
   // or fetch here: the verdict the modal shows is the one every other surface shows.
   const dependencyGraph = taskDependencyGraph(task);
-  const dependencyCount = dependencyGraph ? dependencyGraph.nodes.filter((node) => node.dependencyDepth === 1).length : (task?.dependencies?.length ?? 0);
-  const dependentCount = dependencyGraph?.nodes.filter((node) => node.dependentDepth === 1).length ?? 0;
-  const readiness = taskReadiness(task);
-  const statusBlocked = task?.status.toLowerCase() === "blocked";
-  const statusTerminal = isTerminalStatus(task?.status, availableStatuses);
-  // The verdict answers for the status and the dependencies it was read with, and it belongs to the
-  // Dependencies card, so it is shown only while all of that still describes what is on screen. An
-  // optimistic edit that has not come back yet - including one whose save failed and left the shown
-  // status ahead of the record - shows no badge rather than a claim about what it replaced.
-  const shownReadiness =
-    readiness &&
-    (readiness.isReady || readiness.isBlocked) &&
-    Array.isArray(schemaFields.dependencies) &&
-    schemaFields.dependencies.length > 0 &&
-    schemaFields.dependencies.join(",") === (task?.dependencies ?? []).join(",") &&
-    schemaFields.status === (task?.status ?? "")
-      ? readiness
-      : null;
-
+	const readiness = taskReadiness(task);
+	const shownReadiness = readiness && (readiness.isReady || readiness.isBlocked) &&
+		Array.isArray(schemaFields.dependencies) && schemaFields.dependencies.length > 0 &&
+		schemaFields.dependencies.join(",") === (task?.dependencies ?? []).join(",") &&
+		schemaFields.status === (task?.status ?? "") ? readiness : null;
+	const readinessLabel = !task || isTerminalStatus(task.status, availableStatuses) ? undefined
+		: shownReadiness?.isBlocked ? formatReadinessBlockers(shownReadiness)
+		: task.status.toLowerCase() === "blocked" ? "Blocked"
+		: shownReadiness?.isReady ? "Ready to start"
+		: task.dependencies?.length ? "Readiness pending save" : undefined;
   const localAvailableTasks = useMemo(() => {
     const local = availableTasks.filter(isWorkingCopyTask);
     const index = buildTaskIdIndex(local);
@@ -346,11 +305,6 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const subtasks = useMemo(
     () => (task ? findDirectSubtasks(task, availableTasks) : []),
     [task, availableTasks],
-  );
-
-  const subtaskProgress = useMemo(
-    () => (task ? summarizeSubtaskProgress(task, availableTasks, availableStatuses) : null),
-    [task, availableTasks, availableStatuses],
   );
 
   // Keep a baseline for dirty-check
@@ -383,6 +337,13 @@ export const TaskDetailsModal: React.FC<Props> = ({
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
+
+  // The columns scroll on their own on large screens, so opening another task starts both at the top.
+  useEffect(() => {
+    if (!isOpen) return;
+    mainColumnRef.current?.scrollTo?.(0, 0);
+    sideColumnRef.current?.scrollTo?.(0, 0);
+  }, [isOpen, task?.id]);
 
   useEffect(
     () => () => {
@@ -570,6 +531,10 @@ export const TaskDetailsModal: React.FC<Props> = ({
       modifiedFiles.length > 0);
   const hasUnsavedEdits =
     ((mode === "edit" || mode === "create") && (isDirty || hasCommentDraft || hasCreateModeEntries)) || Object.values(logDrafts).some(Boolean);
+	const navigateToRelatedTask = (related: Task) => {
+		if (hasUnsavedEdits && !window.confirm("Discard unsaved changes and leave this task?")) return;
+		onNavigateToTask?.(related);
+	};
 
   // Links inside the modal (dependency chips, auto-linked task IDs in markdown) leave this
   // task behind, so they ask the same question closing does before the navigation happens.
@@ -615,7 +580,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
       setSchemaFields(schemaFieldBaseline);
       setSchemaSections(schemaSectionBaseline.sections);
       setPendingLog(null);
-      setLogDrafts({});
+      setLogDrafts((current) => logSectionId && current[logSectionId] ? { [logSectionId]: true } : {});
       setFieldErrors({});
       setDescription(task?.description || "");
       setPlan(task?.implementationPlan || "");
@@ -677,7 +642,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
           fields,
           ...(Object.keys(sections).length ? { sections } : {}),
           ...(checklist.length ? { checklist } : {}),
-          ...(pendingLog ? { log: { section: pendingLog.section, ...pendingLog.entry } } : {}),
+          ...(pendingLog ? { update: { section: pendingLog.section, ...pendingLog.entry } } : {}),
         });
         onClose();
       } else if (task) {
@@ -752,7 +717,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
       }));
       return;
     }
-    await apiClient.patchSchemaTask(task.id, { log: { section, body: entry.body, author: entry.author, date: entry.date } });
+    await apiClient.patchSchemaTask(task.id, { update: { section, body: entry.body, author: entry.author, date: entry.date } });
     if (onSaved) await onSaved();
   };
 
@@ -780,6 +745,27 @@ export const TaskDetailsModal: React.FC<Props> = ({
 			if (onSaved) await onSaved();
 		} catch (failure) {
 			if (previousTaskId.current === task.id) setError(`Checklist saved, but refresh failed: ${failure instanceof Error ? failure.message : String(failure)}`);
+		}
+	};
+
+	const handleAddChecklist = async (section: string, text: string) => {
+		if (isReadOnly || checklistBusyRef.current || !text.trim()) return;
+		const previous = schemaSections[section];
+		const items = Array.isArray(previous) ? previous.filter((item): item is ChecklistItem => "checked" in item) : [];
+		const next = [...items, { index: items.length + 1, text: text.trim(), checked: false }];
+		setSchemaSections((current) => ({ ...current, [section]: next }));
+		if (!task) return;
+		checklistBusyRef.current = true;
+		setChecklistBusy(true);
+		try {
+			await apiClient.patchSchemaTask(task.id, { checklist: [{ section, op: "add", text: text.trim() }] });
+			await onSaved?.();
+		} catch (failure) {
+			setSchemaSections((current) => ({ ...current, [section]: previous ?? [] }));
+			setError(failure instanceof Error ? failure.message : String(failure));
+		} finally {
+			checklistBusyRef.current = false;
+			setChecklistBusy(false);
 		}
 	};
 
@@ -867,19 +853,70 @@ export const TaskDetailsModal: React.FC<Props> = ({
   };
 
 	const canDemote = Boolean(task && !snapshotMode && !isDraftMode && !isOpenDraft && !isReadOnly);
-	const { title: displayTitle } = useTaskDisplay();
+
   const displayId = task?.id.replace(/^TASK-/i, "T-") ?? "";
-  const logSectionId = Object.keys(schema.sections).find((id) => schema.sections[id]?.kind === "log");
+  // Everything in the header beyond the ID and title comes from ui.task_detail.header, so no field key is named here.
+  const header = schema.ui.task_detail.header;
+  const referenceField = header?.reference_field;
+  const referenceValue = referenceField && typeof schemaFields[referenceField] === "string" ? String(schemaFields[referenceField]) : "";
+  const logSectionId = Object.keys(schema.sections).find((id) => ["log", "update"].includes(schema.sections[id]?.kind ?? ""));
+  const historySectionId = Object.keys(schema.sections).find((id) => schema.sections[id]?.kind === "history");
+  const historyEntries = historySectionId && Array.isArray(schemaSections[historySectionId])
+    ? schemaSections[historySectionId].filter((item): item is LogEntry => "body" in item)
+    : [];
   const logEntries = logSectionId && Array.isArray(schemaSections[logSectionId])
     ? schemaSections[logSectionId].filter((item): item is LogEntry => "body" in item)
     : [];
-  const latestLogEntry = newestLogEntriesFirst(logEntries)[0];
-  const headerBadgeFields = task
-    ? (["client_ref", "side", "tech_action"] as const).filter((key) => {
-        const value = schemaFields[key];
-        return schema.fields[key] && value !== undefined && value !== null && value !== "" && (!Array.isArray(value) || value.length > 0);
-      })
-    : [];
+  const headerGroups = (header?.fields ?? []).map((group) => group.filter((key) => hasHeaderValue(schemaFields[key]))).filter((group) => group.length > 0);
+  const headerMeta = task && headerGroups.length ? <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-gray-600 dark:text-gray-300 ${parentTask ? "pl-[30px]" : ""}`}>
+    {headerGroups.map((group, index) => <React.Fragment key={group.join()}>
+      {index > 0 ? <span className="h-4 border-l border-gray-300 dark:border-gray-600" aria-hidden="true" /> : null}
+      {group.map((key) => <HeaderField key={key} fieldKey={key} value={schemaFields[key]} overdue={Boolean(task.overdue?.includes(key))} milestones={milestoneEntities} />)}
+    </React.Fragment>)}
+  </div> : null;
+	// While editing, the title pair replaces the read-only title in the header; the label row above the inputs is
+	// h-5, so the heading drops by the same amount (mt-5) and centres on the h-10 inputs.
+	const editingTitle = viewMode !== "preview";
+	const titleKeys = Object.keys(schema.fields).filter((key) => key === "title" || schema.fields[key]?.translation_of === "title");
+	const changedTitleKeys = titleKeys.filter((key) => schemaFields[key] !== schemaFieldBaseline[key]);
+	const titleControls = editingTitle ? <div className={`grid min-w-0 gap-3 ${titleKeys.length > 1 ? "sm:grid-cols-2" : ""}`}>
+		{titleKeys.map((key) => {
+			const field = schema.fields[key];
+			return <div key={key} className="min-w-0">
+				<div className="flex h-5 items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+					<label htmlFor={`schema-field-${key}`}>{field?.lang ? `${field.lang.toUpperCase()} ` : ""}{field?.label ?? key}{field?.required ? " *" : ""}</label>
+					{changedTitleKeys.length && !changedTitleKeys.includes(key) ? <span className="text-amber-700 dark:text-amber-300">· Check translation</span> : null}
+				</div>
+				<FieldInput compact fieldKey={key} value={schemaFields[key]} error={fieldErrors[key]} onChange={(value) => { setSchemaFields((current) => ({ ...current, [key]: value })); setFieldErrors((current) => ({ ...current, [key]: "" })); }} />
+			</div>;
+		})}
+	</div> : undefined;
+	const modalTitle = isCreateMode ? <span className="mt-5 flex h-10 items-center">{isDraftMode ? "Create New Draft" : "Create New Task"}</span> : <span className="flex min-w-0 items-start gap-2.5">
+		{parentTask ? <span aria-hidden="true" data-header-connector className={`-mt-3 ml-1.5 ${editingTitle ? "h-[52px]" : "h-[26px]"} w-3.5 shrink-0 rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-gray-300 dark:border-gray-600`} /> : null}
+		<span className={`flex min-w-0 text-[22px] leading-[1.3] ${editingTitle ? "mt-5 h-10 items-center" : "items-baseline"}`}>
+			<span data-header-id className={`${identityDividerClass} shrink-0`}>{displayId}</span>
+			<span className="sr-only">, </span>
+			{referenceValue && referenceValue !== displayId ? <>
+				<span className={`${identityDividerClass} shrink-0 text-blue-700 dark:text-blue-300`} data-reference-field={referenceField}>{referenceValue}</span>
+				<span className="sr-only">, </span>
+			</> : null}
+			{editingTitle ? null : <span className="min-w-0 truncate"><TaskDisplayTitle task={task} /></span>}
+		</span>
+	</span>;
+
+  const editButton = (
+    <button
+      onClick={() => setMode("edit")}
+      disabled={demoting}
+      className="inline-flex items-center px-3 py-2 sm:px-4 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:ring-offset-2 dark:focus:ring-offset-gray-900 transition-colors duration-200"
+      title="Edit"
+    >
+      <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+      </svg>
+      Edit
+    </button>
+  );
 
   return (
     <Modal
@@ -894,35 +931,33 @@ export const TaskDetailsModal: React.FC<Props> = ({
         refreshAfterCommentChange();
         onClose();
       }}
-      title={isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <>{displayId} — <TaskDisplayTitle task={task} /></>}
-      subtitle={headerBadgeFields.length ? headerBadgeFields.map((key) => (
-        <FieldValue key={key} fieldKey={key} value={schemaFields[key]} variant="card" />
-      )) : undefined}
-      maxWidthClass="max-w-[1600px]"
+      title={modalTitle}
+      titleControls={titleControls}
+	      headerTop={task && parentTask ? <button type="button" onClick={() => navigateToRelatedTask(parentTask)} disabled={!onNavigateToTask} title={`${parentTask.id} · ${parentTask.title}`} className="group flex max-w-full items-center gap-2 text-left text-[13px] disabled:cursor-default">
+		<svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+		<span className="shrink-0 font-mono text-xs text-gray-600 dark:text-gray-300">{parentTask.id.replace(/^TASK-/i, "T-")}</span>
+		<span className="min-w-0 truncate group-enabled:group-hover:text-gray-900 dark:group-enabled:group-hover:text-gray-100"><TaskDisplayTitle task={parentTask} /></span>
+		{header?.parent_fields.map((key) => <span key={key} className="shrink-0"><HeaderField fieldKey={key} value={registry.getField(parentTask, key)} overdue={Boolean(parentTask.overdue?.includes(key))} milestones={milestoneEntities} /></span>)}
+	</button> : undefined}
+      subtitle={headerMeta}
+      maxWidthClass="max-w-[1800px]"
+      fullHeight
 	  hideCloseButton={viewMode === "edit" || viewMode === "create"}
       disableEscapeClose={viewMode === "edit" || viewMode === "create" || demoting}
       actions={
 		<div className="flex flex-nowrap items-center justify-end gap-2">
-		          {viewMode === "preview" && canDemote && <button type="button" onClick={() => void handleDemote()} disabled={demoting} title="Move task to drafts" className="inline-flex items-center whitespace-nowrap rounded-lg border border-amber-400 bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-200 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200 dark:hover:border-amber-500 dark:hover:bg-amber-800/70 dark:hover:text-amber-50">
-		            <svg className="mr-1.5 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v12m0 0-4-4m4 4 4-4M4 20h16" /></svg>{demoting ? "Re-drafting…" : "Re-draft"}
-		          </button>}
-		          {viewMode === "preview" && task && onArchive && !isReadOnly && <button type="button" onClick={handleArchive} disabled={demoting} title="Move task to archive" className="inline-flex items-center whitespace-nowrap rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:opacity-50 dark:border-blue-700 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:border-blue-500 dark:hover:bg-blue-800/70 dark:hover:text-blue-50">
-		            <svg className="mr-1.5 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>Archive
-		          </button>}
-		          {viewMode === "preview" && !isCreateMode && !isReadOnly ? (
-		            <button
-		              onClick={() => setMode("edit")}
-		              disabled={demoting}
-		              className="inline-flex items-center px-3 py-2 sm:px-4 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:ring-offset-2 dark:focus:ring-offset-gray-900 transition-colors duration-200"
-		              title="Edit"
-		            >
-              <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-              </svg>
-              Edit
-            </button>
-          ) : (viewMode === "edit" || viewMode === "create") ? (
+		  {viewMode === "preview" ? <LanguageToggle /> : null}
+          {viewMode === "edit" ? <span className="text-xs font-medium tracking-[0.04em] text-amber-600 dark:text-amber-300">EDITING</span> : null}
+          {viewMode === "preview" && !isCreateMode && !isReadOnly ? editButton : null}
+          {viewMode === "preview" && (canDemote || (task && onArchive && !isReadOnly)) ? <div className="relative">
+			<button type="button" aria-label="More actions" aria-expanded={moreOpen} disabled={demoting} onClick={() => setMoreOpen((open) => !open)} className="rounded-md px-2 py-1 text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700">⋯</button>
+            {moreOpen ? <div className="absolute right-0 top-full z-30 mt-1 flex w-44 flex-col rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-600 dark:bg-gray-700 dark:shadow-black/40">
+              {canDemote ? <button type="button" onClick={() => { setMoreOpen(false); void handleDemote(); }} className="w-full rounded-md px-2.5 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-600">Re-draft</button> : null}
+              {canDemote && task && onArchive && !isReadOnly ? <div aria-hidden="true" className="my-1 h-px bg-gray-200 dark:bg-gray-600" /> : null}
+              {task && onArchive && !isReadOnly ? <button type="button" onClick={() => { setMoreOpen(false); void handleArchive(); }} className="w-full rounded-md px-2.5 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-gray-600">Archive</button> : null}
+            </div> : null}
+          </div> : null}
+          {(viewMode === "edit" || viewMode === "create") ? (
             <div className="flex items-center gap-2">
 	              <button
 		                onClick={handleCancelEdit}
@@ -952,13 +987,13 @@ export const TaskDetailsModal: React.FC<Props> = ({
       }
     >
       {error && (
-        <div role="alert" className="mb-3 text-sm text-red-600 dark:text-red-400">{error}</div>
+        <div role="alert" className="mb-3 text-sm text-red-600 dark:text-red-400 lg:mx-8 lg:mb-0 lg:mt-4">{error}</div>
       )}
 
 		<fieldset disabled={demoting} className="contents" aria-busy={demoting}>
       {/* One banner for every read-only task; only the reason differs. */}
       {isReadOnly && (
-        <div className="mb-4 flex items-center gap-2 px-4 py-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 rounded-lg text-amber-800 dark:text-amber-200">
+        <div className="mb-4 lg:mx-8 lg:mb-0 lg:mt-4 flex items-center gap-2 px-4 py-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 rounded-lg text-amber-800 dark:text-amber-200">
           <svg className="w-5 h-5 flex-shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
@@ -975,159 +1010,35 @@ export const TaskDetailsModal: React.FC<Props> = ({
         </div>
       )}
 	  {snapshotMode && onProposeEdit && (
-	    <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-700 dark:bg-blue-900/30 dark:text-blue-200">Edits stay in this review page until you download a new HTML copy. The main backlog is not changed.</div>
+	    <div className="mb-4 lg:mx-8 lg:mb-0 lg:mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-700 dark:bg-blue-900/30 dark:text-blue-200">Edits stay in this review page until you download a new HTML copy. The main backlog is not changed.</div>
 	  )}
 
-      {parentTask && task && (
-        <nav
-          aria-label="Task hierarchy"
-          className="mb-4"
-          data-task-hierarchy
-          onClickCapture={confirmNavigationAwayFromEdits}
-        >
-          <ol className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
-            <li className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Parent
-            </li>
-            <li className="min-w-0 max-w-full">
-              <button
-                type="button"
-                onClick={() => onNavigateToTask?.(parentTask)}
-                disabled={!onNavigateToTask}
-                data-parent-task-id={parentTask.id}
-                data-parent-task-href={createUrlPath('/tasks', parentTask.id, parentTask.title)}
-                className="group inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 text-left text-gray-700 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-950 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-default disabled:hover:bg-transparent dark:text-gray-200 dark:hover:bg-gray-700 dark:hover:text-white"
-                aria-label={`Open parent task ${parentTask.id}: ${String(displayTitle(parentTask).value ?? "")} (${parentTask.status})`}
-              >
-                <span className="shrink-0 font-mono text-xs text-gray-500 dark:text-gray-400">
-                  {parentTask.id}
-                </span>
-                <span className="min-w-0 break-words font-medium"><TaskDisplayTitle task={parentTask} /></span>
-                <HierarchyStatusBadge status={parentTask.status} statuses={availableStatuses} />
-              </button>
-            </li>
-            <li aria-hidden="true">
-              <HierarchyChevron />
-            </li>
-            <li aria-current="page" className="font-mono text-xs text-gray-500 dark:text-gray-400">
-              {task.id}
-            </li>
-          </ol>
-        </nav>
-      )}
-
-      {Boolean((dependencyGraph && dependencyGraph.nodes.length > 1) || shownReadiness || subtasks.length > 0) && (
-        <div onClickCapture={confirmNavigationAwayFromEdits}>
-        <CollapsibleSection sectionKey={task?.id} summary={<>
-            <span className="shrink-0 text-lg font-semibold">Task relationships</span>
-            <span className={`shrink-0 text-xs font-medium ${statusBlocked || shownReadiness?.isBlocked || task?.dependencies?.length && !shownReadiness && !statusTerminal ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300"}`}>
-              {statusTerminal ? task?.status : shownReadiness?.isBlocked ? formatReadinessBlockers(shownReadiness) : statusBlocked ? "Blocked" : shownReadiness?.isReady ? "Ready to start" : task?.dependencies?.length ? "Readiness pending save" : "Ready to start"}
-            </span>
-            <span className="ml-auto shrink-0 text-xs text-gray-500 dark:text-gray-400">
-              Depends on {dependencyCount} · Dependents {dependentCount}
-              {subtaskProgress ? <> · Subtasks {subtaskProgress.completed}/{subtaskProgress.total}</> : null}
-            </span>
-            {subtasks.map((subtask) => {
-              const clientRef = schema.fields.client_ref ? registry.getField(subtask, "client_ref") : undefined;
-              return (
-                <button
-                  key={subtask.id}
-                  type="button"
-                  onClick={(event) => { event.stopPropagation(); onNavigateToTask?.(subtask); }}
-                  disabled={!onNavigateToTask}
-                  aria-label={`Open subtask ${subtask.id}`}
-                  className="shrink-0 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-xs text-gray-700 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-default dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
-                >
-                  {typeof clientRef === "string" && clientRef ? clientRef : subtask.id.replace(/^TASK-/i, "T-")}
-                </button>
-              );
-            })}
-          </>}>
-            {dependencyGraph && <DependencyGraphSection graph={dependencyGraph} tasks={availableTasks} />}
-            {subtasks.length > 0 && (
-              <section aria-label="Subtasks">
-                <SectionHeader
-                  title="Subtasks"
-                  right={subtaskProgress ? `${subtaskProgress.completed} of ${subtaskProgress.total} complete` : undefined}
-                />
-                <div className="divide-y divide-gray-100 dark:divide-gray-700" data-subtask-list>
-                  {subtasks.map((subtask) => {
-                    const nested = summarizeSubtaskProgress(subtask, availableTasks, availableStatuses);
-                    return (
-                      <button
-                        key={subtask.id}
-                        type="button"
-                        onClick={() => onNavigateToTask?.(subtask)}
-                        disabled={!onNavigateToTask}
-                        data-subtask-id={subtask.id}
-                        data-subtask-href={createUrlPath('/tasks', subtask.id, subtask.title)}
-                        className="group flex w-full items-center gap-3 rounded-md px-2 py-3 text-left transition-colors duration-200 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-default disabled:hover:bg-transparent dark:hover:bg-gray-700/50"
-                        aria-label={`Open subtask ${subtask.id}: ${String(displayTitle(subtask).value ?? "")} (${subtask.status})`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="shrink-0 font-mono text-xs text-gray-500 dark:text-gray-400">{subtask.id}</span>
-                            <HierarchyStatusBadge status={subtask.status} statuses={availableStatuses} />
-                            {nested && (
-                              <span className="text-xs text-gray-500 dark:text-gray-400" data-nested-progress={`${nested.completed}/${nested.total}`}>
-                                {nested.completed} of {nested.total} complete
-                              </span>
-                            )}
-                          </span>
-                          <span className="mt-1 block break-words text-sm font-medium text-gray-900 dark:text-gray-100">
-                            <TaskDisplayTitle task={subtask} />
-                          </span>
-                        </span>
-                        <HierarchyChevron />
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-        </CollapsibleSection>
-        </div>
-      )}
-
-      {logSectionId && (logEntries.length > 0 || viewMode !== "preview" || !isReadOnly) && (
-        <div onClickCapture={confirmNavigationAwayFromEdits}>
-        <CollapsibleSection variant="notebook" sectionKey={`${task?.id ?? "create"}-log`} summary={<>
-          <span className="block text-lg font-semibold">{schema.sections[logSectionId]?.title ?? "Log"}</span>
-          <div className="group-open:hidden">
-            {latestLogEntry ? <LogEntryRow entry={latestLogEntry} preview /> : <div className="py-2 text-xs text-gray-500 dark:text-gray-400">No comments yet</div>}
-          </div>
-        </>}>
-          <SectionBlock bare sectionId={logSectionId} value={schemaSections[logSectionId]} mode={isReadOnly ? "view" : "edit"} onAppendLog={(entry) => handleAppendLog(logSectionId, entry)} onLogDraftChange={(hasDraft) => setLogDrafts((current) => ({ ...current, [logSectionId]: hasDraft }))} readOnly={snapshotMode || isReadOnly} />
-        </CollapsibleSection>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]" onClickCapture={confirmNavigationAwayFromEdits}>
-        {/* Main content */}
-        <div className="space-y-6 md:col-span-2 xl:col-span-1">
-          {/* Title field for create mode */}
-          {isCreateMode && (
-            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
-              <FieldInput fieldKey="title" value={schemaFields.title} error={fieldErrors.title} onChange={(value) => setSchemaFields((current) => ({ ...current, title: value }))} />
-            </div>
-          )}
+      <div className="grid grid-cols-1 gap-8 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-0 2xl:grid-cols-[minmax(0,1fr)_23rem]" onClickCapture={confirmNavigationAwayFromEdits}>
+        {/* Main content: on large screens each column scrolls on its own inside the full-height modal. */}
+        <div ref={mainColumnRef} className="space-y-7 lg:overflow-y-auto lg:px-8 lg:py-6">
+		  {logSectionId ? <TaskUpdates key={`${task?.id ?? "create"}-${logSectionId}`} entries={logEntries} onAppend={isReadOnly || viewMode === "edit" ? undefined : (entry) => handleAppendLog(logSectionId, entry)} onDraftChange={(hasDraft) => setLogDrafts((current) => current[logSectionId] === hasDraft ? current : { ...current, [logSectionId]: hasDraft })} readOnly={isReadOnly || viewMode === "edit"} title={schema.sections[logSectionId]?.title ?? "Updates"} /> : null}
           <SchemaSections
-            exclude={logSectionId ? [logSectionId] : []}
+            exclude={[logSectionId, historySectionId].filter((id): id is string => Boolean(id))}
             values={schemaSections}
+		    baselineValues={schemaSectionBaseline.sections}
             other={schemaSectionBaseline.other}
             mode={viewMode === "preview" ? "view" : "edit"}
             onChange={(id, value) => setSchemaSections((current) => ({ ...current, [id]: value }))}
 			onToggleChecklist={snapshotMode ? undefined : handleToggleChecklist}
+			onAddChecklist={snapshotMode ? undefined : handleAddChecklist}
 			checklistBusy={checklistBusy}
 			readOnly={snapshotMode || isReadOnly}
             onAppendLog={handleAppendLog}
             onLogDraftChange={(id, hasDraft) => setLogDrafts((current) => ({ ...current, [id]: hasDraft }))}
           />
+		  {task && <div onClickCapture={confirmNavigationAwayFromEdits}>
+		    <TaskRelationshipTree task={task} parent={parentTask} subtasks={subtasks} graph={dependencyGraph} tasks={availableTasks} onNavigate={navigateToRelatedTask} readinessLabel={readinessLabel} />
+		  </div>}
 
         </div>
 
         {/* Sidebar */}
-        <div className="space-y-4 md:col-span-1 xl:col-span-2 xl:grid xl:grid-cols-2 xl:content-start xl:gap-4 xl:space-y-0">
+        <div ref={sideColumnRef} className={`space-y-5 border-t border-gray-200 pt-6 dark:border-gray-700 lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-5 lg:py-6 ${viewMode === "preview" ? "" : "lg:bg-gray-50 dark:lg:bg-gray-900/30"}`}>
           <SchemaSidebar
             values={schemaFields}
             onChange={(key, value) => {
@@ -1143,6 +1054,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
             dateFormat={dateFormat}
             overdueFields={task?.overdue}
           />
+          {historySectionId ? <TaskHistory entries={historyEntries} /> : null}
 
         </div>
 	      </div>

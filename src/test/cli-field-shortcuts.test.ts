@@ -29,7 +29,7 @@ function createdFile(output: string): string {
 }
 
 function stableContent(content: string): string {
-	return content.replace(/^(created_date|updated_date): .*$/gm, "$1: <generated timestamp>");
+	return content.replace(/^(created_date|updated_date|created): .*$/gm, "$1: <generated timestamp>");
 }
 
 describe("task field shortcuts", () => {

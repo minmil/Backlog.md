@@ -240,6 +240,13 @@ backlog browser --port 8080
 backlog browser --no-open
 ```
 
+When running the source CLI from a different Backlog project, pass the source checkout's Bun config so its Tailwind plugin loads:
+
+```bash
+cd /path/to/data-project
+bun --config=/path/to/backlog-source/bunfig.toml /path/to/backlog-source/src/cli.ts browser
+```
+
 **Features:**
 - Interactive Kanban board with drag-and-drop
 - Multi-select cards to move several tasks to one column
@@ -360,9 +367,15 @@ Run `backlog config` with no arguments to launch the interactive wizard (the sam
 
 For filesystem-only projects (`backlog init --no-git`), the saved config forces `checkActiveBranches=false`, `remoteOperations=false`, and `autoCommit=false` so CLI, Web, and MCP local-file workflows do not depend on a Git repository.
 
-### Milestone completion
+### Task schema
 
-Milestone progress counts tasks in the last status listed under `fields.status.values` in `backlog/task-schema.yml`. When every task in a milestone has that status, the milestone is complete. For example, with `values: [Not Started, In Progress, Closed]`, only `Closed` tasks count toward progress. If the status field also has `outcomes`, those values describe why a task closed; they do not change milestone progress.
+`backlog/task-schema.yml` declares a project's users, task fields, body sections, and what each browser view shows. The full reference, with every option, its purpose, and a complete worked example, ships with the CLI. You can give it to an agent together with a description of your use case, and the agent can write the schema from it:
+
+```bash
+backlog instructions task-schema
+```
+
+MCP clients read the same guide at `backlog://workflow/task-schema`, and its source is [src/guidelines/task-schema.md](src/guidelines/task-schema.md). Check a schema, and every stored task against it, with `backlog schema validate`.
 
 ### Definition of Done defaults
 

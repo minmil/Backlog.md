@@ -343,7 +343,10 @@ describe("field registry", () => {
 		await core.updateTaskFromInput(created.task.id, { schemaFields: { status: "Done" } });
 		const statusOnly = readFileSync(file, "utf8");
 		const withoutVolatileLines = (source: string) =>
-			source.replace(/^status:.*\n/gm, "").replace(/^updated_date:.*\n/gm, "");
+			source
+				.replace(/^status:.*\n/gm, "")
+				.replace(/^updated_date:.*\n/gm, "")
+				.replace(/<!-- SECTION:HISTORY:BEGIN -->[\s\S]*?<!-- SECTION:HISTORY:END -->\n?/g, "");
 		expect(withoutVolatileLines(statusOnly)).toBe(withoutVolatileLines(before));
 		expect(statusOnly).toContain("status: Done");
 		await core.updateTaskFromInput(created.task.id, {

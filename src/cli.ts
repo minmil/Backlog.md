@@ -1307,6 +1307,8 @@ program
 				: Array.isArray(value)
 					? value.length > 0
 					: value !== undefined && value !== null;
+		// Tasks are named by the reference the board shows beside their ID (ui.board.card_id_field), when one is set.
+		const referenceField = registry.schema.ui.board.card_id_field;
 		const rows = (await core.queryTasks({ includeCrossBranch: false }))
 			.filter((task) => conditions.every((condition) => registry.matches(task, condition)))
 			.map((task) => {
@@ -1337,7 +1339,7 @@ program
 				}
 				return {
 					id: task.id,
-					...(registry.schema.fields.client_ref ? { client_ref: registry.getField(task, "client_ref") ?? null } : {}),
+					...(referenceField ? { reference: registry.getField(task, referenceField) ?? null } : {}),
 					missing,
 				};
 			})
@@ -1346,7 +1348,7 @@ program
 		else if (rows.length === 0) console.log("No missing translations.");
 		else
 			for (const row of rows) {
-				console.log(`${row.id}${row.client_ref ? ` (${row.client_ref})` : ""}`);
+				console.log(`${row.id}${row.reference ? ` (${row.reference})` : ""}`);
 				for (const entry of row.missing) console.log(`  ${entry.lang}:${entry.key} = ${String(entry.sourceValue)}`);
 			}
 	});
@@ -4425,35 +4427,37 @@ configureEditCommand(taskEditCommand).action(async (taskIds: string[] | undefine
 	await runEditCommand(taskEditTarget, taskIds, options);
 });
 
-addHelpSchema(taskCmd.command("log <taskId> <text>"), {
-	reads: "The configured log section and schema users",
-	writes: "Appends one immutable log entry to the task",
-	required: [
-		{ name: "taskId", type: "Task ID", description: "Task receiving the entry" },
-		{ name: "text", type: "Markdown", description: "Log entry body" },
-	],
-	optional: [
-		{ name: "section", type: "Section ID", description: "Log section; defaults to the first configured log" },
-		{ name: "author", type: "User handle", description: "Schema user; defaults to the schema default user" },
-		{ name: "date", type: "YYYY-MM-DD", description: "Business date; defaults to the local day" },
-	],
-	output: "Updated task ID",
-	examples: ['backlog task log {{TASK_ID:1}} "Called client" --author @alice'],
-})
-	.option("--section <id>", "log section ID")
-	.option("--author <handle>", "author handle from schema users")
-	.option("--date <date>", "business date (YYYY-MM-DD)")
-	.action(async (taskId: string, body: string, options: { section?: string; author?: string; date?: string }) => {
-		try {
-			const cwd = await requireProjectRoot();
-			const core = new Core(cwd);
-			const updated = await core.updateTaskFromInput(taskId, { appendLog: { body, ...options } });
-			console.log(`Updated task ${updated.id}`);
-		} catch (error) {
-			console.error(error instanceof Error ? error.message : String(error));
-			process.exitCode = 1;
-		}
-	});
+for (const commandName of ["update", "log"] as const) {
+	addHelpSchema(taskCmd.command(`${commandName} <taskId> <text>`), {
+		reads: "The configured Updates section and schema users",
+		writes: "Appends one human-authored update to the task",
+		required: [
+			{ name: "taskId", type: "Task ID", description: "Task receiving the entry" },
+			{ name: "text", type: "Markdown", description: "Update body" },
+		],
+		optional: [
+			{ name: "section", type: "Section ID", description: "Updates section; defaults to the first configured update" },
+			{ name: "author", type: "User handle", description: "Schema user; defaults to the schema default user" },
+			{ name: "date", type: "YYYY-MM-DD", description: "Business date; defaults to the local day" },
+		],
+		output: "Updated task ID",
+		examples: [`backlog task ${commandName} {{TASK_ID:1}} "Called client" --author @alice`],
+	})
+		.option("--section <id>", "Updates section ID")
+		.option("--author <handle>", "author handle from schema users")
+		.option("--date <date>", "business date (YYYY-MM-DD)")
+		.action(async (taskId: string, body: string, options: { section?: string; author?: string; date?: string }) => {
+			try {
+				const cwd = await requireProjectRoot();
+				const core = new Core(cwd);
+				const updated = await core.updateTaskFromInput(taskId, { appendLog: { body, ...options } });
+				console.log(`Updated task ${updated.id}`);
+			} catch (error) {
+				console.error(error instanceof Error ? error.message : String(error));
+				process.exitCode = 1;
+			}
+		});
+}
 
 addHelpSchema(taskCmd.command("view <taskId>"), {
 	reads: "Task metadata, description, plan, notes, comments, final summary, AC, and DoD",

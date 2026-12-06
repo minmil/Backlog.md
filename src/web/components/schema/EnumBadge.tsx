@@ -12,6 +12,15 @@ const PALETTES = [
 	"bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/40 dark:text-fuchsia-300",
 	"bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
 ] as const;
+// Red and orange are kept for warnings, so no ordinary enum value gets them as its dot.
+const DOT_PALETTES = ["bg-teal-500", "bg-blue-500", "bg-violet-500", "bg-slate-500", "bg-amber-500", "bg-cyan-500", "bg-fuchsia-500", "bg-emerald-500"] as const;
+
+/** Blocked is the one status that warns, so it gets the same bold orange wherever a status is shown. */
+export const isBlockedStatus = (status: string) => status.trim().toLowerCase() === "blocked";
+/** Type and priority keep their own colour-coded badges; every other enum shows as a pill with a coloured dot. */
+export const usesDotBadge = (fieldKey: string) => fieldKey !== "type" && fieldKey !== "priority";
+export const BLOCKED_TEXT_CLASS = "font-semibold text-orange-600 dark:text-orange-400";
+const BLOCKED_DOT_CLASS = "bg-orange-500 dark:bg-orange-400";
 
 const DEFAULT_TYPE_INDICES: Record<string, number> = {
 	bug: 0,
@@ -29,12 +38,14 @@ export default function EnumBadge({
 	options = [],
 	className = "",
 	neutral = false,
+	dot = false,
 }: {
 	fieldKey: string;
 	value: string;
 	options?: string[];
 	className?: string;
 	neutral?: boolean;
+	dot?: boolean;
 }): React.ReactElement | null {
 	if (!value.trim()) return null;
 	const priorityStyle: Record<string, string> = {
@@ -48,18 +59,20 @@ export default function EnumBadge({
 		: configuredIndex >= 0
 			? configuredIndex % PALETTES.length
 			: [...value.toLowerCase()].reduce((hash, letter) => (hash * 31 + letter.charCodeAt(0)) >>> 0, 0) % PALETTES.length;
+	const blocked = fieldKey === "status" && isBlockedStatus(value);
 	return (
 		<span
 			data-field={fieldKey}
 			data-task-type={fieldKey === "type" ? value : undefined}
 			data-task-project={fieldKey === "project" ? value : undefined}
 			title={`${fieldKey}: ${value}`}
-			className={fieldKey === "priority"
+			className={dot ? `inline-flex max-w-full items-center gap-1.5 rounded-circle bg-gray-100 px-2 py-0.5 text-xs dark:bg-gray-700 ${blocked ? BLOCKED_TEXT_CLASS : "font-medium text-gray-700 dark:text-gray-200"} ${className}` : fieldKey === "priority"
 				? `${PILL_CLASS} transition-colors duration-200 ${priorityStyle[value.toLowerCase()] ?? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200"} ${className}`
 				: fieldKey === "status"
 					? `${PILL_CLASS} ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index ?? 0]} ${className}`
 					: `inline-flex max-w-full items-center rounded-circle px-2 py-0.5 text-[10px] font-semibold leading-4 ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index ?? 0]} ${className}`}
 		>
+			{dot ? <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-circle ${blocked ? BLOCKED_DOT_CLASS : DOT_PALETTES[index ?? 0]}`} /> : null}
 			<span className={fieldKey === "priority" || fieldKey === "status" ? undefined : "truncate"}>{fieldKey === "priority" ? value.toLowerCase() === "medium" ? "Med" : formatPriorityLabel(value) : value}</span>
 		</span>
 	);

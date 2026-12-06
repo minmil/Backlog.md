@@ -8,6 +8,7 @@ import TaskDisplayTitle, { useTaskDisplay } from './schema/TaskDisplayTitle.tsx'
 import { FallbackLanguageCode } from './schema/DisplayLanguageContext.tsx';
 import { useSnapshotMode } from '../contexts/SnapshotModeContext.tsx';
 import { isTerminalStatus } from '../../utils/terminal-status.ts';
+import { identityDividerClass } from './task-identity.ts';
 
 export function getDueUrgencyClass(dueDate: string | undefined, status: string, statuses: readonly string[], now = new Date()): string {
   if (isTerminalStatus(status, statuses)) return '';
@@ -95,8 +96,8 @@ const TaskCard: React.FC<TaskCardProps> = ({
   const { schema, registry } = useSchema();
   const snapshotMode = useSnapshotMode();
   const { resolve, title, showFallback } = useTaskDisplay();
-  const cardIdField = schema.ui.board.card_id;
-  const cardFields = schema.ui.board.card.filter((key) => key !== cardIdField && schema.fields[key] && !schema.fields[key]?.hidden);
+  const cardIdField = schema.ui.board.card_id_field;
+  const cardFields = schema.ui.board.card_fields.filter((key) => key !== cardIdField && schema.fields[key] && !schema.fields[key]?.hidden);
   const fieldValue = (key: string): RegistryFieldValue | undefined => {
     if (schema.fields[key]?.lang || registry.translationGroup(key).length > 1) return resolve(task, key).value;
     const supplied = (task as Task & { fields?: Record<string, RegistryFieldValue> }).fields;
@@ -107,6 +108,8 @@ const TaskCard: React.FC<TaskCardProps> = ({
   const cardIdLabel = cardIdField ? schema.fields[cardIdField]?.label ?? cardIdField : '';
   const badgeFields = cardFields.filter((key) => ['enum', 'bool', 'sequence'].includes(schema.fields[key]?.type ?? ''));
   const listFields = cardFields.filter((key) => ['multi-enum', 'string-list', 'task-ref-list'].includes(schema.fields[key]?.type ?? ''));
+  // People show by name unless the board is set to user_display: initials.
+  const userDisplay = schema.ui.board.user_display;
   const footerFields = cardFields.filter((key) => !badgeFields.includes(key) && !listFields.includes(key));
 
   // Check if task is from another branch (read-only)
@@ -236,8 +239,8 @@ const TaskCard: React.FC<TaskCardProps> = ({
         )}
 
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-gray-400 transition-colors duration-200 dark:text-gray-500">
-            <span className="shrink-0">{task.id.replace(/^TASK-/i, 'T-')}</span>
+          <span className="flex min-w-0 items-center font-mono text-xs text-gray-400 transition-colors duration-200 dark:text-gray-500">
+            <span className={cardId ? `${identityDividerClass} shrink-0` : 'shrink-0'}>{task.id.replace(/^TASK-/i, 'T-')}</span>
             {cardId && <span className="min-w-0 truncate font-medium text-gray-600 dark:text-gray-300" data-field={cardIdField} title={`${cardIdLabel}: ${cardId}`}>{cardId}</span>}
           </span>
           {(subtaskProgress || acceptanceCriteriaProgress && acceptanceCriteriaProgress.total > 1) && <span className="flex shrink-0 items-center gap-2">
@@ -267,7 +270,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
             if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) return null;
             const label = key === 'created_date' ? '' : key === 'updated_date' ? 'Updated: ' : key === 'due_date' ? 'Due: ' : `${schema.fields[key]?.label ?? key}: `;
             const display = resolve(task, key);
-            return <span key={key}>{label}<FieldValue fieldKey={key} value={value} variant="card" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</span>;
+            return <span key={key}>{label}<FieldValue fieldKey={key} value={value} variant="card" userDisplay={userDisplay} dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</span>;
           })}
         </div>
       </div>

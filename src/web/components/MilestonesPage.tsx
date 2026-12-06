@@ -61,19 +61,27 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 	onRefreshData,
 	dateFormat,
 }) => {
-	const { schema } = useSchema();
+	const { schema, registry } = useSchema();
 	const milestoneTerms = milestoneTerminology(schema);
-	const columns = schema.ui.milestones.row.filter((key) => key !== "id" && key !== "title" && schema.fields[key] && !schema.fields[key]?.hidden);
-	const gridTemplateColumns = `1.5rem 6rem minmax(12rem, 1fr) ${columns.map((key) => taskFieldWidth(key, schema)).join(" ")}`;
-	const taskTableMinWidth = `calc(${21 + (columns.length + 2) * 0.75}rem${columns.map((key) => ` + ${taskFieldWidth(key, schema)}`).join("")})`;
+	const columns = schema.ui.milestone_tasks.columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"));
+	const activeTasks = tasks.filter((task) => task.source !== "archived");
+	const longestId = Math.max(2, ...activeTasks.map((task) => task.id.length));
+	// Enum columns other than status and priority (sized from their configured values) fit their longest shown value.
+	const longestValue = (key: string) => Math.max(schema.fields[key]?.label?.length ?? key.length, ...activeTasks.map((task) => String(registry.getField(task, key) ?? "").length));
+	const columnWidths = columns.map((key) => {
+		if (key === "id") return `max(3.5rem, calc(${longestId}ch + 1.25rem))`;
+		if (key === "title") return "clamp(18rem, 25vw, 30rem)";
+		if (schema.fields[key]?.type === "enum" && key !== "status" && key !== "priority") return `max(8rem, calc(${Math.ceil(longestValue(key) * 0.8)}ch + 2.5rem))`;
+		return taskFieldWidth(key, schema, schema.ui.milestone_tasks.user_display);
+	});
+	const gridTemplateColumns = `1.5rem ${columnWidths.join(" ")}`;
+	const taskTableMinWidth = `calc(${3 + columns.length * 0.75}rem${columnWidths.map((width) => ` + ${width}`).join("")})`;
 	const renderTaskTableHeader = () => <div
-		className="grid gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+		className="grid gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
 		style={{ gridTemplateColumns, minWidth: taskTableMinWidth }}
 	>
 		<div className="w-6" />
-		<div>ID</div>
-		<div>Title</div>
-		{columns.map((key) => <div key={key} className={key === "status" || key === "priority" ? "text-center" : undefined}>{schema.fields[key]?.label ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`}</div>)}
+		{columns.map((key) => <div key={key} className={`text-xs ${key === "status" || key === "priority" ? "text-center" : ""}`}>{schema.fields[key]?.label ?? (key === "id" ? "ID" : `${key.charAt(0).toUpperCase()}${key.slice(1)}`)}</div>)}
 	</div>;
 	const [newMilestone, setNewMilestone] = useState("");
 	const [newMilestoneDueDate, setNewMilestoneDueDate] = useState("");

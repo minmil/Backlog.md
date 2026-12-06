@@ -133,15 +133,16 @@ export class SnapshotBackend {
 					.filter((item) => item.index !== change.index)
 					.map((item, index) => ({ ...item, index: index + 1 }));
 		}
-		if (write.log) {
-			const existing = next.sections[write.log.section];
-			next.sections[write.log.section] = [
+		const update = write.update ?? write.log;
+		if (update) {
+			const existing = next.sections[update.section];
+			next.sections[update.section] = [
 				...(Array.isArray(existing) ? existing.filter((item): item is LogEntry => "body" in item) : []),
 				{
-					author: write.log.author ?? "",
-					date: write.log.date ?? new Date().toISOString().slice(0, 10),
+					author: update.author ?? "",
+					date: update.date ?? new Date().toISOString().slice(0, 10),
 					createdAt: new Date().toISOString(),
-					body: write.log.body,
+					body: update.body,
 				},
 			];
 		}

@@ -57,7 +57,7 @@ describe("McpServer bootstrap", () => {
 			properties: {
 				instruction: {
 					type: "string",
-					enum: ["overview", "task-creation", "task-execution", "task-finalization"],
+					enum: ["overview", "task-creation", "task-execution", "task-finalization", "task-schema"],
 				},
 			},
 			required: [],
@@ -70,6 +70,7 @@ describe("McpServer bootstrap", () => {
 			"backlog://workflow/task-creation",
 			"backlog://workflow/task-execution",
 			"backlog://workflow/task-finalization",
+			"backlog://workflow/task-schema",
 		]);
 
 		const prompts = await server.testInterface.listPrompts();
@@ -374,6 +375,7 @@ describe("McpServer bootstrap", () => {
 			"backlog://workflow/task-creation",
 			"backlog://workflow/task-execution",
 			"backlog://workflow/task-finalization",
+			"backlog://workflow/task-schema",
 		]);
 		expect(MCP_WORKFLOW_OVERVIEW).toContain("## Backlog.md Overview (MCP)");
 

@@ -1010,7 +1010,7 @@ describe("task detail routes", () => {
 
 		try {
 			const container = await renderApp("/board/BACK-201");
-			const link = container.querySelector('a[aria-label="Open BACK-202 - Graph follower"]');
+			const link = container.querySelector('button[aria-label^="Open task BACK-202: Graph follower"]');
 			expect(link).toBeTruthy();
 
 			const operation = new FetchOperation("graph link navigation", [
@@ -1452,6 +1452,9 @@ describe("task detail routes", () => {
 			"routed task modal",
 		);
 
+		const moreActions = container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
+		expect(moreActions).toBeTruthy();
+		await click(moreActions as HTMLButtonElement);
 		const archiveButton = Array.from(container.querySelectorAll("button")).find(
 			(element) => element.textContent?.trim() === "Archive",
 		);

@@ -3,6 +3,7 @@ import type { Task } from "../../types";
 import { formatPriorityLabel } from "../../utils/priority-config.ts";
 import { PILL_CLASS } from "./task-table-layout.ts";
 import FieldValue from "./schema/FieldValue.tsx";
+import EnumBadge from "./schema/EnumBadge.tsx";
 import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
 import { FallbackLanguageCode } from "./schema/DisplayLanguageContext.tsx";
 import { useSchema } from "./schema/SchemaProvider.tsx";
@@ -47,20 +48,19 @@ const MilestoneTaskRow: React.FC<MilestoneTaskRowProps> = ({
 		style={{ gridTemplateColumns, minWidth }}
 	>
 		<div className="w-6 flex justify-center opacity-40 group-hover:opacity-100 transition-opacity"><DragHandle /></div>
-		<div className={`text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap ${isDone ? "opacity-60" : ""}`}>{task.id}</div>
-		<div className="min-w-0 overflow-hidden">
-			<span className={`text-sm truncate block whitespace-nowrap ${isDone ? "line-through text-gray-500 opacity-60" : "text-gray-900 dark:text-gray-100"}`}>
-				<TaskDisplayTitle task={task} />
-			</span>
-		</div>
 		{columns.map((key) => {
+			if (key === "id") return <div key={key} className={`text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap ${isDone ? "opacity-60" : ""}`}>{task.id}</div>;
+			if (key === "title") return <div key={key} className="min-w-0 overflow-hidden">
+				<span className={`text-sm truncate block whitespace-nowrap ${isDone ? "line-through text-gray-500 opacity-60" : "text-gray-900 dark:text-gray-100"}`}><TaskDisplayTitle task={task} /></span>
+			</div>;
 			const value = fieldValue(task, key);
 			const centered = key === "status" || key === "priority";
 			const display = resolve(task, key);
 			return <div key={key} className={`${centered ? "text-center" : "text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap"} ${isDone ? "opacity-60" : ""}`}>
 				{key === "status" ? <span className={`${PILL_CLASS} ${statusColor(String(value ?? ""))}`}>{value}</span>
 					: key === "priority" ? value ? <span className={`${PILL_CLASS} ${priorityColor(String(value))}`}>{formatPriorityLabel(String(value), schema.fields.priority?.values)}</span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>
-					: <><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</>}
+					: schema.fields[key]?.type === "enum" && value ? <EnumBadge fieldKey={key} value={String(value)} options={schema.fields[key]?.values} />
+					: <><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} userDisplay={schema.ui.milestone_tasks.user_display} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</>}
 			</div>;
 		})}
 	</div>;

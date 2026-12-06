@@ -1,4 +1,4 @@
-import type { TaskSchema } from "../../schema/types.ts";
+import type { TaskSchema, UserDisplay } from "../../schema/types.ts";
 import { formatPriorityLabel } from "../../utils/priority-config.ts";
 
 export const PILL_CLASS =
@@ -9,14 +9,16 @@ export const FIELD_WIDTHS_REM: Record<string, number> = {
 	priority: 6.5,
 	ordinal: 6,
 	labels: 8,
-	assignee: 6.5,
 	milestone: 8,
 	created_date: 6,
 };
 
 // 11px pill characters, 1rem pill padding, and 1.5rem cell padding. The ch
 // count is scaled from the table's 16px font to the pill's 11px font.
-export function taskFieldWidth(key: string, schema: TaskSchema): string {
+// Users take a round initials badge or a name pill, depending on the view's user_display.
+export function taskFieldWidth(key: string, schema: TaskSchema, userDisplay: UserDisplay = "name"): string {
+	const type = schema.fields[key]?.type;
+	if (type === "user" || type === "user-list") return userDisplay === "initials" ? "6.5rem" : "9rem";
 	const minimum = FIELD_WIDTHS_REM[key] ?? 8;
 	if (key !== "status" && key !== "priority") return `${minimum}rem`;
 	const values = schema.fields[key]?.values ?? [];

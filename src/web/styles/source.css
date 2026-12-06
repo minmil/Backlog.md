@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../";
 @import '@uiw/react-md-editor/markdown-editor.css';
 @import '@uiw/react-markdown-preview/markdown.css';
 
@@ -117,6 +118,13 @@
         --color-prettylights-syntax-markup-italic: #cbd5e1 !important;
         --color-prettylights-syntax-markup-list: #fbbf24 !important;
         --color-prettylights-syntax-markup-code-bg: #334155 !important;
+    }
+
+    /* Rendered markdown sits on the surface that hosts it (modal, update card, page)
+       instead of painting its own canvas over it. !important beats the library's
+       unlayered rule. */
+    .wmde-markdown {
+        background-color: transparent !important;
     }
 }
 

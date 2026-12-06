@@ -262,6 +262,12 @@ const openTaskModal = async (container: HTMLElement, title: string) => {
 	await waitFor(() => container.querySelector("[role='dialog']") !== null, `${title} details modal`);
 };
 
+const openMoreActions = async (container: HTMLElement) => {
+	const button = container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
+	expect(button).toBeTruthy();
+	await click(button as HTMLButtonElement);
+};
+
 // Closing the modal pops the history entry the task route pushed, so the list is only ready for
 // the next open once that has landed.
 const waitForModalClosed = async (container: HTMLElement, title: string) => {
@@ -274,6 +280,7 @@ const waitForModalClosed = async (container: HTMLElement, title: string) => {
 
 const archiveFromModal = async (container: HTMLElement, title: string) => {
 	await openTaskModal(container, title);
+	await openMoreActions(container);
 	await click(findButton(container, (text) => text.trim() === "Archive"));
 	await waitForModalClosed(container, title);
 };
@@ -284,6 +291,7 @@ const demoteFromModal = async (container: HTMLElement, title: string, beforeDemo
 	// Let the detail read land first, as it has by the time a person reaches for the button.
 	await settle();
 	beforeDemote();
+	await openMoreActions(container);
 	await click(findButton(container, (text) => text.trim() === "Re-draft"));
 };
 
@@ -395,6 +403,7 @@ describe("dependency cleanup notice", () => {
 
 		try {
 			await openTaskModal(container, "Archive target");
+			await openMoreActions(container);
 			await click(findButton(container, (text) => text.trim() === "Archive"));
 			await waitFor(
 				() => container.querySelector("[role='dialog'] [role='alert']")?.textContent === archiveRefusal,
