@@ -15,7 +15,7 @@ interface ModalProps {
 	initialFocusRef?: React.RefObject<HTMLElement | null>;
 	scrollKey?: string;
 	hideCloseButton?: boolean;
-	/** On large screens, fill the viewport height and let the children manage their own scrolling. */
+	/** On large screens, grow with the content up to the viewport height; past that, the children manage their own scrolling. */
 	fullHeight?: boolean;
 }
 
@@ -132,7 +132,7 @@ const Modal: React.FC<ModalProps> = ({
 		>
 			<div
 				ref={dialogRef}
-				className={`bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-600 shadow-2xl ${maxWidthClass} w-full overflow-y-auto transition-colors duration-200 ${fullHeight ? "max-h-full lg:flex lg:h-full lg:flex-col lg:overflow-hidden" : "max-h-[94vh]"}`}
+				className={`bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-600 shadow-2xl ${maxWidthClass} w-full overflow-y-auto transition-colors duration-200 ${fullHeight ? "max-h-full lg:flex lg:flex-col lg:overflow-hidden" : "max-h-[94vh]"}`}
 				onClick={(event) => event.stopPropagation()}
 				role="dialog"
 				tabIndex={-1}
