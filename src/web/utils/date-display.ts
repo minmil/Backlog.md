@@ -127,6 +127,12 @@ export function formatStoredDateForCompactDisplay(
 	return { text: formatUtcDateForDisplay(localDate, { dateFormat: options.dateFormat }), title };
 }
 
+/** Whole calendar days from the viewer's local today to a stored `yyyy-mm-dd` date; negative once it has passed. */
+export function daysFromToday(dateStr: string, now: Date = new Date()): number | null {
+	const today = toLocalCanonical(now)?.slice(0, 10);
+	return today ? calendarDaysBetween(today, dateStr.slice(0, 10)) : null;
+}
+
 /** Whole calendar days from `earlier` to `later`, both `yyyy-mm-dd` read in the same timezone. */
 function calendarDaysBetween(earlier: string, later: string): number | null {
 	const from = parseStoredUtcDate(earlier);

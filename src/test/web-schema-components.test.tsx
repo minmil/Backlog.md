@@ -107,6 +107,14 @@ describe("schema field components", () => {
 		expect(html).toContain("overdue");
 	});
 
+	it("counts the days an overdue date has passed", () => {
+		const past = new Date();
+		past.setDate(past.getDate() - 12);
+		const value = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, "0")}-${String(past.getDate()).padStart(2, "0")}`;
+		const html = renderToStaticMarkup(<SchemaProvider initialSchema={schemaWithField("date")}><FieldValue fieldKey="sample" value={value} variant="detail" overdue /></SchemaProvider>);
+		expect(html).toContain("12d overdue");
+	});
+
 	it("shows sequence references as read-only and previews assignment on create", () => {
 		const schema = schemaWithField("sequence");
 		schema.fields.sample = { type: "sequence", label: "Client ref", scope: "project", prefixes: { "Client 1": "C1" }, pad: 3, assign_when: { client_facing: true } };
@@ -134,6 +142,16 @@ describe("schema field components", () => {
 		expect(html).toContain("checked");
 		const editing = renderToStaticMarkup(<ThemeProvider><SchemaProvider><SectionBlock sectionId="acceptance" value={[]} mode="edit" onChange={() => {}} /></SchemaProvider></ThemeProvider>);
 		expect(editing).toContain("New item");
+	});
+
+	it("keeps an empty checklist on the heading line", () => {
+		const { window } = new JSDOM("<!doctype html><div></div>");
+		const container = window.document.createElement("div");
+		container.innerHTML = renderToStaticMarkup(<ThemeProvider><SchemaProvider><SectionBlock sectionId="acceptance" value={[]} mode="view" onAddChecklist={() => {}} /></SchemaProvider></ThemeProvider>);
+		const headingRow = container.querySelector("section > div");
+		expect(headingRow?.textContent).toContain("None yet");
+		expect(headingRow?.querySelector("button")?.textContent).toBe("+ Add");
+		expect(container.querySelector("section")?.children.length).toBe(1);
 	});
 
 	it("renders a log section", () => {

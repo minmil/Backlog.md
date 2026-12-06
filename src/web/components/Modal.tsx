@@ -6,6 +6,8 @@ interface ModalProps {
 	title: React.ReactNode;
 	subtitle?: React.ReactNode;
 	headerTop?: React.ReactNode;
+	/** Controls shown beside the title on the same row, e.g. the title inputs while editing. */
+	titleControls?: React.ReactNode;
 	children: React.ReactNode;
 	maxWidthClass?: string; // e.g., "max-w-4xl"
 	disableEscapeClose?: boolean; // when true, Escape and backdrop click won't close (child can handle it)
@@ -23,6 +25,7 @@ const Modal: React.FC<ModalProps> = ({
 	title,
 	subtitle,
 	headerTop,
+	titleControls,
 	children,
 	maxWidthClass = "max-w-2xl",
 	disableEscapeClose,
@@ -136,12 +139,15 @@ const Modal: React.FC<ModalProps> = ({
 				aria-modal="true"
 				aria-labelledby="modal-title"
 			>
-				<div className={`sticky top-0 z-10 ${headerTop ? "gap-2" : "gap-4"} border-b border-gray-200 bg-white/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-white/75 dark:border-gray-700 dark:bg-gray-800/95 supports-[backdrop-filter]:dark:bg-gray-800/75 ${headerTop ? "flex flex-col items-stretch" : subtitle ? "flex items-start" : "flex items-center"}`}>
+				<div className={`sticky top-0 z-10 ${headerTop ? "gap-2" : "gap-4"} border-b border-gray-200 bg-white/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-white/75 dark:border-gray-700 dark:bg-gray-800/95 supports-[backdrop-filter]:dark:bg-gray-800/75 ${headerTop ? "flex flex-col items-stretch" : subtitle || titleControls ? "flex items-start" : "flex items-center"}`}>
 					{headerTop ? <div className="flex min-h-9 min-w-0 items-center pr-64 text-sm text-gray-500 dark:text-gray-400">{headerTop}</div> : null}
 					<div className="min-w-0 flex-1">
-						<h2 id="modal-title" className={`${headerTop ? "text-xl leading-snug" : subtitle ? "flex min-h-9 items-center text-xl leading-snug" : "truncate text-base"} font-semibold text-gray-900 dark:text-gray-100`}>
-							{title}
-						</h2>
+						<div className={titleControls ? "flex min-w-0 items-start gap-4" : undefined}>
+							<h2 id="modal-title" className={`${headerTop ? "text-xl leading-snug" : subtitle ? "flex min-h-9 items-center text-xl leading-snug" : "truncate text-base"} ${titleControls ? "shrink-0" : ""} font-semibold text-gray-900 dark:text-gray-100`}>
+								{title}
+							</h2>
+							{titleControls ? <div className="min-w-0 flex-1">{titleControls}</div> : null}
+						</div>
 						{subtitle ? <div className={`${headerTop ? "mt-2" : "mt-1"} flex flex-wrap items-center gap-1.5`} aria-label="Task fields">{subtitle}</div> : null}
 					</div>
 					<div className={`${headerTop ? "absolute right-6 top-3" : "ml-auto"} flex shrink-0 items-center justify-end gap-2`}>

@@ -187,6 +187,46 @@ describe("schema task modal", () => {
 		await act(async () => { container.querySelector<HTMLButtonElement>('button[title="Save"]')?.click(); });
 		expect(submissions[0]?.fields?.assignee).toEqual([]);
 	});
+	it("edits the title pair in the header and flags the translation that was not changed", async () => {
+		const container = setupDom();
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.fields.title = { ...schema.fields.title!, lang: "en" };
+		schema.fields.title_ja = { type: "text", label: "課題名", lang: "ja", translation_of: "title" };
+		apiClient.fetchSchema = async () => schema;
+		const task = { id: "TASK-2", title: "Confirm encoding", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25", fields: { status: "To Do", title_ja: "文字コード確認" } } as Task;
+		root = createRoot(container);
+		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
+		await act(async () => { container.querySelector<HTMLButtonElement>('button[title="Edit"]')?.click(); });
+		const titleRow = container.querySelector("#modal-title")?.parentElement;
+		expect(container.querySelector("#modal-title")?.textContent).toContain("T-2");
+		expect(container.querySelector("#modal-title")?.textContent).not.toContain("Confirm encoding");
+		expect(titleRow?.querySelector("#schema-field-title")).toBeTruthy();
+		expect(titleRow?.querySelector("#schema-field-title_ja")).toBeTruthy();
+		expect(container.querySelectorAll("#schema-field-title")).toHaveLength(1);
+		expect(container.querySelector('label[for="schema-field-title"]')?.textContent).toBe("EN Title *");
+		expect(container.querySelector('label[for="schema-field-title_ja"]')?.textContent).toBe("JA 課題名");
+		expect(titleRow?.textContent).not.toContain("Check translation");
+		await act(async () => { setNativeInputValue(container.querySelector<HTMLInputElement>("#schema-field-title_ja")!, "文字コードの確認"); });
+		expect(container.querySelector('label[for="schema-field-title"]')?.parentElement?.textContent).toContain("Check translation");
+		expect(container.querySelector('label[for="schema-field-title_ja"]')?.parentElement?.textContent).not.toContain("Check translation");
+	});
+
+	it("leaves managed fields out of Other fields while editing", async () => {
+		const container = setupDom();
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.fields.side = { type: "enum", label: "Side", values: ["Buyer", "Seller"] };
+		schema.ui.task_detail.field_sections = [{ title: "Workflow", fields: ["status"] }];
+		apiClient.fetchSchema = async () => schema;
+		const task = { id: "TASK-3", title: "Managed fields", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25", fields: { status: "To Do" } } as Task;
+		root = createRoot(container);
+		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
+		await act(async () => { container.querySelector<HTMLButtonElement>('button[title="Edit"]')?.click(); });
+		const other = container.querySelector('[aria-label="Other fields"]');
+		expect(other?.textContent).toContain("Side");
+		expect(other?.textContent).not.toContain("Created");
+		expect(other?.textContent).not.toContain("Updated");
+	});
+
 	it("shows a custom field in the sidebar and saves it through one PATCH", async () => {
 		const container = setupDom();
 		const schema = structuredClone(getDefaultTaskSchema());

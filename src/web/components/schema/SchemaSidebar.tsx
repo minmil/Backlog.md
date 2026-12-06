@@ -43,10 +43,11 @@ export default function SchemaSidebar({ values, onChange, mode, readOnly, draft,
 	const { lang, defaultLanguage } = useDisplayLanguage();
 	const all = detailFieldOrder(schema);
 	const configured = schema.ui.task_detail.field_sections;
-	// The title pair is edited in the main column, so neither title nor its translations belong in the sidebar.
+	// The title pair is edited in the header, so neither title nor its translations belong in the sidebar.
 	const titleGroup = registry.translationGroup("title");
+	// "Other fields" offers what can be filled in; managed fields (created, updated) are set by Backlog itself.
 	const groups = configured?.length
-		? [...configured, ...(mode === "view" ? [] : [{ title: "Other fields", fields: all.filter((key) => !titleGroup.includes(key) && !configured.some((group) => group.fields.includes(key) || group.fields.includes(schema.fields[key]?.translation_of ?? ""))) }])]
+		? [...configured, ...(mode === "view" ? [] : [{ title: "Other fields", fields: all.filter((key) => !titleGroup.includes(key) && !schema.fields[key]?.managed && !configured.some((group) => group.fields.includes(key) || group.fields.includes(schema.fields[key]?.translation_of ?? ""))) }])]
 		: [{ title: "", fields: all.filter((key) => !titleGroup.includes(key)) }];
 	const visible = (key: string) => {
 		if (key === "title" || key === "id" || schema.fields[key]?.hidden) return false;

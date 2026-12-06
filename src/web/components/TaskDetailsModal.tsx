@@ -19,7 +19,9 @@ import TaskUpdates from "./schema/TaskUpdates.tsx";
 import TaskHistory from "./schema/TaskHistory.tsx";
 import LanguageToggle from "./schema/LanguageToggle.tsx";
 import EnumBadge from "./schema/EnumBadge.tsx";
+import UserChip from "./schema/UserChip.tsx";
 import { identityDividerClass } from "./task-identity.ts";
+import { daysFromToday } from "../utils/date-display.ts";
 import { useSnapshotMode } from "../contexts/SnapshotModeContext.tsx";
 import { publishedTask } from "../../export/html-snapshot-render.ts";
 
@@ -80,19 +82,9 @@ const EMPTY_TASKS: Task[] = [];
 
 const areJsonEqual = (first: unknown, second: unknown): boolean => JSON.stringify(first) === JSON.stringify(second);
 
-/** Days from the viewer's local today to a stored yyyy-mm-dd date. */
-function daysUntil(date: string): number {
-	const now = new Date();
-	const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-	const year = Number(date.slice(0, 4));
-	const month = Number(date.slice(5, 7));
-	const day = Number(date.slice(8, 10));
-	return Math.round((Date.UTC(year, month - 1, day) - today) / 86_400_000);
-}
-
 /** A past date only reads as overdue when the field's overdue_when rule says so (a closed task is not late). */
 function relativeDueLabel(date: string, overdue: boolean): string {
-	const delta = daysUntil(date);
+	const delta = daysFromToday(date) ?? 0;
 	if (delta < 0) return overdue ? `${-delta} ${delta === -1 ? "day" : "days"} overdue` : `Due ${date}`;
 	return delta === 0 ? "Due today" : `Due in ${delta} ${delta === 1 ? "day" : "days"}`;
 }
@@ -891,19 +883,36 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const headerMeta = task ? <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-gray-600 dark:text-gray-300 ${parentTask ? "pl-[30px]" : ""}`}>
     {(["status", "tech_action", "side"] as const).map((key) => typeof schemaFields[key] === "string" && schemaFields[key] ? <EnumBadge key={key} fieldKey={key} value={String(schemaFields[key])} options={schema.fields[key]?.values} dot /> : null)}
     {dueValue ? <><span className="h-4 border-l border-gray-300 dark:border-gray-600" aria-hidden="true" /><span title={`Due ${dueValue}`} className={dueOverdue && relativeDue.endsWith("overdue") ? "font-medium text-red-600 dark:text-red-400" : ""}>{relativeDue}</span></> : null}
-    {ownerName ? <span>{ownerName}</span> : null}
+    {ownerName ? <UserChip>{ownerName}</UserChip> : null}
     {clientName ? <span>{clientName}</span> : null}
   </div> : null;
-	const modalTitle = isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <span className="flex min-w-0 items-start gap-2.5">
-		{parentTask ? <span aria-hidden="true" data-header-connector className="-mt-3 ml-1.5 h-[26px] w-3.5 shrink-0 rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-gray-300 dark:border-gray-600" /> : null}
-		<span className="flex min-w-0 items-baseline text-[22px] leading-[1.3]">
+	// While editing, the title pair replaces the read-only title in the header; the label row above the inputs is
+	// h-5, so the heading drops by the same amount (mt-5) and centres on the h-10 inputs.
+	const editingTitle = viewMode !== "preview";
+	const titleKeys = Object.keys(schema.fields).filter((key) => key === "title" || schema.fields[key]?.translation_of === "title");
+	const changedTitleKeys = titleKeys.filter((key) => schemaFields[key] !== schemaFieldBaseline[key]);
+	const titleControls = editingTitle ? <div className={`grid min-w-0 gap-3 ${titleKeys.length > 1 ? "sm:grid-cols-2" : ""}`}>
+		{titleKeys.map((key) => {
+			const field = schema.fields[key];
+			return <div key={key} className="min-w-0">
+				<div className="flex h-5 items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+					<label htmlFor={`schema-field-${key}`}>{field?.lang ? `${field.lang.toUpperCase()} ` : ""}{field?.label ?? key}{field?.required ? " *" : ""}</label>
+					{changedTitleKeys.length && !changedTitleKeys.includes(key) ? <span className="text-amber-700 dark:text-amber-300">· Check translation</span> : null}
+				</div>
+				<FieldInput compact fieldKey={key} value={schemaFields[key]} error={fieldErrors[key]} onChange={(value) => { setSchemaFields((current) => ({ ...current, [key]: value })); setFieldErrors((current) => ({ ...current, [key]: "" })); }} />
+			</div>;
+		})}
+	</div> : undefined;
+	const modalTitle = isCreateMode ? <span className="mt-5 flex h-10 items-center">{isDraftMode ? "Create New Draft" : "Create New Task"}</span> : <span className="flex min-w-0 items-start gap-2.5">
+		{parentTask ? <span aria-hidden="true" data-header-connector className={`-mt-3 ml-1.5 ${editingTitle ? "h-[52px]" : "h-[26px]"} w-3.5 shrink-0 rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-gray-300 dark:border-gray-600`} /> : null}
+		<span className={`flex min-w-0 text-[22px] leading-[1.3] ${editingTitle ? "mt-5 h-10 items-center" : "items-baseline"}`}>
 			<span data-header-id className={`${identityDividerClass} shrink-0`}>{displayId}</span>
 			<span className="sr-only">, </span>
 			{cardIdValue && cardIdValue !== displayId ? <>
 				<span className={`${identityDividerClass} shrink-0 text-blue-700 dark:text-blue-300`} data-card-id-field={cardIdField}>{cardIdValue}</span>
 				<span className="sr-only">, </span>
 			</> : null}
-			<span className="min-w-0 truncate"><TaskDisplayTitle task={task} /></span>
+			{editingTitle ? null : <span className="min-w-0 truncate"><TaskDisplayTitle task={task} /></span>}
 		</span>
 	</span>;
 
@@ -935,6 +944,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
         onClose();
       }}
       title={modalTitle}
+      titleControls={titleControls}
 	      headerTop={task && parentTask ? <button type="button" onClick={() => navigateToRelatedTask(parentTask)} disabled={!onNavigateToTask} title={`${parentTask.id} · ${parentTask.title}`} className="group flex max-w-full items-center gap-2 text-left text-[13px] disabled:cursor-default">
 		<svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
 		<span className="shrink-0 font-mono text-xs text-gray-600 dark:text-gray-300">{parentTask.id.replace(/^TASK-/i, "T-")}</span>
@@ -1019,10 +1029,6 @@ export const TaskDetailsModal: React.FC<Props> = ({
         {/* Main content: on large screens each column scrolls on its own inside the full-height modal. */}
         <div ref={mainColumnRef} className="space-y-7 lg:overflow-y-auto lg:px-8 lg:py-6">
 		  {logSectionId ? <TaskUpdates key={`${task?.id ?? "create"}-${logSectionId}`} entries={logEntries} onAppend={isReadOnly || viewMode === "edit" ? undefined : (entry) => handleAppendLog(logSectionId, entry)} onDraftChange={(hasDraft) => setLogDrafts((current) => current[logSectionId] === hasDraft ? current : { ...current, [logSectionId]: hasDraft })} readOnly={isReadOnly || viewMode === "edit"} title={schema.sections[logSectionId]?.title ?? "Updates"} /> : null}
-		  {viewMode !== "preview" && <div className="grid gap-3 sm:grid-cols-2">
-		    {Object.entries(schema.fields).filter(([key, field]) => key === "title" || field.translation_of === "title").map(([key]) => <FieldInput key={key} fieldKey={key} value={schemaFields[key]} error={fieldErrors[key]} onChange={(value) => setSchemaFields((current) => ({ ...current, [key]: value }))} />)}
-		    {Object.entries(schema.fields).filter(([, field]) => field.translation_of === "title").map(([key]) => schemaFields.title !== schemaFieldBaseline.title && schemaFields[key] === schemaFieldBaseline[key] ? <p key={key} className="text-xs text-amber-700 dark:text-amber-300">Title changed. Check the {schema.fields[key]?.lang?.toUpperCase() ?? "other"} translation.</p> : null)}
-		  </div>}
           <SchemaSections
             exclude={[logSectionId, historySectionId].filter((id): id is string => Boolean(id))}
             values={schemaSections}
@@ -1044,7 +1050,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
         </div>
 
         {/* Sidebar */}
-        <div ref={sideColumnRef} className="space-y-5 border-t border-gray-200 pt-6 dark:border-gray-700 lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-5 lg:py-6">
+        <div ref={sideColumnRef} className={`space-y-5 border-t border-gray-200 pt-6 dark:border-gray-700 lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-5 lg:py-6 ${viewMode === "preview" ? "" : "lg:bg-gray-50 dark:lg:bg-gray-900/30"}`}>
           <SchemaSidebar
             values={schemaFields}
             onChange={(key, value) => {

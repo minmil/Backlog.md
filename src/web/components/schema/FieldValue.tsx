@@ -3,8 +3,10 @@ import type { FieldValue as RegistryFieldValue } from "../../../schema/field-reg
 import { getMilestoneLabel } from "../../../core/milestones.ts";
 import type { Milestone } from "../../../types/index.ts";
 import StoredDate from "../StoredDate.tsx";
+import { daysFromToday } from "../../utils/date-display.ts";
 import EnumBadge from "./EnumBadge.tsx";
 import { useSchema } from "./SchemaProvider.tsx";
+import UserChip from "./UserChip.tsx";
 import { useSnapshotMode } from "../../contexts/SnapshotModeContext.tsx";
 import { useTaskIdIndex } from "../../contexts/TaskIdIndexContext.tsx";
 import { resolveTaskReference } from "../../utils/task-id-links.ts";
@@ -39,6 +41,7 @@ export default function FieldValue({
 		return <span aria-label={value ? "Yes" : "No"}>{value ? "✓" : "–"}</span>;
 	}
 	if (definition.type === "date" || definition.type === "datetime") {
+		const late = overdue ? -(daysFromToday(String(value)) ?? 0) : 0;
 		return (
 			<span className={overdue ? "text-red-600 dark:text-red-400" : undefined}>
 				<StoredDate
@@ -46,7 +49,7 @@ export default function FieldValue({
 					compact={variant !== "detail" && fieldKey !== "due_date"}
 					dateFormat={dateFormat}
 				/>
-				{overdue ? <span className="ml-1 text-xs">overdue</span> : null}
+				{overdue ? <span className="ml-1 text-xs">{late > 0 ? `${late}d ` : ""}overdue</span> : null}
 			</span>
 		);
 	}
@@ -109,6 +112,8 @@ export default function FieldValue({
 					) : null}
 				</span>
 			);
+		if (definition.type === "user-list")
+			return <span className="flex flex-wrap gap-2 text-sm">{value.map((item) => <UserChip key={item}>{display(item)}</UserChip>)}</span>;
 		return (
 			<span className="flex flex-wrap gap-2">
 				{value.map((item) => (
@@ -122,5 +127,6 @@ export default function FieldValue({
 			</span>
 		);
 	}
+	if (definition.type === "user" && variant === "detail") return <span className="text-sm"><UserChip>{display(String(value))}</UserChip></span>;
 	return <span>{display(String(value))}</span>;
 }

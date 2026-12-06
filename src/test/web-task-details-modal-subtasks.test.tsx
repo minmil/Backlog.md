@@ -118,6 +118,13 @@ describe("Web task details modal subtask hierarchy", () => {
 		expect(heading?.className).toContain("min-h-9");
 	});
 
+	it("shows the owner with the shared user pill in the header and the sidebar", () => {
+		const task = { ...makeTask("TASK-2", "To Do"), assignee: ["@alice"] };
+		const document = new JSDOM(renderModal(task, [task])).window.document;
+		expect(document.querySelector('[aria-label="Task fields"] [data-user-chip]')?.textContent).toBe("@alice");
+		expect(document.querySelector('[aria-label="Properties"] [data-user-chip]')?.textContent).toBe("@alice");
+	});
+
 	it("joins a subtask's header to its parent breadcrumb with a connector", () => {
 		const tasks = [makeTask("TASK-4", "Blocked"), makeTask("TASK-4.1", "To Do", "TASK-4")];
 		const document = new JSDOM(renderModal(tasks[1] as Task, tasks)).window.document;
