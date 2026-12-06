@@ -21,6 +21,7 @@ import { isTerminalStatus } from "../../utils/terminal-status.ts";
 import { createUrlPath } from "../utils/urlHelpers";
 import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
 import TaskRelationshipTree from "./TaskRelationshipTree.tsx";
+import { identityDividerClass } from "./task-identity.ts";
 import { useSnapshotMode } from "../contexts/SnapshotModeContext.tsx";
 import { publishedTask } from "../../export/html-snapshot-render.ts";
 
@@ -884,6 +885,15 @@ export const TaskDetailsModal: React.FC<Props> = ({
         return schema.fields[key] && value !== undefined && value !== null && value !== "" && (!Array.isArray(value) || value.length > 0);
       })
     : [];
+	const modalTitle = isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <span className="flex min-w-0 items-center">
+		<span className={`${identityDividerClass} shrink-0`}>{displayId}</span>
+		<span className="sr-only">, </span>
+		{cardIdValue && cardIdValue !== displayId ? <>
+			<span className={`${identityDividerClass} shrink-0 text-blue-700 dark:text-blue-300`} data-card-id-field={cardIdField}>{cardIdValue}</span>
+			<span className="sr-only">, </span>
+		</> : null}
+		<span className="min-w-0 truncate"><TaskDisplayTitle task={task} /></span>
+	</span>;
 
   return (
     <Modal
@@ -898,7 +908,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
         refreshAfterCommentChange();
         onClose();
       }}
-      title={isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <>{displayId}{cardIdValue && cardIdValue !== displayId ? <> | <span className="text-blue-700 dark:text-blue-300" data-card-id-field={cardIdField}>{cardIdValue}</span></> : null} | <TaskDisplayTitle task={task} /></>}
+      title={modalTitle}
       subtitle={headerBadgeFields.length ? headerBadgeFields.map((key) => (
         <FieldValue key={key} fieldKey={key} value={schemaFields[key]} variant="card" />
       )) : undefined}

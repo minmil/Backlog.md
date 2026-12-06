@@ -2,6 +2,7 @@ import type { Task } from "../../types/index.ts";
 import type { DependencyGraph } from "../../utils/dependency-graph.ts";
 import { useSchema } from "./schema/SchemaProvider.tsx";
 import TaskDisplayTitle from "./schema/TaskDisplayTitle.tsx";
+import { identityDividerClass } from "./task-identity.ts";
 
 interface RelatedTask {
 	id: string;
@@ -85,8 +86,8 @@ export default function TaskRelationshipTree({ task, parent, subtasks, graph, ta
 			className={`min-h-20 w-full min-w-0 rounded-lg border-2 p-3 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-default ${cardColors[relationship]}`}
 		>
 			<span className="flex flex-wrap items-baseline gap-y-1 break-words leading-snug text-gray-900 dark:text-gray-100">
-				<span data-task-map-segment="id" className="mr-2 border-r border-gray-300 pr-2 font-semibold dark:border-gray-600">{id}</span>
-				{reference ? <span data-task-map-segment="reference" className="mr-2 border-r border-gray-300 pr-2 dark:border-gray-600">{reference}</span> : null}
+				<span data-task-map-segment="id" className={`${identityDividerClass} font-semibold`}>{id}</span>
+				{reference ? <span data-task-map-segment="reference" className={identityDividerClass}>{reference}</span> : null}
 				<span data-task-map-segment="title" className="min-w-[7rem] flex-1 font-medium">{related.task ? <TaskDisplayTitle task={related.task} /> : related.title || "Unknown task"}</span>
 			</span>
 			<span className="mt-2 inline-block rounded-md bg-white/80 px-1.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-200">{related.status}</span>

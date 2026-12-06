@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
+import { JSDOM } from "jsdom";
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import type { Task } from "../types/index.ts";
 import TaskCard from "../web/components/TaskCard.tsx";
@@ -50,6 +51,12 @@ describe("schema board card", () => {
 		expect(html.match(/data-field="external_ticket"/g)).toHaveLength(1);
 		expect(html.indexOf('data-field="external_ticket"')).toBeLessThan(html.indexOf('aria-label="Subtask progress"'));
 		expect(html.indexOf('data-field="external_ticket"')).toBeLessThan(html.indexOf('data-field="type"'));
-		expect(render({ ...task, fieldValues: {} })).not.toContain('data-field="external_ticket"');
+		const document = new JSDOM(html).window.document;
+		const reference = document.querySelector('[data-field="external_ticket"]');
+		expect(reference?.previousElementSibling?.className).toContain("after:h-3");
+		expect(reference?.parentElement?.textContent).not.toContain("|");
+		const withoutReference = new JSDOM(render({ ...task, fieldValues: {} })).window.document;
+		expect(withoutReference.querySelector('[data-field="external_ticket"]')).toBeNull();
+		expect(withoutReference.querySelector(".after\\:h-3")).toBeNull();
 	});
 });

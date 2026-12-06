@@ -90,7 +90,12 @@ describe("Web task details modal subtask hierarchy", () => {
 		const task = { ...makeTask("TASK-2", "To Do"), fieldValues: { client_ref: "C-042" } };
 		const html = renderModal(task, [task], schema);
 		const document = new JSDOM(html).window.document;
-		expect(document.querySelector("h2#modal-title")?.textContent).toBe("T-2 | C-042 | Task TASK-2");
+		const heading = document.querySelector("h2#modal-title");
+		expect(heading?.textContent).not.toContain("|");
+		expect(heading?.textContent).toContain("T-2");
+		expect(heading?.textContent).toContain("C-042");
+		expect(heading?.textContent).toContain("Task TASK-2");
+		expect(heading?.querySelectorAll(".after\\:h-3")).toHaveLength(2);
 		const cardId = document.querySelector('[data-card-id-field="client_ref"]');
 		expect(cardId?.textContent).toBe("C-042");
 		expect(cardId?.className).not.toMatch(/text-(xs|sm|lg|xl)/);
@@ -99,7 +104,12 @@ describe("Web task details modal subtask hierarchy", () => {
 	it("separates the task ID and title when no client reference is configured", () => {
 		const task = makeTask("TASK-2", "To Do");
 		const document = new JSDOM(renderModal(task, [task])).window.document;
-		expect(document.querySelector("h2#modal-title")?.textContent).toBe("T-2 | Task TASK-2");
+		const heading = document.querySelector("h2#modal-title");
+		expect(heading?.textContent).not.toContain("|");
+		expect(heading?.textContent).toContain("T-2");
+		expect(heading?.textContent).toContain("Task TASK-2");
+		expect(heading?.querySelectorAll(".after\\:h-3")).toHaveLength(1);
+		expect(heading?.querySelector("[data-card-id-field]")).toBeNull();
 	});
 
 	it("centers the task among its direct relationships with matching cards", () => {
@@ -121,8 +131,8 @@ describe("Web task details modal subtask hierarchy", () => {
 		expect(current?.querySelector('[data-task-map-segment="id"]')?.textContent).toBe("T-2.6");
 		expect(current?.querySelector('[data-task-map-segment="reference"]')?.textContent).toBe("C-042");
 		expect(current?.querySelector('[data-task-map-segment="title"]')?.textContent).toBe("Child that has children");
-		expect(current?.querySelector('[data-task-map-segment="id"]')?.className).toContain("border-r");
-		expect(current?.querySelector('[data-task-map-segment="reference"]')?.className).toContain("border-r");
+		expect(current?.querySelector('[data-task-map-segment="id"]')?.className).toContain("after:h-3");
+		expect(current?.querySelector('[data-task-map-segment="reference"]')?.className).toContain("after:h-3");
 		expect(map?.textContent).not.toContain("|");
 		expect(current?.getAttribute("aria-current")).toBe("page");
 		expect(current?.className).toContain("border-blue-500");
