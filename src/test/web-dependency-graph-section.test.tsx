@@ -181,10 +181,10 @@ describe("Web task details modal dependency graph", () => {
 
 		const { html, requests } = renderModal(detail);
 
-		expect(html).toContain("Task relationships");
+		expect(html).toContain('aria-label="Task relationships"');
 		expect(html).toContain("Depends on");
 		expect(html).toContain("Dependents");
-		expect(html).toContain('href="/tasks/TASK-1/foundation"');
+		expect(html).toContain('data-task-map-role="prerequisite"');
 		// The graph arrives with the task, so opening it costs no extra round trip at all.
 		expect(requests.filter((url) => url.includes("dependency-graph"))).toEqual([]);
 	});
@@ -195,13 +195,14 @@ describe("Web task details modal dependency graph", () => {
 			tasks: [corpus[0] as Task, blocked], archivedTasks: [], statuses: ["To Do", "Blocked", "In Progress", "Done"],
 		});
 		const { html } = renderModal(detail);
-		const summary = new JSDOM(html).window.document.querySelector("details summary");
-		expect(summary?.textContent).toContain("Blocked");
-		expect(summary?.textContent).not.toContain("Ready to start");
+		const relationships = new JSDOM(html).window.document.querySelector('section[aria-label="Task relationships"]');
+		expect(relationships?.textContent).toContain("Blocked");
+		expect(relationships?.textContent).not.toContain("Ready to start");
 	});
 
-	it("shows no graph section for a plain task record", () => {
+	it("keeps a current-task map for a plain task record", () => {
 		const { html } = renderModal(corpus[1] as Task);
-		expect(html).not.toContain("Task relationships");
+		expect(html).toContain('data-task-map-role="current"');
+		expect(html).toContain("Depends on");
 	});
 });

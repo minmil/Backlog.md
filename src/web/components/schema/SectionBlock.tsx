@@ -16,6 +16,7 @@ interface Props {
 	mode: "view" | "edit";
 	onChange?: (value: string | ChecklistItem[]) => void;
 	onToggleChecklist?: (index: number, checked: boolean) => void | Promise<void>;
+	onAddChecklist?: (text: string) => void | Promise<void>;
 	checklistBusy?: boolean;
 	readOnly?: boolean;
 	onAppendLog?: (entry: LogInput) => void | Promise<void>;
@@ -24,13 +25,15 @@ interface Props {
 	bare?: boolean;
 }
 
-export default function SectionBlock({ sectionId, value, mode, onChange, onToggleChecklist, checklistBusy, readOnly, onAppendLog, onLogDraftChange, fallbackLang, bare = false }: Props): ReactElement | null {
+export default function SectionBlock({ sectionId, value, mode, onChange, onToggleChecklist, onAddChecklist, checklistBusy, readOnly, onAppendLog, onLogDraftChange, fallbackLang, bare = false }: Props): ReactElement | null {
 	const { schema } = useSchema();
 	const { theme } = useTheme();
 	const section = schema.sections[sectionId];
 	const [author, setAuthor] = useState(() => schema.users.find((user) => user.default)?.handle ?? schema.users[0]?.handle ?? "");
 	const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
 	const [body, setBody] = useState("");
+	const [addingItem, setAddingItem] = useState(false);
+	const [newItem, setNewItem] = useState("");
 	const [appendError, setAppendError] = useState<string | null>(null);
 	const [savingLog, setSavingLog] = useState(false);
 	const saveLog = async () => {
@@ -62,7 +65,7 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 		content = mode === "edit" ? (
 			<AcceptanceCriteriaEditor criteria={items} onChange={(next) => onChange?.(next)} label="" />
 		) : (
-			<ul className="space-y-2">{items.map((item) => <li key={item.index} className="flex items-center gap-2 text-sm text-gray-900 dark:text-gray-100"><input type="checkbox" checked={item.checked} disabled={readOnly || checklistBusy || !onToggleChecklist} aria-label={item.text} onChange={(event) => void onToggleChecklist?.(item.index, event.target.checked)} className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded" /><span>{item.text}</span></li>)}</ul>
+			<div className="space-y-2"><ul className="space-y-2">{items.map((item) => <li key={item.index} className="flex items-center gap-2 text-sm text-gray-900 dark:text-gray-100"><input type="checkbox" checked={item.checked} disabled={readOnly || checklistBusy || !onToggleChecklist} aria-label={item.text} onChange={(event) => void onToggleChecklist?.(item.index, event.target.checked)} className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded" /><span>{item.text}</span></li>)}</ul>{items.length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">None yet</p> : null}{!readOnly && onAddChecklist ? addingItem ? <form onSubmit={(event) => { event.preventDefault(); if (newItem.trim()) { void onAddChecklist(newItem.trim()); setNewItem(""); setAddingItem(false); } }} className="flex gap-2"><input autoFocus aria-label={`New ${title.toLowerCase()} item`} value={newItem} onChange={(event) => setNewItem(event.target.value)} className="min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" /><button type="submit" className="text-sm text-blue-600">Add</button><button type="button" onClick={() => setAddingItem(false)} className="text-sm text-gray-500">Cancel</button></form> : <button type="button" onClick={() => setAddingItem(true)} className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-300">+ Add</button> : null}</div>
 		);
 	} else {
 		const entries = Array.isArray(value) ? value.filter((item): item is LogEntry => "body" in item) : [];
@@ -87,5 +90,5 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 		);
 	}
 	if (bare) return <div>{content}</div>;
-	return <section className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"><h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-gray-100"><span>{title}</span>{section.lang ? <LanguagePill lang={section.lang} /> : null}</h2>{content}{fallbackLang ? <FallbackLanguageCode lang={fallbackLang} /> : null}</section>;
+	return <section className="space-y-2"><h2 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100"><span>{title}</span>{mode === "edit" && section.lang ? <LanguagePill lang={section.lang} /> : null}{section.kind === "checklist" && Array.isArray(value) ? <span className="text-xs font-normal text-gray-500">· {value.filter((item) => "checked" in item && item.checked).length} of {value.length} done</span> : null}</h2>{content}{fallbackLang ? <FallbackLanguageCode lang={fallbackLang} /> : null}</section>;
 }

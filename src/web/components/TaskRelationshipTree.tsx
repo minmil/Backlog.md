@@ -1,6 +1,8 @@
+import { useState } from "react";
 import type { Task } from "../../types/index.ts";
 import type { DependencyGraph } from "../../utils/dependency-graph.ts";
 import { useSchema } from "./schema/SchemaProvider.tsx";
+import EnumBadge from "./schema/EnumBadge.tsx";
 import TaskDisplayTitle from "./schema/TaskDisplayTitle.tsx";
 import { identityDividerClass } from "./task-identity.ts";
 
@@ -18,6 +20,7 @@ interface Props {
 	graph?: DependencyGraph | null;
 	tasks: Task[];
 	onNavigate?: (task: Task) => void;
+	readinessLabel?: string;
 }
 
 const asRelated = (task: Task): RelatedTask => ({ id: task.id, title: task.title, status: task.status, task });
@@ -54,7 +57,8 @@ function Arrow({ direction, relationship }: { direction: "right" | "down"; relat
 	</svg>;
 }
 
-export default function TaskRelationshipTree({ task, parent, subtasks, graph, tasks, onNavigate }: Props) {
+export default function TaskRelationshipTree({ task, parent, subtasks, graph, tasks, onNavigate, readinessLabel }: Props) {
+	const [view, setView] = useState<"map" | "list">("map");
 	const { schema, registry } = useSchema();
 	const cardIdField = schema.ui.board.card_id_field;
 	const dependencies = graph
@@ -90,20 +94,28 @@ export default function TaskRelationshipTree({ task, parent, subtasks, graph, ta
 				{reference ? <span data-task-map-segment="reference" className={identityDividerClass}>{reference}</span> : null}
 				<span data-task-map-segment="title" className="min-w-[7rem] flex-1 font-medium">{related.task ? <TaskDisplayTitle task={related.task} /> : related.title || "Unknown task"}</span>
 			</span>
-			<span className="mt-2 inline-block rounded-md bg-white/80 px-1.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-200">{related.status}</span>
+			<span className="mt-2 block"><EnumBadge fieldKey="status" value={related.status} options={schema.fields.status?.values} dot /></span>
 		</button>;
 	};
 
-	const lane = (relationship: Connector, label: string, items: RelatedTask[], position: string) => items.length ? <div data-task-map-lane={relationship} className={`min-w-0 self-center ${relationship === "parent" ? "lg:w-[135%] lg:justify-self-center" : ""} ${position}`}>
-		<h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">{label}</h4>
+	const lane = (relationship: Connector, label: string, items: RelatedTask[], position: string) => <div data-task-map-lane={relationship} className={`min-w-0 self-center ${relationship === "parent" ? "lg:w-[135%] lg:justify-self-center" : ""} ${position}`}>
+		<h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">{label} · {items.length}</h4>
 		<div className={`relative space-y-2 ${relationship === "subtask" ? "border-l-2 border-violet-300 pl-5 dark:border-violet-700" : ""}`}>
-			{items.map((item) => relationship === "subtask" ? <div key={item.id} className="relative before:absolute before:-left-5 before:top-1/2 before:w-5 before:border-t-2 before:border-violet-300 dark:before:border-violet-700">{card(item, relationship)}</div> : card(item, relationship))}
-			{relationship === "parent" || relationship === "prerequisite" ? <Arrow direction={relationship === "parent" ? "down" : "right"} relationship={relationship} /> : null}
+			{items.length ? items.slice(0, 3).map((item) => relationship === "subtask" ? <div key={item.id} className="relative before:absolute before:-left-5 before:top-1/2 before:w-5 before:border-t-2 before:border-violet-300 dark:before:border-violet-700">{card(item, relationship)}</div> : card(item, relationship)) : <div className="rounded-lg border border-dashed border-gray-300 px-3 py-4 text-center text-xs text-gray-500 dark:border-gray-600">Nothing</div>}
+			{items.length > 3 ? <button type="button" onClick={() => setView("list")} className="w-full rounded-lg border border-dashed border-gray-300 px-3 py-2 text-xs text-blue-700 hover:bg-gray-50 dark:border-gray-600 dark:text-blue-300">+{items.length - 3} more</button> : null}
+			{items.length && (relationship === "parent" || relationship === "prerequisite") ? <Arrow direction={relationship === "parent" ? "down" : "right"} relationship={relationship} /> : null}
 		</div>
-	</div> : null;
+	</div>;
 
-	return <section aria-label="Task map" data-relationship-map className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-700 dark:bg-gray-800/60">
-		<h3 className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">Task map</h3>
+	const related = [
+		...(parent ? [{ label: "Parent", value: asRelated(parent) }] : []),
+		...dependencies.map((value) => ({ label: "Depends on", value })),
+		...dependents.map((value) => ({ label: "Dependent", value })),
+		...subtasks.map((value) => ({ label: "Subtask", value: asRelated(value) })),
+	];
+	return <section aria-label="Task relationships" data-relationship-map className="space-y-4">
+		<div className="flex items-center justify-between gap-3"><div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">Relationships</h3>{readinessLabel ? <span className={`text-xs font-medium ${readinessLabel === "Ready to start" ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`}>{readinessLabel}</span> : null}</div><div role="group" aria-label="Relationship view" className="flex rounded-md bg-gray-100 p-0.5 text-xs dark:bg-gray-700"><button type="button" aria-pressed={view === "map"} onClick={() => setView("map")} className={`rounded px-2 py-1 ${view === "map" ? "bg-white shadow-sm dark:bg-gray-800" : ""}`}>Map</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} className={`rounded px-2 py-1 ${view === "list" ? "bg-white shadow-sm dark:bg-gray-800" : ""}`}>List</button></div></div>
+		{view === "list" ? <div className="divide-y divide-gray-100 dark:divide-gray-700">{related.map(({ label, value }) => <div key={`${label}-${value.id}`} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 py-2"><span className="text-xs uppercase text-gray-500">{label}</span>{card(value, label === "Parent" ? "parent" : label === "Depends on" ? "prerequisite" : label === "Dependent" ? "dependent" : "subtask")}</div>)}</div> :
 		<div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)]">
 			{parent ? lane("parent", "Parent", [asRelated(parent)], "lg:col-start-2 lg:row-start-1") : null}
 			{lane("prerequisite", "Depends on", dependencies, "lg:col-start-1 lg:row-start-2")}
@@ -116,7 +128,7 @@ export default function TaskRelationshipTree({ task, parent, subtasks, graph, ta
 				</div>
 			</div>
 			{lane("dependent", "Dependents", dependents, "lg:col-start-3 lg:row-start-2")}
-			{lane("subtask", "Subtasks", subtasks.map(asRelated), "lg:col-start-2 lg:row-start-3")}
-		</div>
+			{subtasks.length ? lane("subtask", "Subtasks", subtasks.map(asRelated), "lg:col-start-2 lg:row-start-3") : null}
+		</div>}
 	</section>;
 }

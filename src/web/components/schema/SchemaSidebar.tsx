@@ -1,24 +1,22 @@
-import { Fragment } from "react";
 import type { FieldValue as RegistryFieldValue } from "../../../schema/field-registry.ts";
 import type { Milestone, Task } from "../../../types/index.ts";
 import FieldInput from "./FieldInput.tsx";
 import FieldValue from "./FieldValue.tsx";
 import { useSchema } from "./SchemaProvider.tsx";
-import LanguagePill from "./LanguagePill.tsx";
 import { useDisplayLanguage, FallbackLanguageCode } from "./DisplayLanguageContext.tsx";
 
 export function detailFieldOrder(schema: ReturnType<typeof useSchema>["schema"]): string[] {
 	const all = Object.keys(schema.fields).filter((key) => !schema.fields[key]?.hidden);
-	const requested = schema.ui.task_detail.field_order.filter((key) => all.includes(key));
-	const order = [...new Set([...requested, ...all])];
-	if (schema.fields.outcome && !requested.includes("outcome")) {
-		const generated = ["outcome", ...(schema.fields.outcome_date ? ["outcome_date"] : [])];
-		for (const key of generated) {
-			const index = order.indexOf(key);
-			if (index >= 0) order.splice(index, 1);
+	if (!schema.ui.task_detail.field_sections?.length && !schema.ui.task_detail.field_order.length) {
+		const index = all.indexOf("status");
+		if (index >= 0) {
+			const additions = ["outcome", "outcome_date"].filter((key) => all.includes(key));
+			for (const key of additions) all.splice(all.indexOf(key), 1);
+			all.splice(index + 1, 0, ...additions);
 		}
-		order.splice(order.indexOf("status") + 1, 0, ...generated);
 	}
+	const requested = (schema.ui.task_detail.field_sections?.flatMap((section) => section.fields) ?? schema.ui.task_detail.field_order).filter((key) => all.includes(key));
+	const order = [...new Set([...requested, ...all])];
 	const translations = new Map<string, string[]>();
 	for (const key of order) {
 		const source = schema.fields[key]?.translation_of;
@@ -43,44 +41,47 @@ interface Props {
 export default function SchemaSidebar({ values, onChange, mode, readOnly, draft, errors, availableTasks, milestones, dateFormat, overdueFields }: Props) {
 	const { schema, registry } = useSchema();
 	const { lang, defaultLanguage } = useDisplayLanguage();
-	const orderedFields = registry.translationOrder(detailFieldOrder(schema), mode === "view" ? lang : undefined);
-	const visibleFields = orderedFields.filter((key) => {
-		if (mode === "create" && key === "title") return false;
+	const all = detailFieldOrder(schema);
+	const configured = schema.ui.task_detail.field_sections;
+	const groups = configured?.length
+		? [...configured, ...(mode === "view" ? [] : [{ title: "Other fields", fields: all.filter((key) => !configured.some((group) => group.fields.includes(key) || group.fields.includes(schema.fields[key]?.translation_of ?? ""))) }])]
+		: [{ title: "", fields: all }];
+	const visible = (key: string) => {
+		if (key === "title" || key === "id" || schema.fields[key]?.hidden) return false;
 		if ((key === "outcome" || key === "outcome_date") && values.status !== schema.fields.status?.values?.at(-1)) return false;
 		const value = values[key];
 		return mode !== "view" || !(value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0));
-	});
-	const preferred = new Set(schema.ui.task_detail.field_order);
-	const firstAdditional = preferred.size
-		? visibleFields.find((key) => !preferred.has(schema.fields[key]?.translation_of ?? key))
-		: undefined;
-	return <>
-		{visibleFields.map((key) => {
-			const field = schema.fields[key];
-			if (!field) return null;
-			const source = field.translation_of ?? key;
-			const fallback = mode === "view" && lang && lang !== defaultLanguage && source === key && registry.translationGroup(key).length > 1 && !registry.translationGroup(key).some((member) => member !== key && schema.fields[member]?.lang === lang && values[member]);
-			const editable = mode !== "view" && !readOnly && field.type !== "sequence" && !(draft && key === "status");
-			const willAssign = field.type === "sequence" && mode === "create" && !draft && !values[key] &&
-				Boolean(field.scope && typeof values[field.scope] === "string" && field.prefixes?.[values[field.scope] as string]) &&
-				(!field.assign_when || Object.entries(field.assign_when).every(([conditionKey, allowed]) => {
-					const actual = values[conditionKey];
-					const candidates = Array.isArray(allowed) ? allowed : [allowed];
-					return Array.isArray(actual) ? actual.some((item) => candidates.includes(item)) : candidates.includes(actual as string | boolean);
-				}));
-			return <Fragment key={key}>
-				{key === firstAdditional ? <h4 className="border-t border-gray-200 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">Other fields</h4> : null}
-				{editable ? (
-				<div>
-					<FieldInput fieldKey={key} value={values[key]} onChange={(value) => onChange(key, value)} error={errors?.[key]} availableTasks={availableTasks} milestones={milestones} />
-				</div>
-			) : (
-				<div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3">
-					<div className="mb-1 flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-gray-100"><span>{field.label ?? key}</span>{field.lang ? <LanguagePill lang={field.lang} /> : null}</div>
-					<div className="text-sm text-gray-700 dark:text-gray-300"><FieldValue fieldKey={key} value={values[key]} variant="detail" dateFormat={dateFormat} overdue={overdueFields?.includes(key)} milestones={milestones} />{fallback ? <FallbackLanguageCode lang={field.lang} /> : null}{willAssign ? <span className="text-xs text-gray-500 dark:text-gray-400">Assigned on save</span> : null}</div>
-				</div>
-			)}
-			</Fragment>;
+	};
+	const renderField = (key: string) => {
+		const field = schema.fields[key];
+		if (!field || !visible(key)) return null;
+		const source = field.translation_of ?? key;
+		const fallback = mode === "view" && lang && lang !== defaultLanguage && source === key && registry.translationGroup(key).length > 1 && !registry.translationGroup(key).some((member) => member !== key && schema.fields[member]?.lang === lang && values[member]);
+		const editable = mode !== "view" && !readOnly && field.type !== "sequence" && !(draft && key === "status");
+		const willAssign = field.type === "sequence" && mode === "create" && !draft && !values[key] && Boolean(field.scope && typeof values[field.scope] === "string" && field.prefixes?.[values[field.scope] as string]);
+		return <div key={key} className="grid min-h-9 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 py-1 text-sm">
+			<label htmlFor={editable ? `schema-field-${key}` : undefined} className="text-xs text-gray-500 dark:text-gray-400">{field.label ?? key}{field.lang ? ` (${field.lang.toUpperCase()})` : ""}</label>
+			<div className="min-w-0 text-gray-800 dark:text-gray-200">
+				{editable
+					? <FieldInput compact fieldKey={key} value={values[key]} onChange={(value) => onChange(key, value)} error={errors?.[key]} availableTasks={availableTasks} milestones={milestones} />
+					: <><FieldValue fieldKey={key} value={values[key]} variant="detail" dateFormat={dateFormat} overdue={overdueFields?.includes(key)} milestones={milestones} />{fallback ? <FallbackLanguageCode lang={field.lang} /> : null}{willAssign ? <span className="text-xs text-gray-500">Assigned on save</span> : null}</>}
+			</div>
+		</div>;
+	};
+	return <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
+		{groups.map((group, index) => {
+			const roots = group.fields.filter((key) => !schema.fields[key]?.translation_of);
+			const fields = roots.flatMap((key) => {
+				const members = registry.translationGroup(key);
+				if (mode !== "view") return members;
+				return [members.find((member) => schema.fields[member]?.lang === lang && visible(member)) ?? members.find(visible) ?? key];
+			});
+			const shown = [...new Set(fields)].filter(visible);
+			if (!shown.length) return null;
+			return <section key={index} aria-label={group.title || "Properties"}>
+				{group.title ? <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{group.title}</h4> : null}
+				<div className="space-y-0.5">{shown.map(renderField)}</div>
+			</section>;
 		})}
-	</>;
+	</div>;
 }

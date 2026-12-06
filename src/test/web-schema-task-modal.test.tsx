@@ -46,6 +46,7 @@ describe("schema task modal", () => {
 		const container = setupDom();
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.client_ref = { type: "sequence", label: "Client ref" };
+		schema.ui.board.card_id_field = "client_ref";
 		schema.fields.side = { type: "enum", label: "Side", values: ["them"] };
 		schema.fields.tech_action = { type: "enum", label: "Tech action", values: ["Awaiting client input"] };
 		apiClient.fetchSchema = async () => schema;
@@ -57,10 +58,10 @@ describe("schema task modal", () => {
 		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
 		expect(container.querySelector("#modal-title")?.textContent).toContain("Confirm encoding");
 		const pills = container.querySelector('[aria-label="Task fields"]');
-		expect(pills?.textContent).toContain("OKA-003");
+		expect(container.querySelector("#modal-title")?.textContent).toContain("OKA-003");
 		expect(pills?.textContent).toContain("them");
 		expect(pills?.textContent).toContain("Awaiting client input");
-		expect(pills?.textContent?.indexOf("OKA-003")).toBeLessThan(pills?.textContent?.indexOf("them") ?? 0);
+		expect(pills?.querySelectorAll("[data-field]")).toHaveLength(3);
 	});
 
 	it("toggles multiple checklist sections directly in preview and saves each change", async () => {
@@ -79,8 +80,8 @@ describe("schema task modal", () => {
 		apiClient.patchSchemaTask = async (_id, patch) => { patches.push(patch); return task; };
 		root = createRoot(container);
 		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
-		const acceptance = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent === "Acceptance Criteria");
-		const release = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent === "Release items");
+		const acceptance = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent?.startsWith("Acceptance Criteria"));
+		const release = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent?.startsWith("Release items"));
 		const acceptanceBox = acceptance?.querySelector<HTMLInputElement>('input[type="checkbox"]');
 		const releaseBox = release?.querySelector<HTMLInputElement>('input[type="checkbox"]');
 		expect(acceptanceBox?.disabled).toBe(false);
@@ -115,6 +116,7 @@ describe("schema task modal", () => {
 		const container = setupDom();
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.project = { type: "enum", core: true, label: "Client", values: ["Client 2"] };
+		schema.fields.title = { ...schema.fields.title!, lang: "en" };
 		schema.fields.title_ja = { type: "text", label: "Title (JA)", lang: "ja", translation_of: "title" };
 		schema.sections.description_ja = { kind: "markdown", title: "Description (JA)", lang: "ja", translation_of: "description" };
 		apiClient.fetchSchema = async () => schema;
@@ -126,14 +128,12 @@ describe("schema task modal", () => {
 		} as Task;
 		root = createRoot(container);
 		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} milestoneEntities={[{ id: "m-2", title: "Release 2026-11-13", description: "", rawContent: "" }]} /></SchemaProvider></ThemeProvider>); });
-		const sidebar = container.querySelector(".md\\:col-span-1.space-y-4");
-		expect(container.querySelector("details summary")?.textContent).toContain("Ready to start");
-		expect(sidebar?.textContent).not.toContain("Ready to start");
-		expect(sidebar?.textContent).toContain("Release 2026-11-13");
-		expect(sidebar?.textContent).not.toContain("Client");
-		const translated = Array.from(container.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent?.includes("Description (JA)"));
-		expect(translated?.querySelector("h2 .ml-auto")?.textContent).toBe("ja");
-		expect(sidebar?.querySelector(".ml-auto")?.textContent).toBe("ja");
+		const properties = container.querySelector('[aria-label="Properties"]');
+		expect(properties?.textContent).toContain("Release 2026-11-13");
+		expect(properties?.textContent).not.toContain("Client 2");
+		expect(container.textContent).toContain("English text");
+		expect(container.textContent).not.toContain("日本語");
+
 	});
 
 	it("creates a task with schema fields and sections", async () => {
@@ -160,14 +160,14 @@ describe("schema task modal", () => {
 		});
 		const criterion = container.querySelector<HTMLTextAreaElement>('textarea[placeholder="New item"]');
 		await act(async () => { if (criterion) setNativeInputValue(criterion, "Ready for review"); });
-		const acceptance = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent === "Acceptance Criteria");
+		const acceptance = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent?.startsWith("Acceptance Criteria"));
 		await act(async () => { Array.from(acceptance?.querySelectorAll("button") ?? []).find((button) => button.textContent === "Add")?.click(); });
-		const logBody = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Log entry"]');
-		await act(async () => { if (logBody) setNativeInputValue(logBody, "Created by Alice"); });
-		const log = logBody?.closest("details");
-		await act(async () => { Array.from(log?.querySelectorAll("button") ?? []).find((button) => button.textContent === "Save")?.click(); });
+		const updateBody = container.querySelector<HTMLInputElement>('input[aria-label="New update"]');
+		await act(async () => { if (updateBody) setNativeInputValue(updateBody, "Created by Alice"); });
+		await act(async () => { container.querySelector<HTMLButtonElement>('button[type="submit"]')?.click(); });
 		await act(async () => { container.querySelector<HTMLButtonElement>('button[title="Save"]')?.click(); });
-		expect(submissions).toEqual([{ title: "New schema task", fields: { status: "To Do", assignee: ["@alice"], reporter: "@alice", side: "Buyer" }, sections: { description: "A schema section" }, checklist: [{ section: "acceptance", op: "add", text: "Ready for review" }], log: { section: "log", body: "Created by Alice", author: "@alice", date: container.querySelector<HTMLInputElement>('input[aria-label="Log date"]')?.value } }]);
+		expect(submissions).toEqual([{ title: "New schema task", fields: { status: "To Do", assignee: ["@alice"], reporter: "@alice", side: "Buyer" }, sections: { description: "A schema section" }, checklist: [{ section: "acceptance", op: "add", text: "Ready for review" }], update: { section: "log", body: "Created by Alice", author: "@alice", date: container.querySelector<HTMLInputElement>('input[aria-label="Update date"]')?.value } }]);
+
 	});
 
 	it("lets create mode clear the schema default assignee explicitly", async () => {
@@ -257,75 +257,48 @@ describe("schema task modal", () => {
 		const input = container.querySelector<HTMLTextAreaElement>('textarea[placeholder="New item"]');
 		expect(input).toBeTruthy();
 		await act(async () => { if (input) setNativeInputValue(input, "Ready for review"); });
-		const section = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent === "Acceptance Criteria");
+		const section = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent?.startsWith("Acceptance Criteria"));
 		await act(async () => { Array.from(section?.querySelectorAll("button") ?? []).find((button) => button.textContent === "Add")?.click(); });
 		await act(async () => { container.querySelector<HTMLButtonElement>('button[title="Save"]')?.click(); });
 		expect(patches).toEqual([{ checklist: [{ section: "acceptance", op: "replace", items: [{ index: 1, text: "Ready for review", checked: false }] }] }]);
 	});
 
-	it("appends a log entry with the selected author and date", async () => {
+	it("posts a human update with the selected author and date", async () => {
 		const container = setupDom();
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.users = [{ handle: "@alice", name: "Alice", default: true }];
-		apiClient.fetchSchema = async () => schema;
-		const task = {
-			id: "TASK-3", title: "Log task", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25",
-			fields: { status: "To Do" }, sections: { description: "", acceptance: [], log: [] },
-		} as Task;
-		const patches: SchemaTaskWrite[] = [];
-		apiClient.patchSchemaTask = async (_id, patch) => { patches.push(patch); return task; };
-		root = createRoot(container);
-		await act(async () => {
-			root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>);
-		});
-		await act(async () => { container.querySelector<HTMLButtonElement>('button[title="Edit"]')?.click(); });
-		const author = container.querySelector<HTMLSelectElement>('select[aria-label="Log author"]');
-		expect(author?.value).toBe("@alice");
-		const date = container.querySelector<HTMLInputElement>('input[aria-label="Log date"]');
-		expect(date).toBeTruthy();
-		const body = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Log entry"]');
-		expect(body).toBeTruthy();
-		await act(async () => { if (body) setNativeInputValue(body, "Reviewed by Alice"); });
-		const logSection = body?.closest("details");
-		await act(async () => { Array.from(logSection?.querySelectorAll("button") ?? []).find((button) => button.textContent === "Save")?.click(); });
-		expect(patches).toEqual([{ log: { section: "log", body: "Reviewed by Alice", author: "@alice", date: date?.value } }]);
-	});
-
-	it("shows the newest dated log and saves a new entry from preview", async () => {
-		const container = setupDom();
-		const schema = structuredClone(getDefaultTaskSchema());
-		schema.users = [{ handle: "@alice", name: "Alice", default: true }];
-		const logEntries = [
-			{ author: "@alice", date: "2026-11-10", createdAt: "2026-11-15T01:00:00.000Z", body: "Older note" },
-			{ author: "@alice", date: "2026-11-15", createdAt: "2026-11-15T00:00:00.000Z", auto: true, body: "New status" },
-		];
-		const task = {
-			id: "TASK-4", title: "Log preview", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25",
-			sections: { log: logEntries },
-		} as Task;
+		const task = { id: "TASK-3", title: "Update task", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25", sections: { log: [], history: [] } } as Task;
 		const patches: SchemaTaskWrite[] = [];
 		apiClient.patchSchemaTask = async (_id, patch) => { patches.push(patch); return task; };
 		root = createRoot(container);
 		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
-		const logSection = Array.from(container.querySelectorAll("details")).find((details) => details.querySelector("summary")?.textContent?.includes("Log"));
-		expect(logSection?.querySelector("summary")?.textContent).toContain("New status");
-		expect(logSection?.querySelector("summary")?.textContent).not.toContain("Older note");
-		expect(logSection?.querySelector('button[aria-label="Add log entry"]')).toBeNull();
-		await act(async () => { logSection?.querySelector("summary")?.click(); });
-		expect(logSection?.open).toBe(true);
-		expect(logSection?.querySelector("form")?.nextElementSibling?.textContent).toContain("New status");
-		expect(logSection?.textContent?.indexOf("New status")).toBeLessThan(logSection?.textContent?.indexOf("Older note") ?? 0);
-		const body = logSection?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Log entry"]');
-		const date = logSection?.querySelector<HTMLInputElement>('input[aria-label="Log date"]')?.value;
-		await act(async () => { if (body) setNativeInputValue(body, "Newest note"); });
-		expect(logSection?.querySelector("form > div:first-child button[type=submit]")).toBeTruthy();
-		expect(logSection?.querySelector('button[aria-label="Cancel log entry"]')).toBeNull();
-		await act(async () => { logSection?.querySelector<HTMLButtonElement>('form button[type="submit"]')?.click(); });
-		expect(patches).toEqual([{ log: { section: "log", body: "Newest note", author: "@alice", date } }]);
-		expect(body?.value).toBe("");
-		const refreshedTask = { ...task, sections: { log: [...logEntries, { author: "@alice", date: date ?? "", createdAt: `${date}T12:00:00.000Z`, body: "Newest note" }] } } as Task;
-		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={refreshedTask} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
-		const refreshedLog = Array.from(container.querySelectorAll("details")).find((details) => details.querySelector("summary")?.textContent?.includes("Log"));
-		expect(refreshedLog?.querySelector("form")?.nextElementSibling?.textContent).toContain("Newest note");
+		const author = container.querySelector<HTMLSelectElement>('select[aria-label="Update author"]');
+		expect(author?.value).toBe("@alice");
+		const date = container.querySelector<HTMLInputElement>('input[aria-label="Update date"]');
+		const body = container.querySelector<HTMLInputElement>('input[aria-label="New update"]');
+		await act(async () => { if (body) setNativeInputValue(body, "Reviewed by Alice"); });
+		await act(async () => { container.querySelector<HTMLButtonElement>('button[type="submit"]')?.click(); });
+		expect(patches).toEqual([{ update: { section: "log", body: "Reviewed by Alice", author: "@alice", date: date?.value } }]);
+	});
+
+	it("keeps automatic entries out of Updates and shows History separately", async () => {
+		const container = setupDom();
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.users = [{ handle: "@alice", name: "Alice", default: true }];
+		const task = {
+			id: "TASK-4", title: "History task", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25",
+			sections: {
+				log: [{ author: "@alice", date: "2026-11-10", createdAt: "2026-11-15T01:00:00.000Z", body: "Business update" }],
+				history: [{ author: "@alice", date: "2026-11-15", createdAt: "2026-11-15T00:00:00.000Z", auto: true, event: "updated", body: "Status: To Do → In Progress" }],
+			},
+		} as Task;
+		root = createRoot(container);
+		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
+		const updates = container.querySelector('[aria-label="Updates"]');
+		expect(updates?.textContent).toContain("Business update");
+		expect(updates?.textContent).not.toContain("Status: To Do");
+		const history = container.querySelector('[aria-label="History"]');
+		expect(history?.textContent).toContain("1 field");
+		expect(history?.textContent).toContain("Status: To Do");
 	});
 });

@@ -54,7 +54,7 @@ export default function FieldValue({
 		return <span>{getMilestoneLabel(String(value), milestones)}</span>;
 	}
 	if (definition.type === "enum" && variant === "card") {
-		return <EnumBadge fieldKey={fieldKey} value={String(value)} options={definition.values} />;
+		return <EnumBadge fieldKey={fieldKey} value={String(value)} options={definition.values} dot={["status", "side", "tech_action"].includes(fieldKey)} />;
 	}
 	if (definition.type === "sequence" && variant === "card") {
 		return <EnumBadge fieldKey={fieldKey} value={String(value)} neutral />;
