@@ -2,6 +2,7 @@ import type { FieldValue as RegistryFieldValue } from "../../../schema/field-reg
 import type { Milestone, Task } from "../../../types/index.ts";
 import FieldInput from "./FieldInput.tsx";
 import FieldValue from "./FieldValue.tsx";
+import { sectionHeadingClass } from "../section-heading.ts";
 import { useSchema } from "./SchemaProvider.tsx";
 import { useDisplayLanguage, FallbackLanguageCode } from "./DisplayLanguageContext.tsx";
 
@@ -82,7 +83,7 @@ export default function SchemaSidebar({ values, onChange, mode, readOnly, draft,
 			const shown = [...new Set(fields)].filter(visible);
 			if (!shown.length) return null;
 			return <section key={index} aria-label={group.title || "Properties"}>
-				{group.title ? <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{group.title}</h4> : null}
+				{group.title ? <h4 className={`mb-2 ${sectionHeadingClass}`}>{group.title}</h4> : null}
 				<div className="space-y-0.5">{shown.map(renderField)}</div>
 			</section>;
 		})}

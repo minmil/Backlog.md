@@ -103,5 +103,5 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 		);
 	}
 	if (bare) return <div>{content}</div>;
-	return <section className="space-y-2"><div className="flex items-center gap-3"><h2 className={`flex items-center gap-2 ${sectionHeadingClass}`}><span>{title}</span>{mode === "edit" && section.lang ? <LanguagePill lang={section.lang} /> : null}{section.kind === "checklist" && Array.isArray(value) && value.length ? <span className="text-xs font-normal text-gray-500 dark:text-gray-400">· {value.filter((item) => "checked" in item && item.checked).length} of {value.length} done</span> : null}</h2>{headerExtra}</div>{content}{fallbackLang ? <FallbackLanguageCode lang={fallbackLang} /> : null}</section>;
+	return <section className="space-y-2"><div className="flex items-center gap-3"><h2 className={`flex items-center gap-2 ${sectionHeadingClass}`}><span>{title}</span>{mode === "edit" && section.lang ? <LanguagePill lang={section.lang} /> : null}{section.kind === "checklist" && Array.isArray(value) && value.length ? <span className="text-xs font-normal normal-case tracking-normal text-gray-500 dark:text-gray-400">· {value.filter((item) => "checked" in item && item.checked).length} of {value.length} done</span> : null}</h2>{headerExtra}</div>{content}{fallbackLang ? <FallbackLanguageCode lang={fallbackLang} /> : null}</section>;
 }
