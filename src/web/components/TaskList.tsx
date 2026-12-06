@@ -54,6 +54,8 @@ const TASK_TITLE_MIN_WIDTH_REM = 20;
 const FROZEN_TASK_TITLE_WIDTH_REM = 22;
 // The frozen edge is an inset shadow, not a border: a collapsed table paints borders on the grid, so a border on a
 // sticky cell would scroll away with the columns behind it.
+/** Every body cell clips to its column, so a narrowed column ends its content with "…" instead of running under the next one. */
+const CELL_CLASS = "overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2.5";
 const FROZEN_EDGE_CLASS = "shadow-[inset_-1px_0_0_var(--color-gray-200)] dark:shadow-[inset_-1px_0_0_var(--color-gray-600)]";
 
 function compareTaskIdsAscending(a: Task, b: Task): number {
@@ -647,9 +649,10 @@ const TaskList: React.FC<TaskListProps> = ({
 			<button
 				type="button"
 				onClick={() => handleSortChange(column)}
-				className="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-100"
+				className="inline-flex max-w-full items-center gap-1 align-middle hover:text-gray-700 dark:hover:text-gray-100"
+				title={label}
 			>
-				{label}
+				<span className="min-w-0 truncate">{label}</span>
 				{renderSortIcon(column)}
 			</button>
 			<ColumnResizeHandle label={label} divider={index !== frozenColumnKeys.length - 1} onResize={(width) => setColumnWidth(column, width)} onReset={() => resetColumnWidth(column)} />
@@ -685,15 +688,15 @@ const TaskList: React.FC<TaskListProps> = ({
 	const renderFieldCell = (task: Task, key: string) => {
 		const value = fieldValue(task, key);
 		const display = resolveDisplayField(task, key);
-		if (key === "status") return <td key={key} className="px-3 py-2.5 text-center"><span className={`${PILL_CLASS} ${getStatusColor(String(value ?? ""))}`}>{value}</span></td>;
-		if (key === "priority") return <td key={key} className="px-3 py-2.5 text-center">{value ? <span className={`${PILL_CLASS} ${getPriorityColor(String(value))}`}>{formatPriorityLabel(String(value), priorityOrder)}</span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
-		if (key === "ordinal") return <td key={key} className="px-3 py-2.5 text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap">{value ?? <span className="text-gray-300 dark:text-gray-600">—</span>}</td>;
-		if (key === "labels" && Array.isArray(value)) return <td key={key} className="px-3 py-2.5">{value.length ? <div className="flex items-center gap-1 min-w-0">{value.slice(0, 2).map((label) => <span key={label} className="inline-flex max-w-[7rem] truncate rounded-circle bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700 dark:bg-gray-700 dark:text-gray-200" title={label}>{label}</span>)}{value.length > 2 && <span className="text-[11px] text-gray-500 dark:text-gray-400">+{value.length - 2}</span>}</div> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
+		if (key === "status") return <td key={key} className={`${CELL_CLASS} text-center`}><span className={`${PILL_CLASS} max-w-full ${getStatusColor(String(value ?? ""))}`}><span className="min-w-0 truncate">{value}</span></span></td>;
+		if (key === "priority") return <td key={key} className={`${CELL_CLASS} text-center`}>{value ? <span className={`${PILL_CLASS} max-w-full ${getPriorityColor(String(value))}`}><span className="min-w-0 truncate">{formatPriorityLabel(String(value), priorityOrder)}</span></span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
+		if (key === "ordinal") return <td key={key} className={`${CELL_CLASS} text-xs font-mono text-gray-500 dark:text-gray-400`}>{value ?? <span className="text-gray-300 dark:text-gray-600">—</span>}</td>;
+		if (key === "labels" && Array.isArray(value)) return <td key={key} className={CELL_CLASS}>{value.length ? <div className="flex items-center gap-1 min-w-0">{value.slice(0, 2).map((label) => <span key={label} className="inline-flex max-w-[7rem] truncate rounded-circle bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700 dark:bg-gray-700 dark:text-gray-200" title={label}>{label}</span>)}{value.length > 2 && <span className="text-[11px] text-gray-500 dark:text-gray-400">+{value.length - 2}</span>}</div> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
 		if (key === "milestone") {
 			const label = value ? getMilestoneLabel(String(value), milestoneEntities) : "—";
-			return <td key={key} className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-300 truncate" title={label}>{label}</td>;
+			return <td key={key} className={`${CELL_CLASS} text-xs text-gray-600 dark:text-gray-300`} title={label}>{label}</td>;
 		}
-		return <td key={key} className="px-3 py-2.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap"><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} userDisplay={userDisplay} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
+		return <td key={key} className={`${CELL_CLASS} text-xs text-gray-500 dark:text-gray-400`}><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} userDisplay={userDisplay} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
 	};
 	const freezeCell = (cell: React.ReactElement<React.TdHTMLAttributes<HTMLTableCellElement>>, index: number, task: Task) => {
 		if (index >= frozenColumnKeys.length) return cell;
@@ -836,9 +839,9 @@ const TaskList: React.FC<TaskListProps> = ({
 													: "bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700/50"
 											}`}
 										>
-											{columnKeys.map((key, index) => freezeCell(key === "id" ? <td key={key} className="px-3 py-2.5 text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap">
+											{columnKeys.map((key, index) => freezeCell(key === "id" ? <td key={key} className={`${CELL_CLASS} text-xs font-mono text-gray-500 dark:text-gray-400`}>
 												{task.id}
-											</td> : key === "title" ? <td key={key} className="px-3 py-2.5">
+											</td> : key === "title" ? <td key={key} className={CELL_CLASS}>
 												<div className="flex items-center gap-2 min-w-0">
 													{progressSlotDigits > 0 && (
 														<span className="flex min-w-12 shrink-0 text-[10px] font-medium tabular-nums" style={{ width: progressSlotWidth }}>
