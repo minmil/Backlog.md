@@ -43,9 +43,11 @@ export default function SchemaSidebar({ values, onChange, mode, readOnly, draft,
 	const { lang, defaultLanguage } = useDisplayLanguage();
 	const all = detailFieldOrder(schema);
 	const configured = schema.ui.task_detail.field_sections;
+	// The title pair is edited in the main column, so neither title nor its translations belong in the sidebar.
+	const titleGroup = registry.translationGroup("title");
 	const groups = configured?.length
-		? [...configured, ...(mode === "view" ? [] : [{ title: "Other fields", fields: all.filter((key) => !configured.some((group) => group.fields.includes(key) || group.fields.includes(schema.fields[key]?.translation_of ?? ""))) }])]
-		: [{ title: "", fields: all }];
+		? [...configured, ...(mode === "view" ? [] : [{ title: "Other fields", fields: all.filter((key) => !titleGroup.includes(key) && !configured.some((group) => group.fields.includes(key) || group.fields.includes(schema.fields[key]?.translation_of ?? ""))) }])]
+		: [{ title: "", fields: all.filter((key) => !titleGroup.includes(key)) }];
 	const visible = (key: string) => {
 		if (key === "title" || key === "id" || schema.fields[key]?.hidden) return false;
 		if ((key === "outcome" || key === "outcome_date") && values.status !== schema.fields.status?.values?.at(-1)) return false;
@@ -68,7 +70,7 @@ export default function SchemaSidebar({ values, onChange, mode, readOnly, draft,
 			</div>
 		</div>;
 	};
-	return <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
+	return <div className="space-y-5">
 		{groups.map((group, index) => {
 			const roots = group.fields.filter((key) => !schema.fields[key]?.translation_of);
 			const fields = roots.flatMap((key) => {

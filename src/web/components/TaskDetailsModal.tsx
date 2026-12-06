@@ -80,14 +80,21 @@ const EMPTY_TASKS: Task[] = [];
 
 const areJsonEqual = (first: unknown, second: unknown): boolean => JSON.stringify(first) === JSON.stringify(second);
 
-function relativeDueLabel(date: string): string {
+/** Days from the viewer's local today to a stored yyyy-mm-dd date. */
+function daysUntil(date: string): number {
 	const now = new Date();
 	const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 	const year = Number(date.slice(0, 4));
 	const month = Number(date.slice(5, 7));
 	const day = Number(date.slice(8, 10));
-	const delta = Math.round((Date.UTC(year, month - 1, day) - today) / 86_400_000);
-	return delta < 0 ? `${-delta} ${delta === -1 ? "day" : "days"} overdue` : delta === 0 ? "Due today" : `Due in ${delta} ${delta === 1 ? "day" : "days"}`;
+	return Math.round((Date.UTC(year, month - 1, day) - today) / 86_400_000);
+}
+
+/** A past date only reads as overdue when the field's overdue_when rule says so (a closed task is not late). */
+function relativeDueLabel(date: string, overdue: boolean): string {
+	const delta = daysUntil(date);
+	if (delta < 0) return overdue ? `${-delta} ${delta === -1 ? "day" : "days"} overdue` : `Due ${date}`;
+	return delta === 0 ? "Due today" : `Due in ${delta} ${delta === 1 ? "day" : "days"}`;
 }
 
 type SchemaTask = Task & {
@@ -222,6 +229,8 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const [pendingLog, setPendingLog] = useState<{ section: string; entry: LogInput } | null>(null);
   const [logDrafts, setLogDrafts] = useState<Record<string, boolean>>({});
   const [moreOpen, setMoreOpen] = useState(false);
+  const mainColumnRef = useRef<HTMLDivElement>(null);
+  const sideColumnRef = useRef<HTMLDivElement>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // A task from another branch or in the archive is shown but cannot be changed here.
   const isReadOnly = snapshotMode ? !onProposeEdit : (task ? isReadOnlyTask(task) : false);
@@ -345,6 +354,13 @@ export const TaskDetailsModal: React.FC<Props> = ({
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
+
+  // The columns scroll on their own on large screens, so opening another task starts both at the top.
+  useEffect(() => {
+    if (!isOpen) return;
+    mainColumnRef.current?.scrollTo?.(0, 0);
+    sideColumnRef.current?.scrollTo?.(0, 0);
+  }, [isOpen, task?.id]);
 
   useEffect(
     () => () => {
@@ -867,25 +883,43 @@ export const TaskDetailsModal: React.FC<Props> = ({
     ? schemaSections[logSectionId].filter((item): item is LogEntry => "body" in item)
     : [];
   const dueValue = String(schemaFields.due_date ?? task?.dueDate ?? "");
-  const relativeDue = dueValue ? relativeDueLabel(dueValue) : "";
+  const dueOverdue = Boolean(task?.overdue?.includes("due_date"));
+  const relativeDue = dueValue ? relativeDueLabel(dueValue, dueOverdue) : "";
   const ownerHandle = Array.isArray(schemaFields.assignee) ? schemaFields.assignee[0] : schemaFields.assignee;
   const ownerName = typeof ownerHandle === "string" ? schema.users.find((user) => user.handle === ownerHandle)?.name ?? ownerHandle : "";
   const clientName = String(schemaFields.project ?? "");
-  const headerMeta = task ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-600 dark:text-gray-300">
+  const headerMeta = task ? <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-gray-600 dark:text-gray-300 ${parentTask ? "pl-[30px]" : ""}`}>
     {(["status", "tech_action", "side"] as const).map((key) => typeof schemaFields[key] === "string" && schemaFields[key] ? <EnumBadge key={key} fieldKey={key} value={String(schemaFields[key])} options={schema.fields[key]?.values} dot /> : null)}
-    {dueValue ? <><span className="h-4 border-l border-gray-300 dark:border-gray-600" aria-hidden="true" /><span title={dueValue} className={relativeDue.includes("overdue") ? "font-medium text-red-600 dark:text-red-400" : ""}>{relativeDue}</span></> : null}
+    {dueValue ? <><span className="h-4 border-l border-gray-300 dark:border-gray-600" aria-hidden="true" /><span title={`Due ${dueValue}`} className={dueOverdue && relativeDue.endsWith("overdue") ? "font-medium text-red-600 dark:text-red-400" : ""}>{relativeDue}</span></> : null}
     {ownerName ? <span>{ownerName}</span> : null}
-    {clientName ? <span>{clientName}{cardIdValue ? ` · ${cardIdValue}` : ""}</span> : null}
+    {clientName ? <span>{clientName}</span> : null}
   </div> : null;
-	const modalTitle = isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <span className="flex min-w-0 items-center">
-		<span className={`${identityDividerClass} shrink-0`}>{displayId}</span>
-		<span className="sr-only">, </span>
-		{cardIdValue && cardIdValue !== displayId ? <>
-			<span className={`${identityDividerClass} shrink-0 text-blue-700 dark:text-blue-300`} data-card-id-field={cardIdField}>{cardIdValue}</span>
+	const modalTitle = isCreateMode ? (isDraftMode ? "Create New Draft" : "Create New Task") : <span className="flex min-w-0 items-start gap-2.5">
+		{parentTask ? <span aria-hidden="true" data-header-connector className="-mt-3 ml-1.5 h-[26px] w-3.5 shrink-0 rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-gray-300 dark:border-gray-600" /> : null}
+		<span className="flex min-w-0 items-baseline text-[22px] leading-[1.3]">
+			<span data-header-id className={`${identityDividerClass} shrink-0`}>{displayId}</span>
 			<span className="sr-only">, </span>
-		</> : null}
-		<span className="min-w-0 truncate"><TaskDisplayTitle task={task} /></span>
+			{cardIdValue && cardIdValue !== displayId ? <>
+				<span className={`${identityDividerClass} shrink-0 text-blue-700 dark:text-blue-300`} data-card-id-field={cardIdField}>{cardIdValue}</span>
+				<span className="sr-only">, </span>
+			</> : null}
+			<span className="min-w-0 truncate"><TaskDisplayTitle task={task} /></span>
+		</span>
 	</span>;
+
+  const editButton = (
+    <button
+      onClick={() => setMode("edit")}
+      disabled={demoting}
+      className="inline-flex items-center px-3 py-2 sm:px-4 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:ring-offset-2 dark:focus:ring-offset-gray-900 transition-colors duration-200"
+      title="Edit"
+    >
+      <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+      </svg>
+      Edit
+    </button>
+  );
 
   return (
     <Modal
@@ -901,35 +935,31 @@ export const TaskDetailsModal: React.FC<Props> = ({
         onClose();
       }}
       title={modalTitle}
-	      headerTop={task ? parentTask ? <button type="button" onClick={() => navigateToRelatedTask(parentTask)} disabled={!onNavigateToTask} title={`${parentTask.id} · ${parentTask.title}`} className="flex max-w-full items-center gap-2 truncate text-left hover:text-blue-600 disabled:cursor-default">↑ <span className="font-mono">{parentTask.id.replace(/^TASK-/i, "T-")}</span><span className="truncate"><TaskDisplayTitle task={parentTask} /></span><span>· {parentTask.status}</span></button> : <span /> : undefined}
+	      headerTop={task && parentTask ? <button type="button" onClick={() => navigateToRelatedTask(parentTask)} disabled={!onNavigateToTask} title={`${parentTask.id} · ${parentTask.title}`} className="group flex max-w-full items-center gap-2 text-left text-[13px] disabled:cursor-default">
+		<svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+		<span className="shrink-0 font-mono text-xs text-gray-600 dark:text-gray-300">{parentTask.id.replace(/^TASK-/i, "T-")}</span>
+		<span className="min-w-0 truncate group-enabled:group-hover:text-gray-900 dark:group-enabled:group-hover:text-gray-100"><TaskDisplayTitle task={parentTask} /></span>
+		<EnumBadge fieldKey="status" value={parentTask.status} options={schema.fields.status?.values} dot className="shrink-0" />
+	</button> : undefined}
       subtitle={headerMeta}
-      maxWidthClass="max-w-[1600px]"
+      maxWidthClass="max-w-[1800px]"
+      fullHeight
 	  hideCloseButton={viewMode === "edit" || viewMode === "create"}
       disableEscapeClose={viewMode === "edit" || viewMode === "create" || demoting}
       actions={
 		<div className="flex flex-nowrap items-center justify-end gap-2">
-		          <LanguageToggle />
+		  {viewMode === "preview" ? <LanguageToggle /> : null}
+          {viewMode === "edit" ? <span className="text-xs font-medium tracking-[0.04em] text-amber-600 dark:text-amber-300">EDITING</span> : null}
+          {viewMode === "preview" && !isCreateMode && !isReadOnly ? editButton : null}
           {viewMode === "preview" && (canDemote || (task && onArchive && !isReadOnly)) ? <div className="relative">
 			<button type="button" aria-label="More actions" aria-expanded={moreOpen} disabled={demoting} onClick={() => setMoreOpen((open) => !open)} className="rounded-md px-2 py-1 text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700">⋯</button>
-            {moreOpen ? <div className="absolute right-0 top-full z-30 mt-1 w-44 rounded-md border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-600 dark:bg-gray-800">
-              {canDemote ? <button type="button" onClick={() => { setMoreOpen(false); void handleDemote(); }} className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700">Re-draft</button> : null}
-              {task && onArchive && !isReadOnly ? <button type="button" onClick={() => { setMoreOpen(false); void handleArchive(); }} className="mt-1 block w-full border-t border-gray-200 px-2 py-1.5 text-left text-sm text-red-600 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-700">Archive</button> : null}
+            {moreOpen ? <div className="absolute right-0 top-full z-30 mt-1 flex w-44 flex-col rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-600 dark:bg-gray-700 dark:shadow-black/40">
+              {canDemote ? <button type="button" onClick={() => { setMoreOpen(false); void handleDemote(); }} className="w-full rounded-md px-2.5 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-600">Re-draft</button> : null}
+              {canDemote && task && onArchive && !isReadOnly ? <div aria-hidden="true" className="my-1 h-px bg-gray-200 dark:bg-gray-600" /> : null}
+              {task && onArchive && !isReadOnly ? <button type="button" onClick={() => { setMoreOpen(false); void handleArchive(); }} className="w-full rounded-md px-2.5 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-gray-600">Archive</button> : null}
             </div> : null}
           </div> : null}
-          {viewMode === "preview" && !isCreateMode && !isReadOnly ? (
-		            <button
-		              onClick={() => setMode("edit")}
-		              disabled={demoting}
-		              className="inline-flex items-center px-3 py-2 sm:px-4 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:ring-offset-2 dark:focus:ring-offset-gray-900 transition-colors duration-200"
-		              title="Edit"
-		            >
-              <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-              </svg>
-              Edit
-            </button>
-          ) : (viewMode === "edit" || viewMode === "create") ? (
+          {(viewMode === "edit" || viewMode === "create") ? (
             <div className="flex items-center gap-2">
 	              <button
 		                onClick={handleCancelEdit}
@@ -959,13 +989,13 @@ export const TaskDetailsModal: React.FC<Props> = ({
       }
     >
       {error && (
-        <div role="alert" className="mb-3 text-sm text-red-600 dark:text-red-400">{error}</div>
+        <div role="alert" className="mb-3 text-sm text-red-600 dark:text-red-400 lg:mx-8 lg:mb-0 lg:mt-4">{error}</div>
       )}
 
 		<fieldset disabled={demoting} className="contents" aria-busy={demoting}>
       {/* One banner for every read-only task; only the reason differs. */}
       {isReadOnly && (
-        <div className="mb-4 flex items-center gap-2 px-4 py-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 rounded-lg text-amber-800 dark:text-amber-200">
+        <div className="mb-4 lg:mx-8 lg:mb-0 lg:mt-4 flex items-center gap-2 px-4 py-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 rounded-lg text-amber-800 dark:text-amber-200">
           <svg className="w-5 h-5 flex-shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
@@ -982,12 +1012,12 @@ export const TaskDetailsModal: React.FC<Props> = ({
         </div>
       )}
 	  {snapshotMode && onProposeEdit && (
-	    <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-700 dark:bg-blue-900/30 dark:text-blue-200">Edits stay in this review page until you download a new HTML copy. The main backlog is not changed.</div>
+	    <div className="mb-4 lg:mx-8 lg:mb-0 lg:mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-700 dark:bg-blue-900/30 dark:text-blue-200">Edits stay in this review page until you download a new HTML copy. The main backlog is not changed.</div>
 	  )}
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]" onClickCapture={confirmNavigationAwayFromEdits}>
-        {/* Main content */}
-        <div className="space-y-7">
+      <div className="grid grid-cols-1 gap-8 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-0 2xl:grid-cols-[minmax(0,1fr)_23rem]" onClickCapture={confirmNavigationAwayFromEdits}>
+        {/* Main content: on large screens each column scrolls on its own inside the full-height modal. */}
+        <div ref={mainColumnRef} className="space-y-7 lg:overflow-y-auto lg:px-8 lg:py-6">
 		  {logSectionId ? <TaskUpdates key={`${task?.id ?? "create"}-${logSectionId}`} entries={logEntries} onAppend={isReadOnly || viewMode === "edit" ? undefined : (entry) => handleAppendLog(logSectionId, entry)} onDraftChange={(hasDraft) => setLogDrafts((current) => current[logSectionId] === hasDraft ? current : { ...current, [logSectionId]: hasDraft })} readOnly={isReadOnly || viewMode === "edit"} title={schema.sections[logSectionId]?.title ?? "Updates"} /> : null}
 		  {viewMode !== "preview" && <div className="grid gap-3 sm:grid-cols-2">
 		    {Object.entries(schema.fields).filter(([key, field]) => key === "title" || field.translation_of === "title").map(([key]) => <FieldInput key={key} fieldKey={key} value={schemaFields[key]} error={fieldErrors[key]} onChange={(value) => setSchemaFields((current) => ({ ...current, [key]: value }))} />)}
@@ -1014,8 +1044,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
         </div>
 
         {/* Sidebar */}
-        <div className="space-y-5 border-l border-gray-200 pl-5 dark:border-gray-700">
-          <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">Properties</h3>
+        <div ref={sideColumnRef} className="space-y-5 border-t border-gray-200 pt-6 dark:border-gray-700 lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-5 lg:py-6">
           <SchemaSidebar
             values={schemaFields}
             onChange={(key, value) => {

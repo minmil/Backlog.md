@@ -9,6 +9,7 @@ import LanguagePill from "./LanguagePill.tsx";
 import SelectControl from "../SelectControl.tsx";
 import { FallbackLanguageCode } from "./DisplayLanguageContext.tsx";
 import LogEntryRow, { newestLogEntriesFirst } from "./LogEntryRow.tsx";
+import { sectionHeadingClass } from "../section-heading.ts";
 
 interface Props {
 	sectionId: string;
@@ -23,9 +24,11 @@ interface Props {
 	onLogDraftChange?: (hasDraft: boolean) => void;
 	fallbackLang?: string;
 	bare?: boolean;
+	/** Overrides the section's own title, e.g. the root title for a translated member in view mode. */
+	title?: string;
 }
 
-export default function SectionBlock({ sectionId, value, mode, onChange, onToggleChecklist, onAddChecklist, checklistBusy, readOnly, onAppendLog, onLogDraftChange, fallbackLang, bare = false }: Props): ReactElement | null {
+export default function SectionBlock({ sectionId, value, mode, onChange, onToggleChecklist, onAddChecklist, checklistBusy, readOnly, onAppendLog, onLogDraftChange, fallbackLang, bare = false, title: titleOverride }: Props): ReactElement | null {
 	const { schema } = useSchema();
 	const { theme } = useTheme();
 	const section = schema.sections[sectionId];
@@ -51,7 +54,7 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 		}
 	};
 	if (!section) return null;
-	const title = section.title;
+	const title = titleOverride ?? section.title;
 	let content: ReactElement | null = null;
 	if (section.kind === "markdown") {
 		const text = typeof value === "string" ? value : "";
@@ -90,5 +93,5 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 		);
 	}
 	if (bare) return <div>{content}</div>;
-	return <section className="space-y-2"><h2 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100"><span>{title}</span>{mode === "edit" && section.lang ? <LanguagePill lang={section.lang} /> : null}{section.kind === "checklist" && Array.isArray(value) ? <span className="text-xs font-normal text-gray-500">· {value.filter((item) => "checked" in item && item.checked).length} of {value.length} done</span> : null}</h2>{content}{fallbackLang ? <FallbackLanguageCode lang={fallbackLang} /> : null}</section>;
+	return <section className="space-y-2"><h2 className={`flex items-center gap-2 ${sectionHeadingClass}`}><span>{title}</span>{mode === "edit" && section.lang ? <LanguagePill lang={section.lang} /> : null}{section.kind === "checklist" && Array.isArray(value) && value.length ? <span className="text-xs font-normal text-gray-500 dark:text-gray-400">· {value.filter((item) => "checked" in item && item.checked).length} of {value.length} done</span> : null}</h2>{content}{fallbackLang ? <FallbackLanguageCode lang={fallbackLang} /> : null}</section>;
 }

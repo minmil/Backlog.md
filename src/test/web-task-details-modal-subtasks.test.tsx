@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { JSDOM } from "jsdom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { Task } from "../types/index.ts";
@@ -7,13 +9,14 @@ import type { TaskSchema } from "../schema/types.ts";
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import { buildDependencyGraph } from "../utils/dependency-graph.ts";
 import { TaskDetailsModal } from "../web/components/TaskDetailsModal";
+import TaskRelationshipTree from "../web/components/TaskRelationshipTree.tsx";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 import { ThemeProvider } from "../web/contexts/ThemeContext";
 
 const STATUSES = ["To Do", "In Progress", "Done"];
 
 const setupDom = () => {
-	const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
+	const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: "http://localhost" });
 	globalThis.window = dom.window as unknown as Window & typeof globalThis;
 	globalThis.document = dom.window.document as Document;
 	globalThis.navigator = dom.window.navigator as Navigator;
@@ -83,7 +86,7 @@ const nestedCorpus = (): Task[] => [
 ];
 
 describe("Web task details modal subtask hierarchy", () => {
-	it("shows the configured client reference in the task header", () => {
+	it("shows the configured client reference once, in blue in the title row", () => {
 		const schema: TaskSchema = structuredClone(getDefaultTaskSchema());
 		schema.fields.client_ref = { type: "sequence", label: "Client ref", scope: "status", prefixes: { "To Do": "C" }, pad: 3 };
 		schema.ui.board.card_id_field = "client_ref";
@@ -91,25 +94,38 @@ describe("Web task details modal subtask hierarchy", () => {
 		const html = renderModal(task, [task], schema);
 		const document = new JSDOM(html).window.document;
 		const heading = document.querySelector("h2#modal-title");
-		expect(heading?.textContent).not.toContain("|");
 		expect(heading?.textContent).toContain("T-2");
-		expect(heading?.textContent).toContain("C-042");
 		expect(heading?.textContent).toContain("Task TASK-2");
-		expect(heading?.querySelectorAll(".after\\:h-3")).toHaveLength(2);
-		const cardId = document.querySelector('[data-card-id-field="client_ref"]');
+		expect(heading?.textContent).not.toContain("|");
+		expect(document.querySelectorAll('[data-card-id-field="client_ref"]')).toHaveLength(1);
+		const cardId = heading?.querySelector('[data-card-id-field="client_ref"]');
 		expect(cardId?.textContent).toBe("C-042");
-		expect(cardId?.className).not.toMatch(/text-(xs|sm|lg|xl)/);
+		expect(cardId?.className).toContain("text-blue-700");
+		expect(document.querySelector('[aria-label="Task fields"]')?.textContent).not.toContain("C-042");
 	});
 
-	it("separates the task ID and title when no client reference is configured", () => {
+	it("shows the task ID at the title's size, with no client reference or parent row", () => {
 		const task = makeTask("TASK-2", "To Do");
 		const document = new JSDOM(renderModal(task, [task])).window.document;
 		const heading = document.querySelector("h2#modal-title");
-		expect(heading?.textContent).not.toContain("|");
-		expect(heading?.textContent).toContain("T-2");
+		expect(heading?.querySelector("[data-header-id]")?.textContent).toBe("T-2");
+		expect(heading?.querySelector("[data-header-id]")?.className).not.toContain("text-blue");
 		expect(heading?.textContent).toContain("Task TASK-2");
-		expect(heading?.querySelectorAll(".after\\:h-3")).toHaveLength(1);
-		expect(heading?.querySelector("[data-card-id-field]")).toBeNull();
+		expect(document.querySelector("[data-card-id-field]")).toBeNull();
+		expect(heading?.querySelector("[data-header-connector]")).toBeNull();
+		// Without a parent there is no breadcrumb row: the title shares its row with the actions.
+		expect(document.querySelector("button[title^='TASK-']")).toBeNull();
+		expect(heading?.className).toContain("min-h-9");
+	});
+
+	it("joins a subtask's header to its parent breadcrumb with a connector", () => {
+		const tasks = [makeTask("TASK-4", "Blocked"), makeTask("TASK-4.1", "To Do", "TASK-4")];
+		const document = new JSDOM(renderModal(tasks[1] as Task, tasks)).window.document;
+		expect(document.querySelector("h2#modal-title [data-header-connector]")).not.toBeNull();
+		const breadcrumb = document.querySelector('button[title^="TASK-4 ·"]');
+		// The parent's status uses the same pill as the task's own status.
+		expect(breadcrumb?.querySelector('[data-field="status"]')?.textContent).toBe("Blocked");
+		expect(breadcrumb?.innerHTML).toContain("text-orange-600");
 	});
 
 	it("centers the task among its direct relationships with matching cards", () => {
@@ -127,12 +143,14 @@ describe("Web task details modal subtask hierarchy", () => {
 		for (const role of ["parent", "prerequisite", "current", "dependent", "subtask"]) {
 			expect(map?.querySelector(`[data-task-map-lane="${role}"]`)).not.toBeNull();
 		}
+		// Each node reads "ID · role" with the status pill, over a one-line title; the client reference stays in the header.
 		const current = map?.querySelector('[data-task-map-role="current"]');
 		expect(current?.querySelector('[data-task-map-segment="id"]')?.textContent).toBe("T-2.6");
-		expect(current?.querySelector('[data-task-map-segment="reference"]')?.textContent).toBe("C-042");
+		expect(current?.querySelector('[data-task-map-segment="reference"]')).toBeNull();
 		expect(current?.querySelector('[data-task-map-segment="title"]')?.textContent).toBe("Child that has children");
-		expect(current?.querySelector('[data-task-map-segment="id"]')?.className).toContain("after:h-3");
-		expect(current?.querySelector('[data-task-map-segment="reference"]')?.className).toContain("after:h-3");
+		expect(current?.textContent).toContain("T-2.6 · This task");
+		expect(current?.querySelector('[data-field="status"]')?.textContent).toBe("To Do");
+		expect(map?.querySelector('[data-task-map-role="parent"]')?.textContent).toContain("· Parent");
 		expect(map?.textContent).not.toContain("|");
 		expect(current?.getAttribute("aria-current")).toBe("page");
 		expect(current?.className).toContain("border-blue-500");
@@ -141,8 +159,6 @@ describe("Web task details modal subtask hierarchy", () => {
 		for (const relationship of ["parent", "prerequisite", "dependent", "subtask"]) {
 			expect(map?.querySelector(`[data-task-map-connector="${relationship}"]`)).not.toBeNull();
 		}
-		expect(map?.querySelector('[data-task-map-lane="parent"]')?.className).toContain("lg:w-[135%]");
-		expect(map?.querySelector('[data-task-map-lane="subtask"] .border-l-2')).not.toBeNull();
 		expect(map?.querySelectorAll("button[data-task-map-role]").length).toBeGreaterThan(4);
 	});
 
@@ -167,14 +183,44 @@ describe("Web task details modal subtask hierarchy", () => {
 		expect(html).not.toContain("data-parent-task-id");
 	});
 
-	it("caps the map at three direct children and offers the full list", () => {
-		const tasks = nestedCorpus();
+	it("branches up to six direct children under the current task and offers the full list", () => {
+		const tasks = [...nestedCorpus(), makeTask("TASK-2.7", "To Do", "TASK-2")];
 		const document = new JSDOM(renderModal(tasks[0] as Task, tasks)).window.document;
-		const lane = document.querySelector('[data-task-map-lane="subtask"]');
-		expect(lane?.textContent).toContain("Subtasks · 6");
-		expect(lane?.querySelectorAll('[data-task-map-role="subtask"]')).toHaveLength(3);
-		expect(Array.from(lane?.querySelectorAll("button") ?? []).find((button) => button.textContent === "+3 more")).toBeTruthy();
+		const lane = document.querySelector('[data-task-map-lane="current"] [data-task-map-lane="subtask"]');
+		expect(lane?.textContent).toContain("Subtasks · 7");
+		expect(lane?.querySelectorAll('[data-task-map-role="subtask"]')).toHaveLength(6);
+		expect(lane?.querySelector('[data-task-map-connector="subtask"]')).not.toBeNull();
+		expect(Array.from(lane?.querySelectorAll("button") ?? []).find((button) => button.textContent === "+1 more")).toBeTruthy();
 		expect(lane?.textContent).not.toContain("TASK-2.6.1");
+	});
+
+	it("lists the current task between upstream and downstream relationships", async () => {
+		const tasks = nestedCorpus();
+		const child = { ...(tasks[6] as Task), dependencies: ["TASK-2.1"] };
+		const corpus = [...tasks.slice(0, 6), child, ...tasks.slice(7)];
+		setupDom();
+		(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+		const root = createRoot(document.getElementById("root") as HTMLElement);
+		await act(async () => {
+			root.render(
+				<ThemeProvider>
+					<SchemaProvider initialSchema={getDefaultTaskSchema()}>
+						<TaskRelationshipTree task={child} parent={tasks[0] as Task} subtasks={tasks.slice(7)} tasks={corpus} onNavigate={() => {}} />
+					</SchemaProvider>
+				</ThemeProvider>,
+			);
+		});
+		const listButton = Array.from(document.querySelectorAll('[aria-label="Relationship view"] button')).find((button) => button.textContent === "List") as HTMLButtonElement;
+		await act(async () => {
+			listButton.click();
+		});
+		const roles = Array.from(document.querySelectorAll("[data-task-list-role]")).map((row) => row.getAttribute("data-task-list-role"));
+		expect(roles).toEqual(["parent", "prerequisite", "current", "subtask", "subtask", "subtask", "subtask"]);
+		const current = document.querySelector<HTMLButtonElement>('[data-task-list-role="current"]');
+		expect(current?.textContent).toContain("This task");
+		expect(current?.getAttribute("aria-current")).toBe("page");
+		expect(current?.disabled).toBe(true);
+		await act(async () => root.unmount());
 	});
 
 	it("keeps the parent clickable in the breadcrumb and map", () => {

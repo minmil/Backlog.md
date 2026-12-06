@@ -43,10 +43,13 @@ export default function FieldInput({ fieldKey, value, onChange, error, available
 		</SelectControl>;
 	} else if (field.type === "enum" || (field.type === "user" && schema.users.length > 0)) {
 		const options = field.type === "user" ? schema.users.map((user) => user.handle) : field.values ?? [];
+		// Stored enum values may differ from the configured spelling only by case ("high" vs "High"); show them as
+		// the configured option, as the badges already do. The stored value is untouched until the user picks another.
+		const selected = field.type === "enum" ? options.find((option) => option.toLowerCase() === String(current).toLowerCase()) ?? String(current) : String(current);
 		control = (
-			<SelectControl id={inputId} aria-label={label} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} className="w-full" minWidthClass="w-full" value={String(current)} onChange={(event) => onChange(event.target.value || null)}>
+			<SelectControl id={inputId} aria-label={label} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} className="w-full" minWidthClass="w-full" value={selected} onChange={(event) => onChange(event.target.value || null)}>
 				<option value="">No {label.toLowerCase()}</option>
-				{current && !options.includes(String(current)) ? <option value={String(current)}>{String(current)} (not configured)</option> : null}
+				{current && !options.includes(selected) ? <option value={selected}>{selected} (not configured)</option> : null}
 				{options.map((option) => <option key={option} value={option}>{field.type === "user" ? schema.users.find((user) => user.handle === option)?.name ?? option : option}</option>)}
 			</SelectControl>
 		);

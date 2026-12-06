@@ -15,6 +15,7 @@ import CleanupModal from './CleanupModal';
 import LabelFilterDropdown from './LabelFilterDropdown';
 import FieldFilter from './schema/FieldFilter.tsx';
 import SelectControl from './SelectControl.tsx';
+import SegmentedControl from './SegmentedControl.tsx';
 import { useSchema } from './schema/SchemaProvider.tsx';
 import { milestoneTerminology } from '../utils/milestone-terminology.ts';
 import type { FieldValue as RegistryFieldValue } from '../../schema/field-registry.ts';
@@ -746,34 +747,21 @@ const Board: React.FC<BoardProps> = ({
           </div>
         )}
         <div className="flex flex-wrap items-center gap-3" role="toolbar" aria-label="Board view controls">
-            <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-1 bg-gray-50 dark:bg-gray-800/50 transition-colors duration-200">
-              <button
-                type="button"
-                onClick={() => onLaneChange('none')}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${
-                  laneMode === 'none'
-                    ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                }`}
-              >
-                All Tasks
-              </button>
-              <button
-                type="button"
-                onClick={() => onLaneChange('milestone')}
-                disabled={!hasTasksWithMilestones}
-                title={!hasTasksWithMilestones ? `No tasks have ${milestoneTerms.pluralLower}. Assign ${milestoneTerms.pluralLower} to tasks first.` : `Group tasks by ${milestoneTerms.singularLower}`}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${
-                  !hasTasksWithMilestones
-                    ? 'text-gray-400 dark:text-gray-600 cursor-not-allowed opacity-50'
-                    : laneMode === 'milestone'
-                      ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                }`}
-              >
-                {milestoneTerms.singular}
-              </button>
-            </div>
+            <SegmentedControl
+              aria-label="Board grouping"
+              size="md"
+              value={laneMode}
+              onChange={onLaneChange}
+              options={[
+                { value: 'none', label: 'All Tasks' },
+                {
+                  value: 'milestone',
+                  label: milestoneTerms.singular,
+                  disabled: !hasTasksWithMilestones,
+                  title: !hasTasksWithMilestones ? `No tasks have ${milestoneTerms.pluralLower}. Assign ${milestoneTerms.pluralLower} to tasks first.` : `Group tasks by ${milestoneTerms.singularLower}`,
+                },
+              ]}
+            />
             {onSchemaFilterChange && schemaFilters ? <div className="flex flex-wrap items-center gap-3" aria-label="Board filters">
               {schemaFilterKeys.map((key) => <FieldFilter key={key} fieldKey={key} value={schemaFilters[key]} onChange={(value) => onSchemaFilterChange(key, value)} options={key === 'assignee' ? uniqueAssignees : key === 'labels' ? uniqueLabels : undefined} />)}
               {hasActiveFilters && <button type="button" onClick={onSchemaFiltersClear} className={BOARD_FILTER_BUTTON_CLASS}>Clear filters</button>}

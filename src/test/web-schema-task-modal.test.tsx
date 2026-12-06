@@ -58,7 +58,9 @@ describe("schema task modal", () => {
 		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
 		expect(container.querySelector("#modal-title")?.textContent).toContain("Confirm encoding");
 		const pills = container.querySelector('[aria-label="Task fields"]');
+		// The client reference is shown once, in the title row.
 		expect(container.querySelector("#modal-title")?.textContent).toContain("OKA-003");
+		expect(pills?.textContent).not.toContain("OKA-003");
 		expect(pills?.textContent).toContain("them");
 		expect(pills?.textContent).toContain("Awaiting client input");
 		expect(pills?.querySelectorAll("[data-field]")).toHaveLength(3);

@@ -13,6 +13,8 @@ interface ModalProps {
 	initialFocusRef?: React.RefObject<HTMLElement | null>;
 	scrollKey?: string;
 	hideCloseButton?: boolean;
+	/** On large screens, fill the viewport height and let the children manage their own scrolling. */
+	fullHeight?: boolean;
 }
 
 const Modal: React.FC<ModalProps> = ({
@@ -28,6 +30,7 @@ const Modal: React.FC<ModalProps> = ({
 	initialFocusRef,
 	scrollKey,
 	hideCloseButton = false,
+	fullHeight = false,
 }) => {
 	const dialogRef = useRef<HTMLDivElement | null>(null);
 	const onCloseRef = useRef(onClose);
@@ -120,26 +123,26 @@ const Modal: React.FC<ModalProps> = ({
 
 	return (
 		<div
-			className="fixed inset-0 bg-black/40 dark:bg-black/60 flex items-start justify-center z-50 p-4"
+			className={`fixed inset-0 bg-black/40 dark:bg-black/60 flex items-start justify-center z-50 p-4 ${fullHeight ? "lg:p-6" : ""}`}
 			onClick={disableEscapeClose ? undefined : onClose}
 			role="presentation"
 		>
 			<div
 				ref={dialogRef}
-				className={`bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-600 shadow-2xl ${maxWidthClass} w-full max-h-[94vh] overflow-y-auto transition-colors duration-200`}
+				className={`bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-600 shadow-2xl ${maxWidthClass} w-full overflow-y-auto transition-colors duration-200 ${fullHeight ? "max-h-full lg:flex lg:h-full lg:flex-col lg:overflow-hidden" : "max-h-[94vh]"}`}
 				onClick={(event) => event.stopPropagation()}
 				role="dialog"
 				tabIndex={-1}
 				aria-modal="true"
 				aria-labelledby="modal-title"
 			>
-				<div className={`sticky top-0 z-10 gap-4 border-b border-gray-200 bg-white/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-white/75 dark:border-gray-700 dark:bg-gray-800/95 supports-[backdrop-filter]:dark:bg-gray-800/75 ${headerTop ? "flex flex-col items-stretch" : "flex items-center"}`}>
-					{headerTop ? <div className="min-h-9 min-w-0 pr-48 text-sm text-gray-500 dark:text-gray-400">{headerTop}</div> : null}
+				<div className={`sticky top-0 z-10 ${headerTop ? "gap-2" : "gap-4"} border-b border-gray-200 bg-white/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-white/75 dark:border-gray-700 dark:bg-gray-800/95 supports-[backdrop-filter]:dark:bg-gray-800/75 ${headerTop ? "flex flex-col items-stretch" : subtitle ? "flex items-start" : "flex items-center"}`}>
+					{headerTop ? <div className="flex min-h-9 min-w-0 items-center pr-64 text-sm text-gray-500 dark:text-gray-400">{headerTop}</div> : null}
 					<div className="min-w-0 flex-1">
-						<h2 id="modal-title" className={`${headerTop ? "text-xl leading-snug" : "truncate text-base"} font-semibold text-gray-900 dark:text-gray-100`}>
+						<h2 id="modal-title" className={`${headerTop ? "text-xl leading-snug" : subtitle ? "flex min-h-9 items-center text-xl leading-snug" : "truncate text-base"} font-semibold text-gray-900 dark:text-gray-100`}>
 							{title}
 						</h2>
-						{subtitle ? <div className="mt-1 flex flex-wrap items-center gap-1.5" aria-label="Task fields">{subtitle}</div> : null}
+						{subtitle ? <div className={`${headerTop ? "mt-2" : "mt-1"} flex flex-wrap items-center gap-1.5`} aria-label="Task fields">{subtitle}</div> : null}
 					</div>
 					<div className={`${headerTop ? "absolute right-6 top-3" : "ml-auto"} flex shrink-0 items-center justify-end gap-2`}>
 						{actions}
@@ -154,7 +157,7 @@ const Modal: React.FC<ModalProps> = ({
 						</button>}
 					</div>
 				</div>
-				<div className="px-6 pt-4 pb-6">{children}</div>
+				<div className={fullHeight ? "px-6 pt-4 pb-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:p-0" : "px-6 pt-4 pb-6"}>{children}</div>
 			</div>
 		</div>
 	);

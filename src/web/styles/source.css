@@ -119,6 +119,13 @@
         --color-prettylights-syntax-markup-list: #fbbf24 !important;
         --color-prettylights-syntax-markup-code-bg: #334155 !important;
     }
+
+    /* Rendered markdown sits on the surface that hosts it (modal, update card, page)
+       instead of painting its own canvas over it. !important beats the library's
+       unlayered rule. */
+    .wmde-markdown {
+        background-color: transparent !important;
+    }
 }
 
 @layer components {

@@ -31,7 +31,7 @@ export default function SchemaSections({ values, baselineValues, other, mode, on
 	const { schema, registry } = useSchema();
 	const { lang } = useDisplayLanguage();
 	const roots = sectionOrder(schema).filter((id) => !schema.sections[id]?.translation_of && !exclude.includes(id));
-	const block = (id: string, fallbackLang?: string) => <SectionBlock key={id} sectionId={id} value={values[id]} mode={mode} onChange={(value) => onChange(id, value)} onToggleChecklist={(index, checked) => onToggleChecklist?.(id, index, checked)} onAddChecklist={(text) => onAddChecklist?.(id, text)} checklistBusy={checklistBusy} readOnly={readOnly} onAppendLog={(entry) => onAppendLog?.(id, entry)} onLogDraftChange={(hasDraft) => onLogDraftChange?.(id, hasDraft)} fallbackLang={fallbackLang} />;
+	const block = (id: string, fallbackLang?: string, title?: string) => <SectionBlock key={id} sectionId={id} title={title} value={values[id]} mode={mode} onChange={(value) => onChange(id, value)} onToggleChecklist={(index, checked) => onToggleChecklist?.(id, index, checked)} onAddChecklist={(text) => onAddChecklist?.(id, text)} checklistBusy={checklistBusy} readOnly={readOnly} onAppendLog={(entry) => onAppendLog?.(id, entry)} onLogDraftChange={(hasDraft) => onLogDraftChange?.(id, hasDraft)} fallbackLang={fallbackLang} />;
 	return <>
 		{roots.map((id) => {
 			const group = registry.translationGroup(id, "section").filter((member) => !exclude.includes(member));
@@ -41,7 +41,8 @@ export default function SchemaSections({ values, baselineValues, other, mode, on
 			}
 			const selected = group.find((member) => schema.sections[member]?.lang === lang && values[member]) ?? group.find((member) => values[member]) ?? id;
 			const fallback = schema.sections[selected]?.lang !== lang && group.length > 1 ? schema.sections[selected]?.lang : undefined;
-			return <div key={id}>{block(selected, fallback)}</div>;
+			// One heading per section in view mode; the language switch picks the content, not the label.
+			return <div key={id}>{block(selected, fallback, schema.sections[id]?.title)}</div>;
 		})}
 		<OtherContent other={other} />
 	</>;
