@@ -59,4 +59,17 @@ describe("schema board card", () => {
 		expect(withoutReference.querySelector('[data-field="external_ticket"]')).toBeNull();
 		expect(withoutReference.querySelector(".after\\:h-3")).toBeNull();
 	});
+
+	it("shows the owner by name unless the board is set to initials", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.users = [{ handle: "@yuqian", name: "Yuqian Huang", initials: "YQ", default: true }, { handle: "@maho", name: "Maho Yoneda" }];
+		const task = { id: "TASK-1", title: "Owned task", status: "To Do", assignee: ["@yuqian", "@maho"], labels: [], dependencies: [], createdDate: "2026-10-25" } satisfies Task;
+		const chips = () => new JSDOM(renderToString(<SchemaProvider initialSchema={schema}><TaskCard task={task} onUpdate={() => {}} onEdit={() => {}} /></SchemaProvider>)).window.document.querySelectorAll("[data-user-chip]");
+		const names = chips();
+		expect(names).toHaveLength(1);
+		expect(names[0]?.textContent).toBe("Yuqian Huang");
+		expect(names[0]?.parentElement?.textContent).toContain("+1");
+		schema.ui.board.user_display = "initials";
+		expect(chips()[0]?.querySelector('[aria-hidden="true"]')?.textContent).toBe("YQ");
+	});
 });

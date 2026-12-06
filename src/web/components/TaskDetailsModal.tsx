@@ -18,10 +18,8 @@ import TaskRelationshipTree from "./TaskRelationshipTree.tsx";
 import TaskUpdates from "./schema/TaskUpdates.tsx";
 import TaskHistory from "./schema/TaskHistory.tsx";
 import LanguageToggle from "./schema/LanguageToggle.tsx";
-import EnumBadge from "./schema/EnumBadge.tsx";
-import UserChip from "./schema/UserChip.tsx";
 import { identityDividerClass } from "./task-identity.ts";
-import { daysFromToday } from "../utils/date-display.ts";
+import HeaderField, { hasHeaderValue } from "./schema/HeaderField.tsx";
 import { useSnapshotMode } from "../contexts/SnapshotModeContext.tsx";
 import { publishedTask } from "../../export/html-snapshot-render.ts";
 
@@ -81,13 +79,6 @@ const EMPTY_STATUSES: string[] = [];
 const EMPTY_TASKS: Task[] = [];
 
 const areJsonEqual = (first: unknown, second: unknown): boolean => JSON.stringify(first) === JSON.stringify(second);
-
-/** A past date only reads as overdue when the field's overdue_when rule says so (a closed task is not late). */
-function relativeDueLabel(date: string, overdue: boolean): string {
-	const delta = daysFromToday(date) ?? 0;
-	if (delta < 0) return overdue ? `${-delta} ${delta === -1 ? "day" : "days"} overdue` : `Due ${date}`;
-	return delta === 0 ? "Due today" : `Due in ${delta} ${delta === 1 ? "day" : "days"}`;
-}
 
 type SchemaTask = Task & {
   fields?: Record<string, RegistryFieldValue>;
@@ -864,8 +855,10 @@ export const TaskDetailsModal: React.FC<Props> = ({
 	const canDemote = Boolean(task && !snapshotMode && !isDraftMode && !isOpenDraft && !isReadOnly);
 
   const displayId = task?.id.replace(/^TASK-/i, "T-") ?? "";
-  const cardIdField = schema.ui.board.card_id_field;
-  const cardIdValue = cardIdField && typeof schemaFields[cardIdField] === "string" ? String(schemaFields[cardIdField]) : "";
+  // Everything in the header beyond the ID and title comes from ui.task_detail.header, so no field key is named here.
+  const header = schema.ui.task_detail.header;
+  const referenceField = header?.reference_field;
+  const referenceValue = referenceField && typeof schemaFields[referenceField] === "string" ? String(schemaFields[referenceField]) : "";
   const logSectionId = Object.keys(schema.sections).find((id) => ["log", "update"].includes(schema.sections[id]?.kind ?? ""));
   const historySectionId = Object.keys(schema.sections).find((id) => schema.sections[id]?.kind === "history");
   const historyEntries = historySectionId && Array.isArray(schemaSections[historySectionId])
@@ -874,17 +867,12 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const logEntries = logSectionId && Array.isArray(schemaSections[logSectionId])
     ? schemaSections[logSectionId].filter((item): item is LogEntry => "body" in item)
     : [];
-  const dueValue = String(schemaFields.due_date ?? task?.dueDate ?? "");
-  const dueOverdue = Boolean(task?.overdue?.includes("due_date"));
-  const relativeDue = dueValue ? relativeDueLabel(dueValue, dueOverdue) : "";
-  const ownerHandle = Array.isArray(schemaFields.assignee) ? schemaFields.assignee[0] : schemaFields.assignee;
-  const ownerName = typeof ownerHandle === "string" ? schema.users.find((user) => user.handle === ownerHandle)?.name ?? ownerHandle : "";
-  const clientName = String(schemaFields.project ?? "");
-  const headerMeta = task ? <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-gray-600 dark:text-gray-300 ${parentTask ? "pl-[30px]" : ""}`}>
-    {(["status", "tech_action", "side"] as const).map((key) => typeof schemaFields[key] === "string" && schemaFields[key] ? <EnumBadge key={key} fieldKey={key} value={String(schemaFields[key])} options={schema.fields[key]?.values} dot /> : null)}
-    {dueValue ? <><span className="h-4 border-l border-gray-300 dark:border-gray-600" aria-hidden="true" /><span title={`Due ${dueValue}`} className={dueOverdue && relativeDue.endsWith("overdue") ? "font-medium text-red-600 dark:text-red-400" : ""}>{relativeDue}</span></> : null}
-    {ownerName ? <UserChip>{ownerName}</UserChip> : null}
-    {clientName ? <span>{clientName}</span> : null}
+  const headerGroups = (header?.fields ?? []).map((group) => group.filter((key) => hasHeaderValue(schemaFields[key]))).filter((group) => group.length > 0);
+  const headerMeta = task && headerGroups.length ? <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-gray-600 dark:text-gray-300 ${parentTask ? "pl-[30px]" : ""}`}>
+    {headerGroups.map((group, index) => <React.Fragment key={group.join()}>
+      {index > 0 ? <span className="h-4 border-l border-gray-300 dark:border-gray-600" aria-hidden="true" /> : null}
+      {group.map((key) => <HeaderField key={key} fieldKey={key} value={schemaFields[key]} overdue={Boolean(task.overdue?.includes(key))} milestones={milestoneEntities} />)}
+    </React.Fragment>)}
   </div> : null;
 	// While editing, the title pair replaces the read-only title in the header; the label row above the inputs is
 	// h-5, so the heading drops by the same amount (mt-5) and centres on the h-10 inputs.
@@ -908,8 +896,8 @@ export const TaskDetailsModal: React.FC<Props> = ({
 		<span className={`flex min-w-0 text-[22px] leading-[1.3] ${editingTitle ? "mt-5 h-10 items-center" : "items-baseline"}`}>
 			<span data-header-id className={`${identityDividerClass} shrink-0`}>{displayId}</span>
 			<span className="sr-only">, </span>
-			{cardIdValue && cardIdValue !== displayId ? <>
-				<span className={`${identityDividerClass} shrink-0 text-blue-700 dark:text-blue-300`} data-card-id-field={cardIdField}>{cardIdValue}</span>
+			{referenceValue && referenceValue !== displayId ? <>
+				<span className={`${identityDividerClass} shrink-0 text-blue-700 dark:text-blue-300`} data-reference-field={referenceField}>{referenceValue}</span>
 				<span className="sr-only">, </span>
 			</> : null}
 			{editingTitle ? null : <span className="min-w-0 truncate"><TaskDisplayTitle task={task} /></span>}
@@ -949,7 +937,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
 		<svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
 		<span className="shrink-0 font-mono text-xs text-gray-600 dark:text-gray-300">{parentTask.id.replace(/^TASK-/i, "T-")}</span>
 		<span className="min-w-0 truncate group-enabled:group-hover:text-gray-900 dark:group-enabled:group-hover:text-gray-100"><TaskDisplayTitle task={parentTask} /></span>
-		<EnumBadge fieldKey="status" value={parentTask.status} options={schema.fields.status?.values} dot className="shrink-0" />
+		{header?.parent_fields.map((key) => <span key={key} className="shrink-0"><HeaderField fieldKey={key} value={registry.getField(parentTask, key)} overdue={Boolean(parentTask.overdue?.includes(key))} milestones={milestoneEntities} /></span>)}
 	</button> : undefined}
       subtitle={headerMeta}
       maxWidthClass="max-w-[1800px]"

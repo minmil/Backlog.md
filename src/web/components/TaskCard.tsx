@@ -108,6 +108,8 @@ const TaskCard: React.FC<TaskCardProps> = ({
   const cardIdLabel = cardIdField ? schema.fields[cardIdField]?.label ?? cardIdField : '';
   const badgeFields = cardFields.filter((key) => ['enum', 'bool', 'sequence'].includes(schema.fields[key]?.type ?? ''));
   const listFields = cardFields.filter((key) => ['multi-enum', 'string-list', 'task-ref-list'].includes(schema.fields[key]?.type ?? ''));
+  // People show by name unless the board is set to user_display: initials.
+  const userDisplay = schema.ui.board.user_display;
   const footerFields = cardFields.filter((key) => !badgeFields.includes(key) && !listFields.includes(key));
 
   // Check if task is from another branch (read-only)
@@ -268,7 +270,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
             if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) return null;
             const label = key === 'created_date' ? '' : key === 'updated_date' ? 'Updated: ' : key === 'due_date' ? 'Due: ' : `${schema.fields[key]?.label ?? key}: `;
             const display = resolve(task, key);
-            return <span key={key}>{label}<FieldValue fieldKey={key} value={value} variant="card" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</span>;
+            return <span key={key}>{label}<FieldValue fieldKey={key} value={value} variant="card" userDisplay={userDisplay} dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</span>;
           })}
         </div>
       </div>

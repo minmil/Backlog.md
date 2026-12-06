@@ -17,6 +17,8 @@ const DOT_PALETTES = ["bg-teal-500", "bg-blue-500", "bg-violet-500", "bg-slate-5
 
 /** Blocked is the one status that warns, so it gets the same bold orange wherever a status is shown. */
 export const isBlockedStatus = (status: string) => status.trim().toLowerCase() === "blocked";
+/** Type and priority keep their own colour-coded badges; every other enum shows as a pill with a coloured dot. */
+export const usesDotBadge = (fieldKey: string) => fieldKey !== "type" && fieldKey !== "priority";
 export const BLOCKED_TEXT_CLASS = "font-semibold text-orange-600 dark:text-orange-400";
 const BLOCKED_DOT_CLASS = "bg-orange-500 dark:bg-orange-400";
 

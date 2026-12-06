@@ -138,6 +138,27 @@ describe("CLI display language", () => {
 		expect(JSON.parse(ja.stdout).tasks.find((task: { id: string }) => task.id === "TASK-1")).toBeUndefined();
 	});
 
+	test("names reported tasks by the configured reference field, whatever it is called", async () => {
+		const core = new Core(directory);
+		await updateTestTaskSchema(core.filesystem, (schema) => {
+			schema.fields.ticket = {
+				type: "sequence",
+				label: "Ticket",
+				scope: "status",
+				prefixes: { "To Do": "TD", "In Progress": "IP", Done: "DN" },
+				pad: 3,
+			};
+			schema.ui.board.card_id_field = "ticket";
+		});
+		await core.createTaskFromInput({ title: "Gamma", sections: { description: "Third body" } });
+		const report = await run(["i18n", "missing", "--json"]);
+		expect(report.exitCode).toBe(0);
+		const tasks = JSON.parse(report.stdout).tasks as Array<{ id: string; reference?: string | null }>;
+		expect(tasks.find((task) => task.id === "TASK-3")?.reference).toBe("TD-001");
+		expect(tasks.find((task) => task.id === "TASK-2")?.reference).toBeNull();
+		expect((await run(["i18n", "missing"])).stdout).toContain("TASK-3 (TD-001)");
+	});
+
 	test("rejects unsupported languages and honors BACKLOG_LANG", async () => {
 		const invalid = await run(["task", "list", "--json", "--lang", "de"]);
 		expect(invalid.exitCode).toBe(1);

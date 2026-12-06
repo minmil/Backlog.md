@@ -89,7 +89,7 @@ describe("Web task details modal subtask hierarchy", () => {
 	it("shows the configured client reference once, in blue in the title row", () => {
 		const schema: TaskSchema = structuredClone(getDefaultTaskSchema());
 		schema.fields.client_ref = { type: "sequence", label: "Client ref", scope: "status", prefixes: { "To Do": "C" }, pad: 3 };
-		schema.ui.board.card_id_field = "client_ref";
+		schema.ui.task_detail.header = { reference_field: "client_ref", fields: [["status"]], parent_fields: ["status"] };
 		const task = { ...makeTask("TASK-2", "To Do"), fieldValues: { client_ref: "C-042" } };
 		const html = renderModal(task, [task], schema);
 		const document = new JSDOM(html).window.document;
@@ -97,8 +97,8 @@ describe("Web task details modal subtask hierarchy", () => {
 		expect(heading?.textContent).toContain("T-2");
 		expect(heading?.textContent).toContain("Task TASK-2");
 		expect(heading?.textContent).not.toContain("|");
-		expect(document.querySelectorAll('[data-card-id-field="client_ref"]')).toHaveLength(1);
-		const cardId = heading?.querySelector('[data-card-id-field="client_ref"]');
+		expect(document.querySelectorAll('[data-reference-field="client_ref"]')).toHaveLength(1);
+		const cardId = heading?.querySelector('[data-reference-field="client_ref"]');
 		expect(cardId?.textContent).toBe("C-042");
 		expect(cardId?.className).toContain("text-blue-700");
 		expect(document.querySelector('[aria-label="Task fields"]')?.textContent).not.toContain("C-042");
@@ -111,7 +111,7 @@ describe("Web task details modal subtask hierarchy", () => {
 		expect(heading?.querySelector("[data-header-id]")?.textContent).toBe("T-2");
 		expect(heading?.querySelector("[data-header-id]")?.className).not.toContain("text-blue");
 		expect(heading?.textContent).toContain("Task TASK-2");
-		expect(document.querySelector("[data-card-id-field]")).toBeNull();
+		expect(document.querySelector("[data-reference-field]")).toBeNull();
 		expect(heading?.querySelector("[data-header-connector]")).toBeNull();
 		// Without a parent there is no breadcrumb row: the title shares its row with the actions.
 		expect(document.querySelector("button[title^='TASK-']")).toBeNull();
@@ -143,7 +143,7 @@ describe("Web task details modal subtask hierarchy", () => {
 		const childWithGraph = { ...child, dependencyGraph: buildDependencyGraph(child, { tasks: corpus, statuses: STATUSES }) };
 		const schema: TaskSchema = structuredClone(getDefaultTaskSchema());
 		schema.fields.client_ref = { type: "sequence", label: "Client ref", scope: "status", prefixes: { "To Do": "C" }, pad: 3 };
-		schema.ui.board.card_id_field = "client_ref";
+		schema.ui.task_detail.header = { reference_field: "client_ref", fields: [["status"]], parent_fields: ["status"] };
 		const html = renderModal(childWithGraph, corpus, schema);
 		expect(html.indexOf("data-relationship-map")).toBeGreaterThan(html.indexOf("Check the map"));
 		const map = new JSDOM(html).window.document.querySelector("[data-relationship-map]");

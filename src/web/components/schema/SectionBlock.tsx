@@ -98,7 +98,7 @@ export default function SectionBlock({ sectionId, value, mode, onChange, onToggl
 				</form> : null}
 				{orderedEntries.map((entry, index) => bare
 					? <LogEntryRow key={`${entry.createdAt}-${index}`} entry={entry} />
-					: <div key={`${entry.createdAt}-${index}`} className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3"><div className="text-xs text-gray-500 dark:text-gray-400">{entry.author ? <><UserChip>{entry.author}</UserChip> · </> : null}{entry.date}</div><div className="prose prose-sm !max-w-none wmde-markdown" data-color-mode={theme}><MermaidMarkdown source={entry.body} /></div></div>)}
+					: <div key={`${entry.createdAt}-${index}`} className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3"><div className="text-xs text-gray-500 dark:text-gray-400">{entry.author ? <><UserChip handle={entry.author} /> · </> : null}{entry.date}</div><div className="prose prose-sm !max-w-none wmde-markdown" data-color-mode={theme}><MermaidMarkdown source={entry.body} /></div></div>)}
 			</div>
 		);
 	}

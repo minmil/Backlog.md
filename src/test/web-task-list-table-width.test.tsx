@@ -162,7 +162,7 @@ describe("TaskList table width budget", () => {
 		schema.ui.task_list.frozen_columns = ["id", "title"];
 		schema.ui.task_list.columns = ["status", "priority"];
 		const container = renderTaskList(schema);
-		const headers = Array.from(container.querySelectorAll("thead th"));
+		const headers = Array.from(container.querySelectorAll("thead th:not([data-column-filler])"));
 		expect(headers.map((cell) => cell.textContent?.replace(/[↕▲▼]/g, "").trim())).toEqual(["ID", "Title", "Status", "Priority"]);
 		expect((headers[0] as HTMLElement).style.left).toBe("0px");
 		expect((headers[1] as HTMLElement).style.left).toBe("calc(6rem)");
@@ -179,8 +179,63 @@ describe("TaskList table width budget", () => {
 		schema.ui.task_list.frozen_columns = ["phase"];
 		schema.ui.task_list.columns = ["status"];
 		const container = renderTaskList(schema);
-		expect(Array.from(container.querySelectorAll("thead th"), (cell) => cell.textContent?.replace(/[↕▲▼]/g, "").trim())).toEqual(["Phase", "Status"]);
+		expect(Array.from(container.querySelectorAll("thead th:not([data-column-filler])"), (cell) => cell.textContent?.replace(/[↕▲▼]/g, "").trim())).toEqual(["Phase", "Status"]);
 		expect((container.querySelector("thead th") as HTMLElement).style.left).toBe("0px");
+	});
+
+	it("keeps header, body and the header scrollbar in step without echoing an old position back", () => {
+		const container = renderTaskList();
+		const header = container.querySelector("thead")?.closest(".overflow-x-auto") as HTMLElement;
+		const body = container.querySelector("tbody")?.closest(".overflow-x-auto") as HTMLElement;
+		const bar = container.querySelector("[data-table-scrollbar]") as HTMLElement;
+		expect(header.className).toContain("scrollbar-hide");
+		expect(body.className).toContain("scrollbar-hide");
+		bar.scrollLeft = 100;
+		act(() => bar.dispatchEvent(new window.Event("scroll")));
+		expect([header.scrollLeft, body.scrollLeft]).toEqual([100, 100]);
+		// The user keeps dragging before the body's own scroll event for 100 arrives.
+		bar.scrollLeft = 150;
+		act(() => body.dispatchEvent(new window.Event("scroll")));
+		expect(bar.scrollLeft).toBe(150);
+		act(() => bar.dispatchEvent(new window.Event("scroll")));
+		expect([header.scrollLeft, body.scrollLeft]).toEqual([150, 150]);
+	});
+
+	it("resizes a column by dragging its header edge, remembers it, and resets on double-click", () => {
+		const container = renderTaskList();
+		const statusIndex = EXPECTED_HEADERS.indexOf("Status");
+		const handle = container.querySelector('[role="separator"][aria-label="Resize Status column"]') as HTMLElement;
+		act(() => handle.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 100 })));
+		act(() => handle.dispatchEvent(new window.PointerEvent("pointermove", { bubbles: true, clientX: 220 })));
+		act(() => handle.dispatchEvent(new window.PointerEvent("pointerup", { bubbles: true, clientX: 220 })));
+		for (const table of getTables(container)) expect(getColumnWidths(table)[statusIndex]).toBe("120px");
+		expect(JSON.parse(localStorage.getItem("backlog.taskList.columnWidths") ?? "{}")).toEqual({ status: 120 });
+		act(() => handle.dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true })));
+		expect(getColumnWidths(getTables(container)[0] as HTMLTableElement)[statusIndex]).not.toBe("120px");
+		expect(localStorage.getItem("backlog.taskList.columnWidths")).toBeNull();
+	});
+
+	it("adds an empty last column once the flexible Title column has a dragged width", () => {
+		const container = renderTaskList();
+		expect(container.querySelector("[data-column-filler]")).toBeNull();
+		const handle = container.querySelector('[role="separator"][aria-label="Resize Title column"]') as HTMLElement;
+		act(() => handle.dispatchEvent(new window.KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" })));
+		expect(getColumnWidths(getTables(container)[0] as HTMLTableElement)[EXPECTED_HEADERS.indexOf("Title")]).toBe("48px");
+		expect(container.querySelectorAll("thead th[data-column-filler]")).toHaveLength(1);
+		expect(container.querySelectorAll("tbody td[data-column-filler]")).toHaveLength(1);
+	});
+
+	it("shows owners by name, or as initials when the table is set to initials", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.users = [{ handle: "@alex", name: "Alex Morgan", default: true }];
+		let container = renderTaskList(schema);
+		expect(container.querySelector("tbody [data-user-chip]")?.textContent).toBe("Alex Morgan");
+		act(() => activeRoot?.unmount());
+		schema.ui.task_list.user_display = "initials";
+		container = renderTaskList(schema);
+		const chip = container.querySelector("tbody [data-user-chip]");
+		expect(chip?.querySelector('[aria-hidden="true"]')?.textContent).toBe("AM");
+		expect(chip?.getAttribute("title")).toBe("Alex Morgan");
 	});
 
 	it("uses schema columns and renders custom field values", () => {

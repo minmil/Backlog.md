@@ -11,8 +11,10 @@ import {
 	type SchemaIssue,
 	type SchemaSection,
 	type SchemaUser,
+	type TaskDetailHeader,
 	type TaskSchema,
 	TaskSchemaError,
+	type UserDisplay,
 } from "./types.ts";
 
 export { getDefaultTaskSchema, getDefaultTaskSchemaText } from "./default-schema.ts";
@@ -90,7 +92,7 @@ const FIELD_ATTRIBUTES = new Set([
 	"assign_when",
 ]);
 const SECTION_ATTRIBUTES = new Set(["kind", "title", "description", "lang", "translation_of", "required"]);
-const USER_ATTRIBUTES = new Set(["handle", "name", "default"]);
+const USER_ATTRIBUTES = new Set(["handle", "name", "initials", "default"]);
 const FIELD_ID = /^[a-z][a-z0-9_]{0,39}$/;
 const USER_HANDLE = /^@[A-Za-z0-9._-]+$/;
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
@@ -247,6 +249,11 @@ function validateUsers(value: unknown, issues: SchemaIssue[]): SchemaUser[] {
 			});
 		if (typeof item.name !== "string" || !item.name.trim())
 			issues.push({ key: `users.${index}.name`, message: "Expected a nonempty name" });
+		if (
+			item.initials !== undefined &&
+			(typeof item.initials !== "string" || !item.initials.trim() || [...item.initials.trim()].length > 3)
+		)
+			issues.push({ key: `users.${index}.initials`, message: "Expected one to three characters" });
 		if (item.default !== undefined && typeof item.default !== "boolean")
 			issues.push({ key: `users.${index}.default`, message: "Expected true or false" });
 		users.push(item as unknown as SchemaUser);
@@ -365,7 +372,7 @@ function validateFields(value: unknown, users: SchemaUser[], issues: SchemaIssue
 				if (new Set(values).size !== values.length)
 					issues.push({ key: `fields.${key}.prefixes`, message: "Prefixes must be unique" });
 			}
-			if (!Number.isInteger(field.pad) || field.pad! < 1 || field.pad! > 6)
+			if (typeof field.pad !== "number" || !Number.isInteger(field.pad) || field.pad < 1 || field.pad > 6)
 				issues.push({ key: `fields.${key}.pad`, message: "Padding must be an integer from 1 to 6" });
 			if (field.assign_when !== undefined)
 				validateCondition(field.assign_when, `fields.${key}.assign_when`, fields, users, issues);
@@ -457,6 +464,49 @@ function validateArea(
 	return value;
 }
 
+/** `fields` takes groups of field keys, or one flat list for a single group. */
+function validateHeader(
+	value: unknown,
+	fields: Record<string, SchemaField>,
+	issues: SchemaIssue[],
+	validateReference: (reference: unknown, key: string) => void,
+): TaskDetailHeader | undefined {
+	if (value === undefined) return undefined;
+	const path = "ui.task_detail.header";
+	const header = record(value);
+	if (!header) {
+		issues.push({ key: path, message: "Expected a mapping" });
+		return undefined;
+	}
+	addUnknownAttributes(header, new Set(["reference_field", "fields", "parent_fields"]), path, issues);
+	validateReference(header.reference_field, `${path}.reference_field`);
+	const rawGroups = header.fields ?? [];
+	const nested = Array.isArray(rawGroups) && rawGroups.some(Array.isArray);
+	if (!Array.isArray(rawGroups) || (nested && !rawGroups.every(Array.isArray)))
+		issues.push({ key: `${path}.fields`, message: "Expected a list of field keys, or a list of such lists" });
+	const groups = (Array.isArray(rawGroups) ? (nested ? rawGroups : [rawGroups]) : [])
+		.filter(Array.isArray)
+		.map((group, index) =>
+			nested
+				? validateArea({ [index]: group }, `${path}.fields`, String(index), fields, issues)
+				: validateArea({ fields: group }, path, "fields", fields, issues),
+		)
+		.filter((group) => group.length > 0);
+	const listed = groups.flat();
+	if (new Set(listed).size !== listed.length)
+		issues.push({ key: `${path}.fields`, message: "Field keys must not repeat across groups" });
+	for (const key of listed)
+		if (key === "id" || key === "title")
+			issues.push({ key: `${path}.fields`, message: `${key} is always shown in the title row and must not be listed` });
+	const parentFields =
+		header.parent_fields === undefined ? [] : validateArea(header, path, "parent_fields", fields, issues);
+	return {
+		...(typeof header.reference_field === "string" ? { reference_field: header.reference_field } : {}),
+		fields: groups,
+		parent_fields: parentFields,
+	};
+}
+
 function validateUi(value: unknown, fields: Record<string, SchemaField>, issues: SchemaIssue[]): TaskSchema["ui"] {
 	const source = record(value);
 	if (!source) issues.push({ key: "ui", message: "Expected a mapping" });
@@ -482,17 +532,28 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	if (source?.task_detail !== undefined && source.detail !== undefined)
 		issues.push({ key: "ui.task_detail", message: "Use either task_detail or detail, not both" });
 	for (const [name, area, attributes] of [
-		["board", board, ["card_fields", "card_id_field", "filters", "card", "card_id"]],
-		["task_list", taskList, ["frozen_columns", "columns", "filters"]],
+		["board", board, ["card_fields", "card_id_field", "filters", "user_display", "card", "card_id"]],
+		["task_list", taskList, ["frozen_columns", "columns", "filters", "user_display"]],
 		["statistics", statistics, ["filters"]],
-		["milestone_tasks", milestoneTasks, source?.milestone_tasks === undefined ? ["row"] : ["columns"]],
-		["task_detail", taskDetail, source?.task_detail === undefined ? ["order"] : ["field_order", "field_sections"]],
+		["milestone_tasks", milestoneTasks, source?.milestone_tasks === undefined ? ["row"] : ["columns", "user_display"]],
+		[
+			"task_detail",
+			taskDetail,
+			source?.task_detail === undefined ? ["order", "header"] : ["field_order", "field_sections", "header"],
+		],
 	] as const) {
 		if (!area && !(name === "statistics" && source?.statistics === undefined))
 			issues.push({ key: `ui.${name}`, message: "Expected a mapping" });
 		else if (area) addUnknownAttributes(area, new Set(attributes), `ui.${name}`, issues);
 	}
 	const cardId = pick(board, "card_id_field", "card_id", "ui.board");
+	const userDisplay = (area: Record<string, unknown> | null, path: string): { user_display?: UserDisplay } => {
+		const value = area?.user_display;
+		if (value === undefined) return {};
+		if (value === "name" || value === "initials") return { user_display: value };
+		issues.push({ key: `${path}.user_display`, message: "Expected name or initials" });
+		return {};
+	};
 	const sectionDefinitions = taskDetail?.field_sections;
 	const fieldSections: Array<{ title: string; fields: string[] }> = [];
 	if (sectionDefinitions !== undefined) {
@@ -533,12 +594,15 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 				message: `Field ${key} must appear in either frozen_columns or columns, not both`,
 			});
 	}
-	if (cardId !== undefined) {
-		if (typeof cardId !== "string" || !cardId || !fields[cardId])
-			issues.push({ key: "ui.board.card_id_field", message: "Expected a declared sequence field key" });
-		else if (fields[cardId].hidden || fields[cardId].type !== "sequence")
-			issues.push({ key: "ui.board.card_id_field", message: "Field must be a visible sequence" });
-	}
+	const validateReference = (reference: unknown, key: string) => {
+		if (reference === undefined) return;
+		if (typeof reference !== "string" || !reference || !fields[reference])
+			issues.push({ key, message: "Expected a declared sequence field key" });
+		else if (fields[reference].hidden || fields[reference].type !== "sequence")
+			issues.push({ key, message: "Field must be a visible sequence" });
+	};
+	validateReference(cardId, "ui.board.card_id_field");
+	const header = validateHeader(taskDetail?.header, fields, issues, validateReference);
 	return {
 		board: {
 			card_fields: validateArea(
@@ -550,11 +614,13 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 			),
 			...(typeof cardId === "string" ? { card_id_field: cardId } : {}),
 			filters: validateArea(board, "ui.board", "filters", fields, issues, true),
+			...userDisplay(board, "ui.board"),
 		},
 		task_list: {
 			frozen_columns: frozenColumns,
 			columns: taskListColumns,
 			filters: validateArea(taskList, "ui.task_list", "filters", fields, issues, true),
+			...userDisplay(taskList, "ui.task_list"),
 		},
 		statistics: {
 			filters: statistics
@@ -569,6 +635,7 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 				fields,
 				issues,
 			),
+			...userDisplay(milestoneTasks, "ui.milestone_tasks"),
 		},
 		task_detail: {
 			field_order: validateArea(
@@ -586,6 +653,7 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 				issues,
 			),
 			...(sectionDefinitions !== undefined ? { field_sections: fieldSections } : {}),
+			...(header ? { header } : {}),
 		},
 	};
 }

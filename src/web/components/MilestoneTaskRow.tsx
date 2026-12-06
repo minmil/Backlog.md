@@ -59,8 +59,8 @@ const MilestoneTaskRow: React.FC<MilestoneTaskRowProps> = ({
 			return <div key={key} className={`${centered ? "text-center" : "text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap"} ${isDone ? "opacity-60" : ""}`}>
 				{key === "status" ? <span className={`${PILL_CLASS} ${statusColor(String(value ?? ""))}`}>{value}</span>
 					: key === "priority" ? value ? <span className={`${PILL_CLASS} ${priorityColor(String(value))}`}>{formatPriorityLabel(String(value), schema.fields.priority?.values)}</span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>
-					: key === "tech_action" && value ? <EnumBadge fieldKey={key} value={String(value)} options={schema.fields[key]?.values} />
-					: <><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</>}
+					: schema.fields[key]?.type === "enum" && value ? <EnumBadge fieldKey={key} value={String(value)} options={schema.fields[key]?.values} />
+					: <><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} userDisplay={schema.ui.milestone_tasks.user_display} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</>}
 			</div>;
 		})}
 	</div>;

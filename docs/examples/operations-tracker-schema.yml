@@ -58,6 +58,10 @@ ui:
   milestone_tasks:
     columns: [id, title, status, priority]
   task_detail:
+    header:
+      reference_field: client_ref
+      fields: [[status, tech_action, side], [due_date, assignee, project]]
+      parent_fields: [status]
     field_sections:
       - title: Workflow
         fields: [status, tech_action, side, assignee, due_date]

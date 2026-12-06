@@ -29,6 +29,7 @@ import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from 
 import LabelFilterDropdown from "./LabelFilterDropdown";
 import { SuccessToast } from "./SuccessToast";
 import { PILL_CLASS, taskFieldWidth } from "./task-table-layout.ts";
+import { ColumnResizeHandle, useColumnWidths, useSyncedHorizontalScroll } from "./task-table-controls.tsx";
 
 interface TaskListProps {
 	onEditTask: (task: Task) => void;
@@ -51,6 +52,9 @@ type SortDirection = "asc" | "desc";
 // Below this the table scrolls horizontally rather than crushing the columns.
 const TASK_TITLE_MIN_WIDTH_REM = 20;
 const FROZEN_TASK_TITLE_WIDTH_REM = 22;
+// The frozen edge is an inset shadow, not a border: a collapsed table paints borders on the grid, so a border on a
+// sticky cell would scroll away with the columns behind it.
+const FROZEN_EDGE_CLASS = "shadow-[inset_-1px_0_0_var(--color-gray-200)] dark:shadow-[inset_-1px_0_0_var(--color-gray-600)]";
 
 function compareTaskIdsAscending(a: Task, b: Task): number {
 	return compareTaskIds(a.id, b.id);
@@ -58,20 +62,6 @@ function compareTaskIdsAscending(a: Task, b: Task): number {
 
 function sortTasksByIdDescending(list: Task[]): Task[] {
 	return [...list].sort((a, b) => compareTaskIdsDescending(a.id, b.id));
-}
-
-function getAssigneeInitials(value: string): string {
-	const cleaned = value.replace(/^@/, "").trim();
-	if (!cleaned) return "?";
-	const parts = cleaned
-		.split(/[\s._-]+/)
-		.map((part) => part.trim())
-		.filter(Boolean);
-	if (parts.length === 0) return cleaned.slice(0, 2).toUpperCase();
-	const first = parts[0] ?? "";
-	if (parts.length === 1) return first.slice(0, 2).toUpperCase();
-	const second = parts[1] ?? "";
-	return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
 }
 
 function getStatusFilters(searchParams: URLSearchParams): string[] {
@@ -131,11 +121,16 @@ const TaskList: React.FC<TaskListProps> = ({
 		: ["id", "title", ...configuredColumnKeys];
 	const filterKeys = schema.ui.task_list.filters.filter((key) => schema.fields[key] && !schema.fields[key]?.hidden);
 	const customFilterKeys = filterKeys.filter((key) => !["status", "priority", "milestone", "labels"].includes(key));
-	const columnWidths = columnKeys.map((key, index) => key === "id" ? "6rem" : key === "title" ? index < frozenColumnKeys.length ? `${FROZEN_TASK_TITLE_WIDTH_REM}rem` : null : taskFieldWidth(key, schema));
+	const userDisplay = schema.ui.task_list.user_display;
+	const { widths: resizedWidths, setWidth: setColumnWidth, resetWidth: resetColumnWidth } = useColumnWidths("backlog.taskList.columnWidths");
+	const columnWidths = columnKeys.map((key, index) => resizedWidths[key] ? `${resizedWidths[key]}px` : key === "id" ? "6rem" : key === "title" ? index < frozenColumnKeys.length ? `${FROZEN_TASK_TITLE_WIDTH_REM}rem` : null : taskFieldWidth(key, schema, userDisplay));
+	// With no flexible column left, an empty last column takes the spare width, so a resized column keeps
+	// exactly the width it was dragged to instead of the browser spreading the slack over every column.
+	const hasFillerColumn = columnWidths.every((width) => width !== null);
 	const frozenOffsets = frozenColumnKeys.map((_, index) => index === 0 ? "0px" : `calc(${columnWidths.slice(0, index).join(" + ")})`);
 	const tableMinWidth = columnWidths.every((width) => width === null || width.endsWith("rem"))
 		? `${columnWidths.reduce((total, width) => total + (width === null ? TASK_TITLE_MIN_WIDTH_REM : Number.parseFloat(width)), 0)}rem`
-		: `calc(${TASK_TITLE_MIN_WIDTH_REM}rem + ${columnWidths.filter((width) => width !== null).join(" + ")})`;
+		: `calc(${columnWidths.map((width) => width ?? `${TASK_TITLE_MIN_WIDTH_REM}rem`).join(" + ")})`;
 	const [searchParams, setSearchParams] = useSearchParams();
 	const priorityOrder = availablePriorities?.length ? availablePriorities : (schema.fields.priority?.values ?? []);
 	const statusOptions = useMemo(
@@ -175,7 +170,8 @@ const TaskList: React.FC<TaskListProps> = ({
 	);
 	const tableHeaderScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableBodyScrollRef = useRef<HTMLDivElement | null>(null);
-	const isSyncingTableScrollRef = useRef(false);
+	const tableScrollbarRef = useRef<HTMLDivElement | null>(null);
+	const [scrollbarBox, setScrollbarBox] = useState({ left: 0, width: 0 });
 	const isFilteringTerminalStatus = statusFilter.some((status) => isTerminalStatus(status, statusOptions));
 	const milestoneAliasToCanonical = useMemo(() => {
 		const aliasMap = new Map<string, string>();
@@ -647,7 +643,7 @@ const TaskList: React.FC<TaskListProps> = ({
 	};
 
 	const renderSortableHeader = (label: string, column: TaskSortColumn, index: number) => (
-		<th key={column} className={`px-3 py-2 ${column === "status" || column === "priority" ? "text-center" : ""} ${index < frozenColumnKeys.length ? "lg:sticky z-20 bg-gray-50 dark:bg-gray-700" : ""} ${index === frozenColumnKeys.length - 1 ? "border-r border-gray-200 dark:border-gray-600" : ""}`} style={index < frozenColumnKeys.length ? { left: frozenOffsets[index] } : undefined} aria-sort={getSortAriaValue(column)}>
+		<th key={column} data-frozen-edge={index === frozenColumnKeys.length - 1 ? "" : undefined} className={`relative px-3 py-2 ${column === "status" || column === "priority" ? "text-center" : ""} ${index < frozenColumnKeys.length ? "lg:sticky z-20 bg-gray-50 dark:bg-gray-700" : ""} ${index === frozenColumnKeys.length - 1 ? FROZEN_EDGE_CLASS : ""}`} style={index < frozenColumnKeys.length ? { left: frozenOffsets[index] } : undefined} aria-sort={getSortAriaValue(column)}>
 			<button
 				type="button"
 				onClick={() => handleSortChange(column)}
@@ -656,6 +652,7 @@ const TaskList: React.FC<TaskListProps> = ({
 				{label}
 				{renderSortIcon(column)}
 			</button>
+			<ColumnResizeHandle label={label} divider={index !== frozenColumnKeys.length - 1} onResize={(width) => setColumnWidth(column, width)} onReset={() => resetColumnWidth(column)} />
 		</th>
 	);
 
@@ -665,6 +662,7 @@ const TaskList: React.FC<TaskListProps> = ({
 				// biome-ignore lint/suspicious/noArrayIndexKey: the column order follows the schema
 				<col key={index} style={width === null ? undefined : { width }} />
 			))}
+			{hasFillerColumn ? <col /> : null}
 		</colgroup>
 	);
 
@@ -691,12 +689,11 @@ const TaskList: React.FC<TaskListProps> = ({
 		if (key === "priority") return <td key={key} className="px-3 py-2.5 text-center">{value ? <span className={`${PILL_CLASS} ${getPriorityColor(String(value))}`}>{formatPriorityLabel(String(value), priorityOrder)}</span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
 		if (key === "ordinal") return <td key={key} className="px-3 py-2.5 text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap">{value ?? <span className="text-gray-300 dark:text-gray-600">—</span>}</td>;
 		if (key === "labels" && Array.isArray(value)) return <td key={key} className="px-3 py-2.5">{value.length ? <div className="flex items-center gap-1 min-w-0">{value.slice(0, 2).map((label) => <span key={label} className="inline-flex max-w-[7rem] truncate rounded-circle bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700 dark:bg-gray-700 dark:text-gray-200" title={label}>{label}</span>)}{value.length > 2 && <span className="text-[11px] text-gray-500 dark:text-gray-400">+{value.length - 2}</span>}</div> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
-		if (key === "assignee" && Array.isArray(value)) return <td key={key} className="px-3 py-2.5">{value.length ? <div className="flex items-center gap-1.5">{value.slice(0, 2).map((assignee) => <span key={assignee} title={assignee} className="inline-flex h-6 w-6 items-center justify-center rounded-circle bg-blue-100 text-[10px] font-semibold text-blue-700 dark:bg-blue-900/50 dark:text-blue-200">{getAssigneeInitials(assignee)}</span>)}{value.length > 2 && <span className="text-[11px] text-gray-500 dark:text-gray-400">+{value.length - 2}</span>}</div> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>}</td>;
 		if (key === "milestone") {
 			const label = value ? getMilestoneLabel(String(value), milestoneEntities) : "—";
 			return <td key={key} className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-300 truncate" title={label}>{label}</td>;
 		}
-		return <td key={key} className="px-3 py-2.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap"><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
+		return <td key={key} className="px-3 py-2.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap"><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} userDisplay={userDisplay} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
 	};
 	const freezeCell = (cell: React.ReactElement<React.TdHTMLAttributes<HTMLTableCellElement>>, index: number, task: Task) => {
 		if (index >= frozenColumnKeys.length) return cell;
@@ -704,7 +701,7 @@ const TaskList: React.FC<TaskListProps> = ({
 			? "bg-amber-50/50 group-hover:bg-amber-100/70 dark:bg-amber-900/10 dark:group-hover:bg-amber-900/20"
 			: "bg-white group-hover:bg-gray-50 dark:bg-gray-800 dark:group-hover:bg-gray-700";
 		return React.cloneElement(cell, {
-			className: `${cell.props.className ?? ""} lg:sticky z-[2] ${background} ${index === frozenColumnKeys.length - 1 ? "border-r border-gray-200 dark:border-gray-700" : ""}`,
+			className: `${cell.props.className ?? ""} lg:sticky z-[2] ${background} ${index === frozenColumnKeys.length - 1 ? FROZEN_EDGE_CLASS : ""}`,
 			style: { ...cell.props.style, left: frozenOffsets[index] },
 		});
 	};
@@ -727,29 +724,25 @@ const TaskList: React.FC<TaskListProps> = ({
 	}, 0);
 	const progressSlotWidth = `calc(3rem + ${Math.max(0, progressSlotDigits - 2) * 2}ch)`;
 
+	useSyncedHorizontalScroll([tableHeaderScrollRef, tableBodyScrollRef, tableScrollbarRef], [currentCount]);
+	// The header carries the table's one visible horizontal scrollbar. It starts where the frozen columns end, since
+	// those never scroll; below the lg breakpoint nothing is frozen and it spans the full width.
 	useEffect(() => {
-		const headerEl = tableHeaderScrollRef.current;
-		const bodyEl = tableBodyScrollRef.current;
-		if (!headerEl || !bodyEl) return;
-
-		const syncScrollLeft = (source: HTMLDivElement, target: HTMLDivElement) => {
-			if (isSyncingTableScrollRef.current) return;
-			isSyncingTableScrollRef.current = true;
-			target.scrollLeft = source.scrollLeft;
-			isSyncingTableScrollRef.current = false;
+		const header = tableHeaderScrollRef.current;
+		const table = tableBodyScrollRef.current?.querySelector("table");
+		if (!header || !table) return;
+		const measure = () => {
+			const edge = header.querySelector<HTMLElement>("th[data-frozen-edge]");
+			const left = edge && window.getComputedStyle(edge).position === "sticky" ? Math.round(edge.getBoundingClientRect().right - header.getBoundingClientRect().left) : 0;
+			const width = Math.max(0, table.offsetWidth - left);
+			setScrollbarBox((current) => (current.left === left && current.width === width ? current : { left, width }));
 		};
-
-		const handleHeaderScroll = () => syncScrollLeft(headerEl, bodyEl);
-		const handleBodyScroll = () => syncScrollLeft(bodyEl, headerEl);
-
-		headerEl.addEventListener("scroll", handleHeaderScroll, { passive: true });
-		bodyEl.addEventListener("scroll", handleBodyScroll, { passive: true });
-		headerEl.scrollLeft = bodyEl.scrollLeft;
-
-		return () => {
-			headerEl.removeEventListener("scroll", handleHeaderScroll);
-			bodyEl.removeEventListener("scroll", handleBodyScroll);
-		};
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(header);
+		observer.observe(table);
+		return () => observer.disconnect();
 	}, [currentCount]);
 	const renderSchemaFilter = (key: string) => {
 		if (key === "status") return <React.Fragment key={key}>
@@ -811,18 +804,22 @@ const TaskList: React.FC<TaskListProps> = ({
 			) : (
 				<div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
 					<div className="sticky top-0 z-10 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/95 backdrop-blur supports-[backdrop-filter]:bg-gray-50/90 supports-[backdrop-filter]:dark:bg-gray-700/85">
-						<div ref={tableHeaderScrollRef} className="overflow-x-auto" style={{ overflowY: "hidden" }}>
+						<div ref={tableHeaderScrollRef} className="overflow-x-auto scrollbar-hide" style={{ overflowY: "hidden" }}>
 							<table className="w-full table-fixed border-collapse" style={{ minWidth: tableMinWidth }}>
 								{renderColumnGroup()}
 								<thead>
 									<tr className="text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-300">
 										{columnKeys.map((key, index) => renderSortableHeader(key === "id" ? "ID" : schema.fields[key]?.label ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`, key, index))}
+										{hasFillerColumn ? <th aria-hidden="true" data-column-filler className="p-0" /> : null}
 									</tr>
 								</thead>
 							</table>
 						</div>
+						<div ref={tableScrollbarRef} aria-hidden="true" tabIndex={-1} data-table-scrollbar className="overflow-x-auto" style={{ overflowY: "hidden", marginLeft: scrollbarBox.left }}>
+							<div style={{ width: scrollbarBox.width, height: 1 }} />
+						</div>
 					</div>
-					<div ref={tableBodyScrollRef} className="overflow-x-auto" style={{ overflowY: "hidden" }}>
+					<div ref={tableBodyScrollRef} className="overflow-x-auto scrollbar-hide" style={{ overflowY: "hidden" }}>
 						<table className="w-full table-fixed border-collapse" style={{ minWidth: tableMinWidth }}>
 							{renderColumnGroup()}
 							<tbody className="divide-y divide-gray-200 dark:divide-gray-700">
@@ -874,6 +871,7 @@ const TaskList: React.FC<TaskListProps> = ({
 													)}
 												</div>
 											</td> : renderFieldCell(task, key), index, task))}
+											{hasFillerColumn ? <td aria-hidden="true" data-column-filler className="p-0" /> : null}
 										</tr>
 									);
 								})}

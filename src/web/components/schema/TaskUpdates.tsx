@@ -31,7 +31,7 @@ function UpdateMeta({ entry, latest = false }: { entry: LogEntry; latest?: boole
 	return <div className="text-xs text-gray-500 dark:text-gray-400">
 		{latest ? <><span className="font-semibold tracking-wider text-blue-600 dark:text-blue-300">LATEST</span><span aria-hidden="true"> · </span></> : null}
 		<time dateTime={entry.date}>{entry.date}</time>
-		{entry.author ? <><span aria-hidden="true"> · </span><UserChip>{entry.author}</UserChip></> : null}
+		{entry.author ? <><span aria-hidden="true"> · </span><UserChip handle={entry.author} /></> : null}
 	</div>;
 }
 

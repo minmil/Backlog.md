@@ -42,28 +42,45 @@ afterEach(() => {
 });
 
 describe("schema task modal", () => {
-	it("shows configured client reference, side, and tech action below the title", async () => {
+	it("shows only the header fields the schema lists, in their groups and order", async () => {
 		const container = setupDom();
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.client_ref = { type: "sequence", label: "Client ref" };
-		schema.ui.board.card_id_field = "client_ref";
 		schema.fields.side = { type: "enum", label: "Side", values: ["them"] };
 		schema.fields.tech_action = { type: "enum", label: "Tech action", values: ["Awaiting client input"] };
+		schema.fields.category = { type: "enum", label: "Category", values: ["Bug fix"] };
+		schema.users = [{ handle: "@alice", name: "Alice Ito", default: true }];
+		schema.ui.task_detail.header = { reference_field: "client_ref", fields: [["tech_action", "status", "side"], ["assignee", "due_date"]], parent_fields: [] };
 		apiClient.fetchSchema = async () => schema;
 		const task = {
-			id: "T-7", title: "Confirm encoding", status: "Blocked", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-22",
-			fieldValues: { client_ref: "OKA-003", side: "them", tech_action: "Awaiting client input" },
+			id: "T-7", title: "Confirm encoding", status: "Blocked", assignee: ["@alice"], labels: [], dependencies: [], createdDate: "2026-10-22", dueDate: "2099-01-01",
+			fieldValues: { client_ref: "OKA-003", side: "them", tech_action: "Awaiting client input", category: "Bug fix" },
 		} as Task;
 		root = createRoot(container);
 		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
 		expect(container.querySelector("#modal-title")?.textContent).toContain("Confirm encoding");
-		const pills = container.querySelector('[aria-label="Task fields"]');
-		// The client reference is shown once, in the title row.
+		// The reference is shown once, in the title row.
 		expect(container.querySelector("#modal-title")?.textContent).toContain("OKA-003");
+		const pills = container.querySelector('[aria-label="Task fields"]');
 		expect(pills?.textContent).not.toContain("OKA-003");
-		expect(pills?.textContent).toContain("them");
-		expect(pills?.textContent).toContain("Awaiting client input");
-		expect(pills?.querySelectorAll("[data-field]")).toHaveLength(3);
+		// Category has a value but is not listed, so it stays out of the header.
+		expect(pills?.textContent).not.toContain("Bug fix");
+		expect(Array.from(pills?.querySelectorAll("[data-field]") ?? [], (element) => element.getAttribute("data-field"))).toEqual(["tech_action", "status", "side", "due_date"]);
+		expect(pills?.querySelector("[data-user-chip]")?.textContent).toBe("Alice Ito");
+		expect(pills?.querySelector('[data-field="due_date"]')?.textContent).toMatch(/^Due in \d+ days$/);
+		expect(pills?.querySelectorAll('[aria-hidden="true"].border-l')).toHaveLength(1);
+	});
+
+	it("leaves the header row out when the schema configures no header fields", async () => {
+		const container = setupDom();
+		const schema = structuredClone(getDefaultTaskSchema());
+		delete schema.ui.task_detail.header;
+		apiClient.fetchSchema = async () => schema;
+		const task = { id: "T-8", title: "Plain header", status: "To Do", assignee: ["@alice"], labels: [], dependencies: [], createdDate: "2026-10-22" } as Task;
+		root = createRoot(container);
+		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
+		expect(container.querySelector("#modal-title")?.textContent).toContain("Plain header");
+		expect(container.querySelector('[aria-label="Task fields"]')).toBeNull();
 	});
 
 	it("toggles multiple checklist sections directly in preview and saves each change", async () => {

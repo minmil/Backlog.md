@@ -191,6 +191,58 @@ describe("task schema", () => {
 		expect(() => parseTaskSchema(altered("users: []", "users: [{handle: '@a', name: A}]"))).toThrow(/Exactly one user/);
 	});
 
+	test("the task view header lists declared fields in groups", () => {
+		const text = getDefaultTaskSchemaText();
+		expect(parseTaskSchema(text).ui.task_detail.header).toEqual({
+			fields: [
+				["status", "priority"],
+				["due_date", "assignee"],
+			],
+			parent_fields: ["status"],
+		});
+		const flat = parseTaskSchema(
+			text.replace("fields: [[status, priority], [due_date, assignee]]", "fields: [status, assignee]"),
+		);
+		expect(flat.ui.task_detail.header?.fields).toEqual([["status", "assignee"]]);
+		expect(() => parseTaskSchema(text.replace("[due_date, assignee]]", "[due_date, side]]"))).toThrow(
+			/ui.task_detail.header.fields.1: Unknown field side/,
+		);
+		expect(() => parseTaskSchema(text.replace("[due_date, assignee]]", "[due_date, status]]"))).toThrow(
+			/must not repeat across groups/,
+		);
+		expect(() => parseTaskSchema(text.replace("[due_date, assignee]]", "[title]]"))).toThrow(/title is always shown/);
+		expect(() =>
+			parseTaskSchema(
+				text.replace("parent_fields: [status]", "parent_fields: [status]\n      reference_field: priority"),
+			),
+		).toThrow(/ui.task_detail.header.reference_field/);
+		expect(() =>
+			parseTaskSchema(text.replace("parent_fields: [status]", "parent_fields: [status]\n      badge: dot")),
+		).toThrow(/ui.task_detail.header.badge: Unknown attribute/);
+	});
+
+	test("users may set initials and each view may choose how it shows users", () => {
+		expect(
+			parseTaskSchema(altered("users: []", "users: [{handle: '@a', name: Alex Morgan, initials: AxM, default: true}]"))
+				.users[0]?.initials,
+		).toBe("AxM");
+		expect(() =>
+			parseTaskSchema(altered("users: []", "users: [{handle: '@a', name: A, initials: ABCD, default: true}]")),
+		).toThrow(/users.0.initials/);
+		const configured = parseTaskSchema(
+			altered("  task_list:\n", "  task_list:\n    user_display: initials\n").replace(
+				"  board:\n",
+				"  board:\n    user_display: name\n",
+			),
+		);
+		expect(configured.ui.task_list.user_display).toBe("initials");
+		expect(configured.ui.board.user_display).toBe("name");
+		expect(getDefaultTaskSchema().ui.board.user_display).toBeUndefined();
+		expect(() => parseTaskSchema(altered("  task_list:\n", "  task_list:\n    user_display: full\n"))).toThrow(
+			/ui.task_list.user_display/,
+		);
+	});
+
 	test("loader rejects moved config keys and old fields file", () => {
 		const directory = projectFiles();
 		expect(loadTaskSchema(directory).fields.title?.core).toBe(true);

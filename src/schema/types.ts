@@ -23,8 +23,13 @@ export type SchemaCondition = Record<string, string | boolean | Array<string | b
 export interface SchemaUser {
 	handle: string;
 	name: string;
+	/** Shown where a view displays users as initials; derived from the name when omitted. */
+	initials?: string;
 	default?: boolean;
 }
+
+/** How a view shows a user: the full name or initials. */
+export type UserDisplay = "name" | "initials";
 
 export interface SchemaField {
 	type: FieldType;
@@ -66,16 +71,26 @@ export interface TaskDetailFieldSection {
 	fields: string[];
 }
 
+/** What the task view header shows. Only listed fields appear, so custom fields never need code to be displayed. */
+export interface TaskDetailHeader {
+	/** A visible sequence shown beside the task ID in the title row. */
+	reference_field?: string;
+	/** The row under the title, as groups separated by a divider. */
+	fields: string[][];
+	/** Fields shown beside the parent task in the link above the title. */
+	parent_fields: string[];
+}
+
 export interface TaskSchema {
 	users: SchemaUser[];
 	fields: Record<string, SchemaField>;
 	sections: Record<string, SchemaSection>;
 	ui: {
-		board: { card_fields: string[]; card_id_field?: string; filters: string[] };
-		task_list: { frozen_columns: string[]; columns: string[]; filters: string[] };
+		board: { card_fields: string[]; card_id_field?: string; filters: string[]; user_display?: UserDisplay };
+		task_list: { frozen_columns: string[]; columns: string[]; filters: string[]; user_display?: UserDisplay };
 		statistics: { filters: string[] };
-		milestone_tasks: { columns: string[] };
-		task_detail: { field_order: string[]; field_sections?: TaskDetailFieldSection[] };
+		milestone_tasks: { columns: string[]; user_display?: UserDisplay };
+		task_detail: { field_order: string[]; field_sections?: TaskDetailFieldSection[]; header?: TaskDetailHeader };
 	};
 }
 

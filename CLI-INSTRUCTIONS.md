@@ -24,7 +24,7 @@ backlog task view TASK-1 --json --lang ja
 backlog i18n missing --lang ja --json
 ```
 
-Language-aware task JSON stays at schema version 2 and adds `display: { lang, title, fields, fallback }`; task view also includes `display.sections`. Existing `fields` and `sections` are unchanged, and reads without a language do not gain `display`. `backlog i18n missing` reports tasks with empty translated members and nonempty source values; use `--lang` to choose one target language, `--where` to restrict tasks, or `--json` for machine-readable output (`kind: "i18n-missing"`). Run it before producing material in another language.
+Language-aware task JSON stays at schema version 2 and adds `display: { lang, title, fields, fallback }`; task view also includes `display.sections`. Existing `fields` and `sections` are unchanged, and reads without a language do not gain `display`. `backlog i18n missing` reports tasks with empty translated members and nonempty source values; use `--lang` to choose one target language, `--where` to restrict tasks, or `--json` for machine-readable output (`kind: "i18n-missing"`). When `ui.board.card_id_field` is set, each reported task also carries that field's value as `reference`. Run it before producing material in another language.
 
 For date fields with an `overdue_when` rule, `task list --overdue <fieldKey>` selects tasks whose date is before the local day and whose conditions match. Repeat the flag for OR across date fields; other filters, including `--where`, still apply.
 

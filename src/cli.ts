@@ -1307,6 +1307,8 @@ program
 				: Array.isArray(value)
 					? value.length > 0
 					: value !== undefined && value !== null;
+		// Tasks are named by the reference the board shows beside their ID (ui.board.card_id_field), when one is set.
+		const referenceField = registry.schema.ui.board.card_id_field;
 		const rows = (await core.queryTasks({ includeCrossBranch: false }))
 			.filter((task) => conditions.every((condition) => registry.matches(task, condition)))
 			.map((task) => {
@@ -1337,7 +1339,7 @@ program
 				}
 				return {
 					id: task.id,
-					...(registry.schema.fields.client_ref ? { client_ref: registry.getField(task, "client_ref") ?? null } : {}),
+					...(referenceField ? { reference: registry.getField(task, referenceField) ?? null } : {}),
 					missing,
 				};
 			})
@@ -1346,7 +1348,7 @@ program
 		else if (rows.length === 0) console.log("No missing translations.");
 		else
 			for (const row of rows) {
-				console.log(`${row.id}${row.client_ref ? ` (${row.client_ref})` : ""}`);
+				console.log(`${row.id}${row.reference ? ` (${row.reference})` : ""}`);
 				for (const entry of row.missing) console.log(`  ${entry.lang}:${entry.key} = ${String(entry.sourceValue)}`);
 			}
 	});

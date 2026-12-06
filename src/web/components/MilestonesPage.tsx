@@ -66,14 +66,13 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 	const columns = schema.ui.milestone_tasks.columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"));
 	const activeTasks = tasks.filter((task) => task.source !== "archived");
 	const longestId = Math.max(2, ...activeTasks.map((task) => task.id.length));
-	const longestTechAction = schema.fields.tech_action
-		? Math.max(schema.fields.tech_action.label?.length ?? 0, ...activeTasks.map((task) => String(registry.getField(task, "tech_action") ?? "").length))
-		: 0;
+	// Enum columns other than status and priority (sized from their configured values) fit their longest shown value.
+	const longestValue = (key: string) => Math.max(schema.fields[key]?.label?.length ?? key.length, ...activeTasks.map((task) => String(registry.getField(task, key) ?? "").length));
 	const columnWidths = columns.map((key) => {
 		if (key === "id") return `max(3.5rem, calc(${longestId}ch + 1.25rem))`;
 		if (key === "title") return "clamp(18rem, 25vw, 30rem)";
-		if (key === "tech_action") return `max(8rem, calc(${Math.ceil(longestTechAction * 0.8)}ch + 2.5rem))`;
-		return taskFieldWidth(key, schema);
+		if (schema.fields[key]?.type === "enum" && key !== "status" && key !== "priority") return `max(8rem, calc(${Math.ceil(longestValue(key) * 0.8)}ch + 2.5rem))`;
+		return taskFieldWidth(key, schema, schema.ui.milestone_tasks.user_display);
 	});
 	const gridTemplateColumns = `1.5rem ${columnWidths.join(" ")}`;
 	const taskTableMinWidth = `calc(${3 + columns.length * 0.75}rem${columnWidths.map((width) => ` + ${width}`).join("")})`;

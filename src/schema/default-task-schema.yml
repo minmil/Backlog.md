@@ -43,10 +43,12 @@ ui:
     card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]
     # card_id_field: client_ref  # Optional: show one declared, visible sequence beside the task ID.
     filters: [assignee, labels, type, priority]
+    # user_display: initials  # Optional: show people on cards as initials instead of names.
   task_list:
     frozen_columns: []
     columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]
     filters: [status, priority, milestone, labels]
+    # user_display: initials  # Optional: show people in this table as initials instead of names.
   # Add any declared, visible filterable field here to scope every Statistics metric.
   statistics:
     filters: [assignee, type, priority]
@@ -55,3 +57,8 @@ ui:
   task_detail:
     # Listed fields come first; remaining visible fields follow in declaration order.
     field_order: []
+    # The task view header shows only these fields. fields: the row under the title, one list per group;
+    # reference_field: a visible sequence shown beside the task ID; parent_fields: shown beside the parent task link.
+    header:
+      fields: [[status, priority], [due_date, assignee]]
+      parent_fields: [status]
