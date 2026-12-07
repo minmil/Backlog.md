@@ -33,7 +33,11 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing Backlog snapshot mount point");
 createRoot(root).render(
 	<React.StrictMode>
-		<OfflineModeProvider saveChanges={() => backend.saveChanges()}>
+		<OfflineModeProvider saveActions={{
+			save: () => backend.save(),
+			saveAs: () => backend.saveAs(),
+			canSaveDirectly: backend.canSaveDirectly(),
+		}}>
 			<HealthCheckProvider>
 				<SchemaProvider initialSchema={snapshot.schema}>
 					<App />

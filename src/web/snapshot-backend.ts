@@ -29,14 +29,25 @@ function response(value: unknown, status = 200): Response {
 	return Response.json(value, { status });
 }
 
+type SavePickerWindow = Window & {
+	showSaveFilePicker?: (options: {
+		suggestedName: string;
+		types: Array<{ description: string; accept: Record<string, string[]> }>;
+	}) => Promise<FileSystemFileHandle>;
+};
+
 /** The browser's existing request surface, backed entirely by the embedded snapshot. */
 export class SnapshotBackend {
 	private snapshot: HtmlSnapshot;
+	private readonly openedSnapshot: HtmlSnapshot;
+	private saveHandle: FileSystemFileHandle | null = null;
+	private lastSavedHtml: string | null = null;
 	private registry: FieldRegistry;
 	private searchIndex: TaskSearchIndex | null = null;
 
 	constructor(snapshot: HtmlSnapshot) {
 		this.snapshot = snapshot;
+		this.openedSnapshot = snapshot;
 		this.registry = new FieldRegistry(snapshot.schema);
 	}
 
@@ -525,11 +536,86 @@ export class SnapshotBackend {
 		}
 	}
 
-	saveChanges(): void {
+	private renderSavedHtml(snapshot: HtmlSnapshot): string {
 		const javascript = document.querySelector<HTMLScriptElement>("script:not([type])")?.textContent;
 		const css = document.querySelector<HTMLStyleElement>("style")?.textContent;
 		if (!javascript || !css) throw new Error("Embedded viewer assets are missing");
-		const html = renderHtmlSnapshot(this.snapshot, javascript, css);
+		return renderHtmlSnapshot(snapshot, javascript, css);
+	}
+
+	canSaveDirectly(): boolean {
+		return typeof (window as SavePickerWindow).showSaveFilePicker === "function";
+	}
+
+	private async pickSaveTarget(suggestedName: string): Promise<FileSystemFileHandle | null> {
+		try {
+			const picker = (window as SavePickerWindow).showSaveFilePicker;
+			if (!picker) throw new Error("Direct Save is unavailable in this browser.");
+			return await picker.call(window, {
+				suggestedName,
+				types: [{ description: "HTML page", accept: { "text/html": [".html"] } }],
+			});
+		} catch (error) {
+			if (error instanceof DOMException && error.name === "AbortError") return null;
+			throw error;
+		}
+	}
+
+	private async writeTo(handle: FileSystemFileHandle, html: string): Promise<void> {
+		const writable = await handle.createWritable();
+		try {
+			await writable.write(html);
+			await writable.close();
+		} catch (error) {
+			try {
+				await writable.abort();
+			} catch {
+				// Keep the original write error if the browser already closed the stream.
+			}
+			throw error;
+		}
+	}
+
+	async save(): Promise<"saved" | "cancelled"> {
+		if (!this.canSaveDirectly())
+			throw new Error("Direct Save is unavailable in this browser. Use Save As to download a copy.");
+		const pathName = window.location.pathname.split("/").pop();
+		const suggestedName = pathName?.toLowerCase().endsWith(".html")
+			? decodeURIComponent(pathName)
+			: "backlog-snapshot.html";
+		const handle = this.saveHandle ?? (await this.pickSaveTarget(suggestedName));
+		if (!handle) return "cancelled";
+		const expected = this.lastSavedHtml ?? this.renderSavedHtml(this.openedSnapshot);
+		const current = await (await handle.getFile()).text();
+		if (current !== expected && (this.saveHandle || current)) {
+			throw new Error("This file has changed since you opened or last saved it. Use Save As to keep your changes.");
+		}
+		const html = this.renderSavedHtml(this.snapshot);
+		await this.writeTo(handle, html);
+		this.saveHandle = handle;
+		this.lastSavedHtml = html;
+		return "saved";
+	}
+
+	async saveAs(): Promise<"saved" | "downloaded" | "cancelled"> {
+		if (this.canSaveDirectly()) {
+			try {
+				const handle = await this.pickSaveTarget("backlog-reviewed.html");
+				if (!handle) return "cancelled";
+				const html = this.renderSavedHtml(this.snapshot);
+				await this.writeTo(handle, html);
+				this.saveHandle = handle;
+				this.lastSavedHtml = html;
+				return "saved";
+			} catch (error) {
+				if (!(error instanceof DOMException) || !["SecurityError", "NotAllowedError"].includes(error.name)) throw error;
+			}
+		}
+		return this.downloadCopy();
+	}
+
+	private downloadCopy(): "downloaded" {
+		const html = this.renderSavedHtml(this.snapshot);
 		const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
 		const link = document.createElement("a");
 		link.href = url;
@@ -538,5 +624,6 @@ export class SnapshotBackend {
 		link.click();
 		link.remove();
 		setTimeout(() => URL.revokeObjectURL(url), 60_000);
+		return "downloaded";
 	}
 }

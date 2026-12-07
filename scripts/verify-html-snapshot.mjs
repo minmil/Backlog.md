@@ -59,7 +59,8 @@ const start = async (dom) => {
 	assert.match(document.querySelector("meta[http-equiv='Content-Security-Policy']")?.content ?? "", /connect-src 'none'/);
 	assert.doesNotMatch(document.querySelector("style")?.textContent ?? "", /@import|url\(\s*['"]?https?:/i);
 	dom.window.eval(document.querySelector("script:not([type])").textContent);
-	await waitFor(document, () => Boolean(button(document, "Save changes")) && document.body.textContent.includes(`Tasks (${count})`));
+	await waitFor(document, () => Boolean(button(document, "Save As")) && document.body.textContent.includes(`Tasks (${count})`));
+	assert.ok(button(document, "Save")?.disabled, "Direct Save is unavailable without a file picker");
 };
 
 const dom = createViewer(html, `file://${path}`);
@@ -108,10 +109,15 @@ try {
 	status.value = "In Progress";
 	status.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
 	await new Promise((resolve) => setTimeout(resolve, 100));
-	click(dom.window, button(document, "Save"));
+	click(dom.window, button(document.querySelector("[role='dialog']"), "Save"));
 	await waitFor(document, () => document.querySelector("[role='dialog']")?.textContent.includes("Reviewed task"));
 	click(dom.window, document.querySelector("[role='dialog'] button[aria-label='Close modal']"));
-	click(dom.window, button(document, "Save changes"));
+	click(dom.window, button(document, "Save As"));
+	await waitFor(document, () => savedHtml.includes("proposedEdits"));
+	await waitFor(document, () => !button(document, "Save As")?.disabled);
+	savedHtml = "";
+	dom.window.showSaveFilePicker = async () => { throw new dom.window.DOMException("Blocked", "SecurityError"); };
+	click(dom.window, button(document, "Save As"));
 	await waitFor(document, () => savedHtml.includes("proposedEdits"));
 	const revised = createViewer(savedHtml, `file://${path}-reviewed`);
 	try {
