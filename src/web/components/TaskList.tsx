@@ -20,6 +20,7 @@ import type { FieldValue as RegistryFieldValue } from "../../schema/field-regist
 import FieldValue from "./schema/FieldValue.tsx";
 import FieldFilter from "./schema/FieldFilter.tsx";
 import SelectControl from "./SelectControl.tsx";
+import MilestonePicker from "./schema/MilestonePicker.tsx";
 import { useSchema } from "./schema/SchemaProvider.tsx";
 import { milestoneTerminology } from "../utils/milestone-terminology.ts";
 import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
@@ -313,10 +314,11 @@ const TaskList: React.FC<TaskListProps> = ({
 		() => collectAvailableLabels(tasks, availableLabels),
 		[tasks, availableLabels],
 	);
-	const milestoneOptions = useMemo(() => {
-		const uniqueMilestones = Array.from(new Set([...availableMilestones.map((m) => m.trim()).filter(Boolean)]));
-		return uniqueMilestones;
-	}, [availableMilestones]);
+	// Each filterable milestone, with its title and due date when it has a file; the filter value stays the listed key.
+	const filterMilestones = useMemo(() => Array.from(new Set(availableMilestones.map((m) => m.trim()).filter(Boolean))).map((key): Milestone => {
+		const entity = milestoneEntities.find((milestone) => milestoneKey(milestone.id) === milestoneKey(key));
+		return entity ? { ...entity, id: key } : { id: key, title: getMilestoneLabel(key, milestoneEntities), description: "", rawContent: "" };
+	}), [availableMilestones, milestoneEntities]);
 	const customFilters = Object.fromEntries(customFilterKeys.map((key) => {
 		const raw = searchParams.get(key);
 		const definition = schema.fields[key];
@@ -753,7 +755,7 @@ const TaskList: React.FC<TaskListProps> = ({
 			<LabelFilterDropdown availableLabels={statusOptions} selectedLabels={excludedStatusFilter} onChange={handleExcludeStatusChange} menuId="task-list-exclude-status-menu" label="Exclude status" emptyLabel="None" noOptionsLabel="No statuses" clearLabel="Clear excluded statuses" className="min-w-[210px]" />
 		</React.Fragment>;
 		if (key === "priority") return <SelectControl key={key} minWidthClass="min-w-[120px]" aria-label="Filter by priority" value={priorityFilter} onChange={(event) => handlePriorityChange(event.target.value)}>{priorityOptions.map((option) => <option key={option.value || "all"} value={option.value}>{option.label}</option>)}</SelectControl>;
-		if (key === "milestone") return <SelectControl key={key} minWidthClass="min-w-[160px]" aria-label={`Filter by ${milestoneTerms.singularLower}`} value={milestoneFilter} onChange={(event) => handleMilestoneChange(event.target.value)}><option value="">All {milestoneTerms.pluralLower}</option><option value="__none">No {milestoneTerms.singularLower}</option>{milestoneOptions.map((milestone) => <option key={milestone} value={milestone}>{getMilestoneLabel(milestone, milestoneEntities)}</option>)}</SelectControl>;
+		if (key === "milestone") return <MilestonePicker key={key} minWidthClass="min-w-[160px]" label={milestoneTerms.singular} aria-label={`Filter by ${milestoneTerms.singularLower}`} value={milestoneFilter} onChange={handleMilestoneChange} milestones={filterMilestones} tasks={tasks} choices={[{ value: "", label: `All ${milestoneTerms.pluralLower}` }, { value: "__none", label: `No ${milestoneTerms.singularLower}` }]} />;
 		if (key === "labels") return <LabelFilterDropdown key={key} availableLabels={mergedAvailableLabels} selectedLabels={labelFilter} onChange={handleLabelChange} menuId="task-list-labels-menu" />;
 		return <FieldFilter key={key} fieldKey={key} value={customFilters[key]} onChange={(value) => handleCustomFilterChange(key, value)} />;
 	};

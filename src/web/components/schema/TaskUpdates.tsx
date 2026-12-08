@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LogEntry, LogInput } from "../../../markdown/sections.ts";
 import { useTheme } from "../../contexts/ThemeContext.tsx";
 import MermaidMarkdown from "../MermaidMarkdown.tsx";
+import SelectControl, { GHOST_TRIGGER_CLASS } from "../SelectControl.tsx";
 import { useSchema } from "./SchemaProvider.tsx";
 import { newestLogEntriesFirst } from "./LogEntryRow.tsx";
 import { sectionHeadingClass } from "../section-heading.ts";
@@ -23,7 +24,6 @@ const localDate = () => {
 	return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 };
 
-const GHOST_CLASS = "inline-flex h-[30px] items-center rounded-md px-2.5 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-100";
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -75,13 +75,10 @@ export default function TaskUpdates({ entries, onAppend, onDraftChange, readOnly
 			<input aria-label="New update" placeholder="Add an update…" value={body} onChange={(event) => { setBody(event.target.value); onDraftChange?.(Boolean(event.target.value.trim())); }} className="h-8 min-w-0 flex-1 bg-transparent text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none dark:text-gray-100 dark:placeholder:text-gray-500" />
 			{/* Date and author read as quiet text; the native controls sit underneath, so pickers and keyboard input still work. */}
 			<span className="relative shrink-0">
-				<button type="button" onClick={() => { const input = dateRef.current; if (input?.showPicker) input.showPicker(); else input?.focus(); }} className={GHOST_CLASS}>{date === localDate() ? "Today" : date} ▾</button>
+				<button type="button" onClick={() => { const input = dateRef.current; if (input?.showPicker) input.showPicker(); else input?.focus(); }} className={GHOST_TRIGGER_CLASS}>{date === localDate() ? "Today" : date} ▾</button>
 				<input ref={dateRef} aria-label="Update date" type="date" tabIndex={-1} value={date} onChange={(event) => setDate(event.target.value || localDate())} className="pointer-events-none absolute inset-0 opacity-0" />
 			</span>
-			<span className={`relative shrink-0 rounded-md has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-blue-500 ${GHOST_CLASS}`}>
-				{author || "Author"} ▾
-				<select aria-label="Update author" value={author} onChange={(event) => setAuthor(event.target.value)} className="absolute inset-0 cursor-pointer opacity-0">{schema.users.map((user) => <option key={user.handle} value={user.handle}>{user.name ? `${user.name} (${user.handle})` : user.handle}</option>)}</select>
-			</span>
+			<SelectControl aria-label="Update author" variant="ghost" className="shrink-0" value={author} onChange={(event) => setAuthor(event.target.value)}>{schema.users.map((user) => <option key={user.handle} value={user.handle}>{user.name || user.handle}</option>)}</SelectControl>
 			<button type="submit" disabled={!body.trim() || busy} className="ml-1 h-8 shrink-0 rounded-[7px] bg-blue-600 px-3.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{busy ? "Posting…" : "Post"}</button>
 		</form> : null}
 		{error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}

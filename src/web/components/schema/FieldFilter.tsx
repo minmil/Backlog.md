@@ -1,7 +1,9 @@
 import type React from "react";
 import type { FieldValue as RegistryFieldValue } from "../../../schema/field-registry.ts";
+import type { Milestone, Task } from "../../../types/index.ts";
 import SelectControl from "../SelectControl.tsx";
 import LabelFilterDropdown from "../LabelFilterDropdown.tsx";
+import MilestonePicker from "./MilestonePicker.tsx";
 import { useSchema } from "./SchemaProvider.tsx";
 
 interface Props {
@@ -10,6 +12,9 @@ interface Props {
 	onChange: (value: RegistryFieldValue | null) => void;
 	options?: string[];
 	context?: string;
+	/** Milestones for a milestone field, picked by title and due date; without them its stored values are listed. */
+	milestones?: Milestone[];
+	tasks?: Task[];
 }
 
 const CONTROL_CLASS = "min-w-[140px] h-10 py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-stone-500 dark:focus:ring-stone-400 transition-colors duration-200";
@@ -19,7 +24,7 @@ const pluralLabel = (label: string): string => {
 	return lower.endsWith("y") ? `${lower.slice(0, -1)}ies` : `${lower}s`;
 };
 
-export default function FieldFilter({ fieldKey, value, onChange, options, context = "board" }: Props): React.ReactElement | null {
+export default function FieldFilter({ fieldKey, value, onChange, options, context = "board", milestones, tasks }: Props): React.ReactElement | null {
 	const { schema } = useSchema();
 	const field = schema.fields[fieldKey];
 	if (!field || field.hidden) return null;
@@ -30,6 +35,9 @@ export default function FieldFilter({ fieldKey, value, onChange, options, contex
 	}
 	if (field.type === "multi-enum" || field.type === "string-list" || field.type === "user-list") {
 		return <LabelFilterDropdown menuId={fieldKey === "labels" ? "board-labels-filter-menu" : `schema-filter-${fieldKey}`} label={label} availableLabels={choices} selectedLabels={Array.isArray(value) ? value : []} onChange={(items) => onChange(items.length ? items : null)} className="min-w-[200px]" />;
+	}
+	if (field.type === "milestone-ref" && milestones) {
+		return <MilestonePicker fieldLabel={label} label={label} aria-label={`Filter ${context} by ${label.toLowerCase()}`} minWidthClass="min-w-[140px]" value={typeof value === "string" ? value : ""} onChange={(next) => onChange(next || null)} milestones={milestones} tasks={tasks} choices={[{ value: "", label: `All ${pluralLabel(label)}` }]} />;
 	}
 	if (field.type === "enum" || field.type === "user" || field.type === "milestone-ref") {
 		return (

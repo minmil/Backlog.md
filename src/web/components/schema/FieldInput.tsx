@@ -6,6 +6,7 @@ import DependencyInput from "../DependencyInput.tsx";
 import FieldValue from "./FieldValue.tsx";
 import { useSchema } from "./SchemaProvider.tsx";
 import LanguagePill from "./LanguagePill.tsx";
+import MilestonePicker from "./MilestonePicker.tsx";
 import SelectControl from "../SelectControl.tsx";
 
 interface Props {
@@ -36,11 +37,7 @@ export default function FieldInput({ fieldKey, value, onChange, error, available
 			<input id={inputId} type="checkbox" checked={value === true} onChange={(event) => onChange(event.target.checked)} className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded" />
 		);
 	} else if (field.type === "milestone-ref" && milestones) {
-		control = <SelectControl id={inputId} aria-label={label} className="w-full" minWidthClass="w-full" value={String(current)} onChange={(event) => onChange(event.target.value || null)}>
-			<option value="">No {label.toLowerCase()}</option>
-			{current && !milestones.some((milestone) => milestone.id === current) ? <option value={String(current)}>{String(current)}</option> : null}
-			{milestones.map((milestone) => <option key={milestone.id} value={milestone.id}>{milestone.title}</option>)}
-		</SelectControl>;
+		control = <MilestonePicker id={inputId} label={label} className="w-full" value={String(current)} onChange={(next) => onChange(next || null)} milestones={milestones} tasks={availableTasks} choices={[{ value: "", label: `No ${label.toLowerCase()}` }]} />;
 	} else if (field.type === "enum" || (field.type === "user" && schema.users.length > 0)) {
 		const options = field.type === "user" ? schema.users.map((user) => user.handle) : field.values ?? [];
 		// Stored enum values may differ from the configured spelling only by case ("high" vs "High"); show them as

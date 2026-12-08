@@ -763,7 +763,7 @@ const Board: React.FC<BoardProps> = ({
               ]}
             />
             {onSchemaFilterChange && schemaFilters ? <div className="flex flex-wrap items-center gap-3" aria-label="Board filters">
-              {schemaFilterKeys.map((key) => <FieldFilter key={key} fieldKey={key} value={schemaFilters[key]} onChange={(value) => onSchemaFilterChange(key, value)} options={key === 'assignee' ? uniqueAssignees : key === 'labels' ? uniqueLabels : undefined} />)}
+              {schemaFilterKeys.map((key) => <FieldFilter key={key} fieldKey={key} value={schemaFilters[key]} onChange={(value) => onSchemaFilterChange(key, value)} options={key === 'assignee' ? uniqueAssignees : key === 'labels' ? uniqueLabels : undefined} milestones={milestoneEntities} tasks={tasks} />)}
               {hasActiveFilters && <button type="button" onClick={onSchemaFiltersClear} className={BOARD_FILTER_BUTTON_CLASS}>Clear filters</button>}
             </div> : onFiltersChange && (
               <div className="flex flex-wrap items-center gap-3" aria-label="Board filters">

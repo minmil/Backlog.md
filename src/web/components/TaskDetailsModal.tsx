@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isReadOnlyTask, isWorkingCopyTask, type AcceptanceCriterion, type Milestone, type Task, type TaskComment } from "../../types";
 import { type TaskDetail, taskDependencyGraph, taskReadiness } from "../../core/task-detail";
-import Modal from "./Modal";
+import Modal, { isOpenMenuTarget } from "./Modal";
 import { apiClient, ApiError, NetworkError, readDemotionFailureCause, readMovedFailureState, type SchemaTaskWrite } from "../lib/api";
 import type { FieldValue as RegistryFieldValue } from "../../schema/field-registry.ts";
 import { parseSections, type ChecklistItem, type LogEntry, type LogInput, type SectionValue } from "../../markdown/sections.ts";
@@ -360,7 +360,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
   // Intercept Escape to cancel edit (not close modal) when in edit mode
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (mode === "edit" && (e.key === "Escape")) {
+      if (mode === "edit" && e.key === "Escape" && !isOpenMenuTarget(e.target)) {
         e.preventDefault();
         e.stopPropagation();
         handleCancelEdit();
@@ -950,7 +950,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
           {viewMode === "edit" ? <span className="text-xs font-medium tracking-[0.04em] text-amber-600 dark:text-amber-300">EDITING</span> : null}
           {viewMode === "preview" && !isCreateMode && !isReadOnly ? editButton : null}
           {viewMode === "preview" && (canDemote || (task && onArchive && !isReadOnly)) ? <div className="relative">
-			<button type="button" aria-label="More actions" aria-expanded={moreOpen} disabled={demoting} onClick={() => setMoreOpen((open) => !open)} className="rounded-md px-2 py-1 text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700">⋯</button>
+			<button type="button" aria-label="More actions" aria-expanded={moreOpen} disabled={demoting} onClick={() => setMoreOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Escape") setMoreOpen(false); }} className="rounded-md px-2 py-1 text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700">⋯</button>
             {moreOpen ? <div className="absolute right-0 top-full z-30 mt-1 flex w-44 flex-col rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-600 dark:bg-gray-700 dark:shadow-black/40">
               {canDemote ? <button type="button" onClick={() => { setMoreOpen(false); void handleDemote(); }} className="w-full rounded-md px-2.5 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-600">Re-draft</button> : null}
               {canDemote && task && onArchive && !isReadOnly ? <div aria-hidden="true" className="my-1 h-px bg-gray-200 dark:bg-gray-600" /> : null}

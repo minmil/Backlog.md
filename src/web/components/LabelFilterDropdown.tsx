@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SELECT_MENU_CLASS, SELECT_OPTION_CLASS, SELECT_TRIGGER_CLASS, SelectChevron } from "./SelectControl.tsx";
+import { MenuSearch, matchesQuery, SEARCH_MENU_CLASS, SEARCH_MIN_OPTIONS, SELECT_OPTION_CLASS, SELECT_TRIGGER_CLASS, SelectChevron } from "./SelectControl.tsx";
 
 interface LabelFilterDropdownProps {
 	availableLabels: string[];
@@ -25,6 +25,9 @@ export default function LabelFilterDropdown({
 	clearLabel = "Clear label filter",
 }: LabelFilterDropdownProps) {
 	const [isOpen, setIsOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const searchable = availableLabels.length > SEARCH_MIN_OPTIONS;
+	const shownLabels = availableLabels.filter((item) => matchesQuery(item, query));
 	const buttonRef = useRef<HTMLButtonElement | null>(null);
 	const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -57,7 +60,10 @@ export default function LabelFilterDropdown({
 			<button
 				type="button"
 				ref={buttonRef}
-				onClick={() => setIsOpen((open) => !open)}
+				onClick={() => {
+					setQuery("");
+					setIsOpen((open) => !open);
+				}}
 				aria-expanded={isOpen}
 				aria-controls={menuId}
 				className={`${className} ${SELECT_TRIGGER_CLASS}`}
@@ -78,29 +84,43 @@ export default function LabelFilterDropdown({
 				<div
 					id={menuId}
 					ref={menuRef}
-					className={`absolute mt-2 w-[220px] ${SELECT_MENU_CLASS}`}
+					className={`absolute mt-2 w-[220px] ${SEARCH_MENU_CLASS}`}
 				>
-					{availableLabels.length === 0 ? (
-						<div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">{noOptionsLabel}</div>
-					) : (
-						availableLabels.map((label) => {
-							const isSelected = selectedLabels.includes(label);
-							return (
-								<label
-									key={label}
-									className={`flex items-center gap-2 cursor-pointer ${SELECT_OPTION_CLASS}`}
-								>
-									<input
-										type="checkbox"
-										checked={isSelected}
-										onChange={() => toggleLabel(label)}
-										className="h-4 w-4 text-blue-600 border-gray-300 dark:border-gray-600 rounded focus:ring-blue-500"
-									/>
-									<span className="truncate">{label}</span>
-								</label>
-							);
-						})
-					)}
+					{searchable ? (
+						<MenuSearch
+							autoFocus
+							value={query}
+							onChange={(event) => setQuery(event.target.value)}
+							onKeyDown={(event) => {
+								if (event.key !== "Escape") return;
+								setIsOpen(false);
+								buttonRef.current?.focus();
+							}}
+						/>
+					) : null}
+					<div className="max-h-64 overflow-y-auto p-1.5">
+						{shownLabels.length === 0 ? (
+							<div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">{query ? "Nothing matches" : noOptionsLabel}</div>
+						) : (
+							shownLabels.map((label) => {
+								const isSelected = selectedLabels.includes(label);
+								return (
+									<label
+										key={label}
+										className={`flex items-center gap-2 cursor-pointer ${SELECT_OPTION_CLASS}`}
+									>
+										<input
+											type="checkbox"
+											checked={isSelected}
+											onChange={() => toggleLabel(label)}
+											className="h-4 w-4 text-blue-600 border-gray-300 dark:border-gray-600 rounded focus:ring-blue-500"
+										/>
+										<span className="truncate">{label}</span>
+									</label>
+								);
+							})
+						)}
+					</div>
 					{selectedLabels.length > 0 && (
 						<button
 							type="button"
