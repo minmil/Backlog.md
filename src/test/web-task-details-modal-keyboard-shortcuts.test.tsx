@@ -270,6 +270,37 @@ describe("Web task popup keyboard shortcuts", () => {
 		}
 	});
 
+	it("lets an open menu take Escape before the modal and edit mode", async () => {
+		let closed = 0;
+		setupDom();
+		const container = document.getElementById("root") as HTMLElement;
+		activeRoot = createRoot(container);
+		await act(async () => {
+			activeRoot?.render(
+				<ThemeProvider>
+					<TaskDetailsModal task={task} isOpen onClose={() => { closed += 1; }} />
+				</ThemeProvider>,
+			);
+			await Promise.resolve();
+		});
+
+		const more = container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]') as HTMLButtonElement;
+		await click(more);
+		expect(more.getAttribute("aria-expanded")).toBe("true");
+		await press(more, "Escape");
+		expect(more.getAttribute("aria-expanded")).toBe("false");
+		expect(closed).toBe(0);
+
+		await click(findButton(container, "Edit") as HTMLButtonElement);
+		const menu = container.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]') as HTMLButtonElement;
+		await click(menu);
+		expect(menu.getAttribute("aria-expanded")).toBe("true");
+		await press(menu, "Escape");
+		expect(menu.getAttribute("aria-expanded")).toBe("false");
+		expect(findButton(container, "Save")).toBeTruthy();
+		expect(closed).toBe(0);
+	});
+
 	it("keeps Escape active inside full-edit inputs", async () => {
 		const container = await mountModal();
 		const editButton = findButton(container, "Edit");

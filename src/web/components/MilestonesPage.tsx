@@ -6,7 +6,7 @@ import { type Milestone, type MilestoneBucket, type Task } from "../../types";
 import { createTaskSearchIndex } from "../../utils/task-search";
 import MilestoneTaskRow from "./MilestoneTaskRow";
 import Modal from "./Modal";
-import SelectControl from "./SelectControl.tsx";
+import MilestonePicker from "./schema/MilestonePicker.tsx";
 import StoredDate from "./StoredDate";
 import { useSchema } from "./schema/SchemaProvider.tsx";
 import { milestoneTerminology } from "../utils/milestone-terminology.ts";
@@ -1068,22 +1068,19 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 								<span className="block text-xs text-gray-500 dark:text-gray-400">
 									Move matching local tasks to another {milestoneTerms.singularLower}.
 								</span>
-								<SelectControl
+								<MilestonePicker
+									label={milestoneTerms.singular}
 									aria-label={`Reassign tasks to ${milestoneTerms.singularLower}`}
 									value={removeReassignTo}
-									onChange={(event) => {
-										setRemoveReassignTo(event.target.value);
+									onChange={(next) => {
+										setRemoveReassignTo(next);
 										setModalError(null);
 									}}
+									milestones={removeReassignOptions}
+									tasks={tasks}
 									disabled={removeTaskHandling !== "reassign" || !canReassignRemovedMilestone}
-									className="mt-2 w-full" minWidthClass="w-full"
-								>
-									{removeReassignOptions.map((milestone) => (
-										<option key={milestone.id} value={milestone.id}>
-											{milestone.title}
-										</option>
-									))}
-								</SelectControl>
+									className="mt-2 w-full"
+								/>
 							</span>
 						</label>
 					</div>

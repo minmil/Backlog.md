@@ -1,5 +1,9 @@
 import React, { useEffect, useRef } from "react";
 
+/** An open menu takes Escape first: focus is on its expanded trigger or inside its listbox. */
+export const isOpenMenuTarget = (target: EventTarget | null): boolean =>
+	target instanceof Element && Boolean(target.closest('[aria-expanded="true"], [role="listbox"]'));
+
 interface ModalProps {
 	isOpen: boolean;
 	onClose: () => void;
@@ -59,6 +63,7 @@ const Modal: React.FC<ModalProps> = ({
 		const previousOverflow = ownerDocument.body.style.overflow;
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
+				if (isOpenMenuTarget(event.target)) return;
 				event.preventDefault();
 				event.stopPropagation();
 				if (!disableEscapeCloseRef.current) {

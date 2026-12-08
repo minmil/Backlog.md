@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiClient } from '../lib/api';
 import type { TaskStatistics } from '../../core/statistics';
-import type { Task } from '../../types';
+import type { Milestone, Task } from '../../types';
 import { formatPriorityLabel } from '../../utils/priority-config';
 import { isTerminalStatus } from '../../utils/terminal-status';
 import LoadingSpinner from './LoadingSpinner';
@@ -23,6 +23,7 @@ interface StatisticsProps {
 	onEditTask?: (task: Task) => void;
 	projectName?: string;
 	dateFormat?: string;
+	milestones?: Milestone[];
 }
 
 const Statistics: React.FC<StatisticsProps> = ({
@@ -31,6 +32,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 	onEditTask,
 	projectName,
 	dateFormat,
+	milestones,
 }) => {
 	const { schema, registry } = useSchema();
 	const filterKeys = schema.ui.statistics.filters;
@@ -285,7 +287,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 				</p>
 			</div>
 			{filterKeys.length > 0 ? <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800" aria-label="Statistics filters">
-				{filterKeys.map((key) => <FieldFilter key={key} context="statistics" fieldKey={key} value={filterValues[key]} options={optionsFor(key)} onChange={(value) => setFilterValues((current) => ({ ...current, [key]: value }))} />)}
+				{filterKeys.map((key) => <FieldFilter key={key} context="statistics" fieldKey={key} value={filterValues[key]} options={optionsFor(key)} milestones={milestones} tasks={tasks} onChange={(value) => setFilterValues((current) => ({ ...current, [key]: value }))} />)}
 				{where.length > 0 ? <button type="button" onClick={() => setFilterValues({})} className="text-sm text-blue-600 hover:underline dark:text-blue-400">Clear filters</button> : null}
 			</div> : null}
 
