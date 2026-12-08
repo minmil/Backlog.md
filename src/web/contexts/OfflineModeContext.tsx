@@ -1,11 +1,17 @@
 import { createContext, useContext, type ReactNode } from "react";
 
-const OfflineModeContext = createContext<(() => void) | null>(null);
-
-export function OfflineModeProvider({ saveChanges, children }: { saveChanges: () => void; children: ReactNode }) {
-	return <OfflineModeContext.Provider value={saveChanges}>{children}</OfflineModeContext.Provider>;
+export interface OfflineSaveActions {
+	save: () => Promise<"saved" | "cancelled">;
+	saveAs: () => Promise<"saved" | "downloaded" | "cancelled">;
+	canSaveDirectly: boolean;
 }
 
-export function useOfflineSave(): (() => void) | null {
+const OfflineModeContext = createContext<OfflineSaveActions | null>(null);
+
+export function OfflineModeProvider({ saveActions, children }: { saveActions: OfflineSaveActions; children: ReactNode }) {
+	return <OfflineModeContext.Provider value={saveActions}>{children}</OfflineModeContext.Provider>;
+}
+
+export function useOfflineSave(): OfflineSaveActions | null {
 	return useContext(OfflineModeContext);
 }
