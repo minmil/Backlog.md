@@ -1,7 +1,7 @@
 # Task fields and body sections are configured here. Edit this file to suit your project.
 # Every option is described by `backlog instructions task-schema`; check changes with `backlog schema validate`.
 # Example: project.values: [Website, API], then set project.hidden: false and add
-# project to ui.board.card_fields and ui.board.filters to show it on the board.
+# project to ui.board.card_fields and ui.task_filters to show it on the board and filter dock.
 users: []
 
 fields:
@@ -40,19 +40,16 @@ sections:
   history: {kind: history, title: History}
 
 ui:
+  # One filter dock is shared by Kanban, All Tasks, and Statistics.
+  task_filters: [status, exclude_status, assignee, labels, type, priority, milestone]
   board:
     card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]
     # card_id_field: client_ref  # Optional: show one declared, visible sequence beside the task ID.
-    filters: [assignee, labels, type, priority]
     # user_display: initials  # Optional: show people on cards as initials instead of names.
   task_list:
     frozen_columns: []
     columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]
-    filters: [status, priority, milestone, labels]
     # user_display: initials  # Optional: show people in this table as initials instead of names.
-  # Add any declared, visible filterable field here to scope every Statistics metric.
-  statistics:
-    filters: [assignee, type, priority]
   milestone_tasks:
     columns: [id, title, status, priority]
   task_detail:

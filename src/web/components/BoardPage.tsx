@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import Board from './Board';
 import { type Milestone, type Task } from '../../types';
 import { resolveProjectValue } from '../../utils/project-config';
@@ -7,6 +6,8 @@ import { resolveTaskTypeValue } from '../../utils/task-type-config';
 import { type LaneMode } from '../lib/lanes';
 import { useSchema } from './schema/SchemaProvider.tsx';
 import type { FieldValue as RegistryFieldValue } from '../../schema/field-registry.ts';
+import TaskFilterDock from './schema/TaskFilterDock.tsx';
+import { useSharedFilterParams } from './schema/useSharedFilterParams.ts';
 
 interface BoardPageProps {
 	onEditTask: (task: Task) => void;
@@ -50,33 +51,19 @@ export default function BoardPage({
 	availableProjects,
 }: BoardPageProps) {
 	const { schema } = useSchema();
-	const [searchParams, setSearchParams] = useSearchParams();
-	const schemaFilterKeys = schema.ui.board.filters.filter((key) => schema.fields[key] && !schema.fields[key]?.hidden);
+	const [searchParams, setSearchParams] = useSharedFilterParams();
+	const schemaFilterKeys = schema.ui.task_filters.filter((key) => schema.fields[key] && !schema.fields[key]?.hidden);
 	const schemaFilters = Object.fromEntries(schemaFilterKeys.map((key) => {
 		const field = schema.fields[key];
-		const raw = searchParams.get(key) ?? (key === 'labels' ? searchParams.getAll('label').join(',') : '');
+		const raw = key === 'status' ? searchParams.getAll('status').join(',') : searchParams.get(key) ?? (key === 'labels' ? searchParams.getAll('label').join(',') : '');
 		if (!raw) return [key, null];
+		if (key === 'status') return [key, raw.split(',').map((value) => field?.values?.find((choice) => choice.toLowerCase() === value.toLowerCase()) ?? value)];
 		if (key !== 'assignee' && (field?.type === 'string-list' || field?.type === 'multi-enum' || field?.type === 'user-list')) return [key, raw.split(',').map((value) => value.trim()).filter(Boolean)];
 		if (field?.type === 'enum') return [key, field.values?.find((value) => value.toLowerCase() === raw.toLowerCase()) ?? null];
 		if (field?.type === 'number') return [key, Number(raw)];
 		if (field?.type === 'bool') return [key, raw === 'true' ? true : raw === 'false' ? false : null];
 		return [key, raw];
 	})) as Record<string, RegistryFieldValue | null>;
-	const handleSchemaFilterChange = (key: string, value: RegistryFieldValue | null) => {
-		setSearchParams((params) => {
-			params.delete(key);
-			if (key === 'labels') params.delete('label');
-			if (value !== null && value !== '' && (!Array.isArray(value) || value.length > 0)) params.set(key, Array.isArray(value) ? value.join(',') : String(value));
-			return params;
-		}, { replace: true });
-	};
-	const handleSchemaFiltersClear = () => {
-		setSearchParams((params) => {
-			for (const key of schemaFilterKeys) params.delete(key);
-			params.delete('label');
-			return params;
-		}, { replace: true });
-	};
 	useEffect(() => {
 		if (isLoading) return;
 		const corrections = schemaFilterKeys.flatMap((key) => {
@@ -103,7 +90,7 @@ export default function BoardPage({
 	useEffect(() => {
 		const storedLane = typeof window !== 'undefined' ? window.localStorage.getItem(laneStorageKey) : null;
 		const paramLane = searchParams.get('lane');
-		const paramMilestone = searchParams.get('milestone');
+		const paramMilestone = schema.ui.task_filters.includes('milestone') ? searchParams.get('milestone') : null;
 		const parseLane = (value: string | null): LaneMode | null => {
 			if (value === 'milestone') return 'milestone';
 			if (value === 'none') return 'none';
@@ -137,7 +124,6 @@ export default function BoardPage({
 
 	const handleLaneChange = (mode: LaneMode) => {
 		setLaneMode(mode);
-		setMilestoneFilter(null); // Clear milestone filter when switching lane modes
 		if (typeof window !== 'undefined') {
 			window.localStorage.setItem(laneStorageKey, mode);
 		}
@@ -146,41 +132,6 @@ export default function BoardPage({
 				params.delete('lane');
 			} else {
 				params.set('lane', mode);
-			}
-			params.delete('milestone'); // Clear milestone param when switching
-			return params;
-		}, { replace: true });
-	};
-
-	const handleFiltersChange = (filters: { assignee: string; labels: string[]; priority: string; taskType: string; project: string }) => {
-		setSearchParams(params => {
-			if (filters.assignee) {
-				params.set('assignee', filters.assignee);
-			} else {
-				params.delete('assignee');
-			}
-			params.delete('label');
-			params.delete('labels');
-			for (const label of filters.labels) {
-				const normalized = label.trim();
-				if (normalized) {
-					params.append('label', normalized);
-				}
-			}
-			if (filters.priority) {
-				params.set('priority', filters.priority);
-			} else {
-				params.delete('priority');
-			}
-			if (filters.taskType) {
-				params.set('type', filters.taskType);
-			} else {
-				params.delete('type');
-			}
-			if (filters.project) {
-				params.set('project', filters.project);
-			} else {
-				params.delete('project');
 			}
 			return params;
 		}, { replace: true });
@@ -262,10 +213,10 @@ export default function BoardPage({
 				availableTypes={availableTypes}
 				filterProject={filterProject}
 				schemaFilters={schemaFilters}
-				onSchemaFilterChange={handleSchemaFilterChange}
-				onSchemaFiltersClear={handleSchemaFiltersClear}
+				filterDock={<TaskFilterDock tasks={tasks} milestones={milestoneEntities} availableLabels={availableLabels} />}
+				filterExcludedStatuses={schema.ui.task_filters.includes('exclude_status') ? [...searchParams.getAll('excludeStatus'), ...searchParams.getAll('excludeStatuses').flatMap((value) => value.split(','))] : []}
+				filterOverdue={schema.ui.task_filters.includes('overdue') && searchParams.get('overdue') === '1'}
 				availableProjects={availableProjects}
-				onFiltersChange={handleFiltersChange}
 				hideEmptyColumns={hideEmptyColumns}
 				dateFormat={dateFormat}
 			/>

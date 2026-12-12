@@ -96,9 +96,9 @@ export const SECTION_ATTRIBUTES = new Set(["kind", "title", "description", "lang
 export const USER_ATTRIBUTES = new Set(["handle", "name", "initials", "default"]);
 /** Settings each view accepts under `ui`, by their current names; validateUi also maps the older names. */
 export const UI_ATTRIBUTES = {
-	board: ["card_fields", "card_id_field", "filters", "user_display"],
-	task_list: ["frozen_columns", "columns", "filters", "user_display"],
-	statistics: ["filters"],
+	task_filters: [],
+	board: ["card_fields", "card_id_field", "user_display"],
+	task_list: ["frozen_columns", "columns", "user_display"],
 	milestone_tasks: ["columns", "user_display"],
 	task_detail: ["field_order", "field_sections", "header"],
 } as const;
@@ -521,10 +521,58 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	const source = record(value);
 	if (!source) issues.push({ key: "ui", message: "Expected a mapping" });
 	if (source)
-		addUnknownAttributes(source, new Set([...Object.keys(UI_ATTRIBUTES), "milestones", "detail"]), "ui", issues);
+		addUnknownAttributes(
+			source,
+			new Set([...Object.keys(UI_ATTRIBUTES), "statistics", "milestones", "detail"]),
+			"ui",
+			issues,
+		);
 	const board = record(source?.board);
 	const taskList = record(source?.task_list);
-	const statistics = source?.statistics === undefined ? null : record(source.statistics);
+	const statistics = record(source?.statistics);
+	const legacyFilters = [board?.filters, taskList?.filters, statistics?.filters];
+	if (source?.task_filters !== undefined && legacyFilters.some((value) => value !== undefined))
+		issues.push({ key: "ui.task_filters", message: "Use task_filters or per-view filters, not both" });
+	const rawFilters =
+		source?.task_filters ??
+		(legacyFilters.some((value) => value !== undefined)
+			? [
+					...new Set(
+						legacyFilters.flatMap((value, index) =>
+							value === undefined
+								? []
+								: validateArea(
+										{ filters: value },
+										index === 0 ? "ui.board" : index === 1 ? "ui.task_list" : "ui.statistics",
+										"filters",
+										fields,
+										issues,
+										true,
+									),
+						),
+					),
+				]
+			: undefined);
+	let taskFilters: string[] = [];
+	if (!stringArray(rawFilters)) issues.push({ key: "ui.task_filters", message: "Expected a list of field keys" });
+	else {
+		taskFilters = rawFilters;
+		if (new Set(rawFilters).size !== rawFilters.length)
+			issues.push({ key: "ui.task_filters", message: "Field keys must not repeat" });
+		validateArea(
+			{ task_filters: rawFilters.filter((key) => key !== "exclude_status" && key !== "overdue") },
+			"ui",
+			"task_filters",
+			fields,
+			issues,
+			true,
+		);
+		if (
+			rawFilters.includes("overdue") &&
+			!Object.values(fields).some((field) => field.type === "date" && field.overdue_when)
+		)
+			issues.push({ key: "ui.task_filters", message: "Overdue requires a date field with overdue_when" });
+	}
 	const milestoneTasks = record(source?.milestone_tasks ?? source?.milestones);
 	const taskDetail = record(source?.task_detail ?? source?.detail);
 	const pick = (area: Record<string, unknown> | null, current: string, former: string, path: string): unknown => {
@@ -537,9 +585,9 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	if (source?.task_detail !== undefined && source.detail !== undefined)
 		issues.push({ key: "ui.task_detail", message: "Use either task_detail or detail, not both" });
 	for (const [name, area, attributes] of [
-		["board", board, [...UI_ATTRIBUTES.board, "card", "card_id"]],
-		["task_list", taskList, UI_ATTRIBUTES.task_list],
-		["statistics", statistics, UI_ATTRIBUTES.statistics],
+		["board", board, [...UI_ATTRIBUTES.board, "card", "card_id", "filters"]],
+		["task_list", taskList, [...UI_ATTRIBUTES.task_list, "filters"]],
+		["statistics", statistics, ["filters"]],
 		[
 			"milestone_tasks",
 			milestoneTasks,
@@ -609,6 +657,7 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	validateReference(cardId, "ui.board.card_id_field");
 	const header = validateHeader(taskDetail?.header, fields, issues, validateReference);
 	return {
+		task_filters: taskFilters,
 		board: {
 			card_fields: validateArea(
 				{ card_fields: pick(board, "card_fields", "card", "ui.board") },
@@ -618,19 +667,12 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 				issues,
 			),
 			...(typeof cardId === "string" ? { card_id_field: cardId } : {}),
-			filters: validateArea(board, "ui.board", "filters", fields, issues, true),
 			...userDisplay(board, "ui.board"),
 		},
 		task_list: {
 			frozen_columns: frozenColumns,
 			columns: taskListColumns,
-			filters: validateArea(taskList, "ui.task_list", "filters", fields, issues, true),
 			...userDisplay(taskList, "ui.task_list"),
-		},
-		statistics: {
-			filters: statistics
-				? validateArea(statistics, "ui.statistics", "filters", fields, issues, true)
-				: ["project", "assignee"].filter((key) => fields[key] && !fields[key].hidden),
 		},
 		milestone_tasks: {
 			columns: validateArea(

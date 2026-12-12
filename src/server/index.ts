@@ -2382,11 +2382,12 @@ export class BacklogServer {
 			const tasks = corpus.identityIndex?.getTasks(true) ?? corpus.activeTasks;
 			const priorities = schema.fields.priority?.values ?? [];
 			const expressions = new URL(req.url).searchParams.getAll("where");
+			const overdueOnly = new URL(req.url).searchParams.get("overdue") === "1";
+			const registry = new FieldRegistry(schema);
 			let filteredTasks = tasks;
 			let filteredDrafts = drafts;
 			if (expressions.length) {
 				try {
-					const registry = new FieldRegistry(schema);
 					const conditions = expressions.map((expression) => registry.parseCondition(expression));
 					filteredTasks = tasks.filter((task) => conditions.every((condition) => registry.matches(task, condition)));
 					filteredDrafts = drafts.filter((draft) =>
@@ -2395,6 +2396,10 @@ export class BacklogServer {
 				} catch (error) {
 					return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
 				}
+			}
+			if (overdueOnly) {
+				filteredTasks = filteredTasks.filter((task) => registry.overdueFields(task).length > 0);
+				filteredDrafts = filteredDrafts.filter((draft) => registry.overdueFields(draft).length > 0);
 			}
 
 			// Calculate statistics using the exact same function as CLI

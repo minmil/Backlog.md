@@ -149,17 +149,39 @@ describe("task schema", () => {
 	});
 
 	test("filters reject non-filterable types", () => {
-		expect(getDefaultTaskSchema().ui.board.filters).toContain("priority");
-		expect(getDefaultTaskSchema().ui.statistics.filters).toEqual(["assignee", "type", "priority"]);
-		expect(() => parseTaskSchema(altered("filters: [assignee,", "filters: [title,"))).toThrow(/cannot be filtered/);
-		expect(() => parseTaskSchema(altered("filters: [assignee, type, priority]", "filters: [title]"))).toThrow(
+		expect(getDefaultTaskSchema().ui.task_filters).toEqual([
+			"status",
+			"exclude_status",
+			"assignee",
+			"labels",
+			"type",
+			"priority",
+			"milestone",
+		]);
+		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [title,"))).toThrow(
 			/cannot be filtered/,
 		);
-		expect(
-			parseTaskSchema(
-				getDefaultTaskSchemaText().replace("  statistics:\n    filters: [assignee, type, priority]\n", ""),
-			).ui.statistics.filters,
-		).toEqual(["assignee"]);
+		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [missing,"))).toThrow(
+			/Unknown field missing/,
+		);
+		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [status, status,"))).toThrow(
+			/must not repeat/,
+		);
+		expect(() => parseTaskSchema(altered("exclude_status,", "overdue,"))).toThrow(/Overdue requires a date field/);
+	});
+
+	test("combines older per-view filter lists when the shared list is absent", () => {
+		const legacy = getDefaultTaskSchemaText()
+			.replace("  task_filters: [status, exclude_status, assignee, labels, type, priority, milestone]\n", "")
+			.replace(
+				"    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]",
+				"    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]\n    filters: [assignee, type]",
+			)
+			.replace(
+				"    columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]",
+				"    columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]\n    filters: [status, assignee]",
+			);
+		expect(parseTaskSchema(legacy).ui.task_filters).toEqual(["assignee", "type", "status"]);
 	});
 
 	test("translations require declared compatible sources", () => {

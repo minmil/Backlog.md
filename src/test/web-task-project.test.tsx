@@ -295,7 +295,7 @@ describe("Web board project filter", () => {
 		if (availableProjects?.length) {
 			schema.fields.project!.values = availableProjects;
 			schema.fields.project!.hidden = false;
-			schema.ui.board.filters.push("project");
+			schema.ui.task_filters.push("project");
 			schema.ui.board.card_fields.push("project");
 		}
 		activeRoot = createRoot(container);
@@ -324,14 +324,14 @@ describe("Web board project filter", () => {
 
 	it("omits the project filter select when no projects are configured", () => {
 		const container = renderBoardPage(undefined, undefined);
-		expect(container.querySelector("select[aria-label='Filter board by project']")).toBeNull();
+		expect(container.querySelector("select[aria-label='Filter tasks by project']")).toBeNull();
 	});
 
 	it("filters board cards by project and updates the URL", async () => {
 		const container = renderBoardPage(undefined, ["Web", "API"]);
 
 		const projectSelect = container.querySelector(
-			"select[aria-label='Filter board by project']",
+			"select[aria-label='Filter tasks by project']",
 		) as HTMLSelectElement | null;
 		expect(projectSelect).toBeTruthy();
 		expect(Array.from(projectSelect?.options ?? []).map((option) => option.textContent)).toEqual([
@@ -354,7 +354,7 @@ describe("Web board project filter", () => {
 		await waitFor(() => new URLSearchParams(window.location.search).get("project") === null);
 
 		const projectSelect = container.querySelector(
-			"select[aria-label='Filter board by project']",
+			"select[aria-label='Filter tasks by project']",
 		) as HTMLSelectElement | null;
 		expect(projectSelect?.value).toBe("");
 		const text = container.textContent ?? "";

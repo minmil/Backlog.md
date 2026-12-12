@@ -2,18 +2,16 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type Milestone, type Task } from '../../types';
 import { apiClient, type ReorderTaskPayload } from '../lib/api';
 import { buildLanes, DEFAULT_LANE_KEY, groupTasksByLaneAndStatus, type LaneMode, sortTasksForStatus } from '../lib/lanes';
-import { collectAvailableLabels, labelsToLower } from '../../utils/label-filter';
+import { labelsToLower } from '../../utils/label-filter';
 import { collectArchivedMilestoneKeys, milestoneKey } from '../utils/milestones';
 import { getTerminalStatus, isTerminalStatus } from '../../utils/terminal-status';
-import { getPriorityOptions, normalizePriorityValue } from '../../utils/priority-config';
+import { normalizePriorityValue } from '../../utils/priority-config';
 import { getProjectValues, matchesProjectFilter } from '../../utils/project-config';
 import { getTaskTypeValues, matchesTaskTypeFilter } from '../../utils/task-type-config';
 import { resolveTaskById } from '../../utils/task-id';
 import TaskColumn from './TaskColumn';
 import { BoardLoadingSkeleton } from './BoardLoadingSkeleton';
 import CleanupModal from './CleanupModal';
-import LabelFilterDropdown from './LabelFilterDropdown';
-import FieldFilter from './schema/FieldFilter.tsx';
 import SelectControl from './SelectControl.tsx';
 import SegmentedControl from './SegmentedControl.tsx';
 import { useSchema } from './schema/SchemaProvider.tsx';
@@ -49,8 +47,11 @@ interface BoardProps {
   availableProjects?: string[];
   onFiltersChange?: (filters: { assignee: string; labels: string[]; priority: string; taskType: string; project: string }) => void;
   schemaFilters?: Record<string, RegistryFieldValue | null>;
+  filterExcludedStatuses?: string[];
+  filterOverdue?: boolean;
   onSchemaFilterChange?: (key: string, value: RegistryFieldValue | null) => void;
   onSchemaFiltersClear?: () => void;
+  filterDock?: React.ReactNode;
   hideEmptyColumns?: boolean;
   dateFormat?: string;
 }
@@ -69,7 +70,6 @@ const Board: React.FC<BoardProps> = ({
   isLoading,
   loadingMessage,
   loadError,
-  availableLabels,
   milestoneEntities,
   archivedMilestones,
   laneMode,
@@ -83,10 +83,10 @@ const Board: React.FC<BoardProps> = ({
   availableTypes,
   filterProject = '',
   availableProjects,
-  onFiltersChange,
   schemaFilters,
-  onSchemaFilterChange,
-  onSchemaFiltersClear,
+  filterExcludedStatuses = [],
+  filterOverdue = false,
+  filterDock,
   hideEmptyColumns = false,
   dateFormat,
 }) => {
@@ -103,7 +103,6 @@ const Board: React.FC<BoardProps> = ({
   }, [tasks, statuses]);
   const { schema, registry } = useSchema();
   const milestoneTerms = milestoneTerminology(schema);
-  const schemaFilterKeys = schema.ui.board.filters.filter((key) => schema.fields[key] && !schema.fields[key]?.hidden);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
@@ -120,10 +119,6 @@ const Board: React.FC<BoardProps> = ({
   const [cleanupSuccessMessage, setCleanupSuccessMessage] = useState<string | null>(null);
   const [collapsedLanes, setCollapsedLanes] = useState<Record<string, boolean>>({});
   const terminalStatus = getTerminalStatus(statuses);
-  const priorityOptions = useMemo(
-    () => [{ label: 'All priorities', value: '' }, ...getPriorityOptions(availablePriorities)],
-    [availablePriorities]
-  );
   const typeOptions = useMemo(() => getTaskTypeValues(availableTypes), [availableTypes]);
   const projectOptions = useMemo(() => getProjectValues(availableProjects), [availableProjects]);
   const archivedMilestoneIds = useMemo(
@@ -263,27 +258,12 @@ const Board: React.FC<BoardProps> = ({
   const canonicalMilestoneFilter = canonicalizeMilestone(milestoneFilter);
 
   // Collect unique assignees and labels from all tasks for filter dropdowns
-  const uniqueAssignees = useMemo(() => {
-    const seen = new Set<string>();
-    for (const task of tasks) {
-      for (const a of task.assignee) {
-        if (a.trim()) seen.add(a.trim());
-      }
-    }
-    return Array.from(seen).sort((a, b) => a.localeCompare(b));
-  }, [tasks]);
-
-  const uniqueLabels = useMemo(
-    () => collectAvailableLabels(tasks, availableLabels),
-    [tasks, availableLabels]
-  );
-
   const normalizedFilterLabels = useMemo(
     () => filterLabels.map(label => label.trim()).filter(label => label.length > 0),
     [filterLabels]
   );
 
-  const hasActiveFilters = schemaFilters ? Object.values(schemaFilters).some((value) => value !== null && value !== '' && (!Array.isArray(value) || value.length > 0)) :
+  const hasActiveFilters = schemaFilters ? filterOverdue || filterExcludedStatuses.length > 0 || Object.values(schemaFilters).some((value) => value !== null && value !== '' && (!Array.isArray(value) || value.length > 0)) :
     filterAssignee !== '' ||
     normalizedFilterLabels.length > 0 ||
     filterPriority !== '' ||
@@ -294,20 +274,24 @@ const Board: React.FC<BoardProps> = ({
   const filteredTasks = useMemo(() => {
     let result = tasks;
     if (milestoneFilter) {
-      result = result.filter(task => canonicalizeMilestone(task.milestone) === canonicalMilestoneFilter);
+		result = result.filter(task => milestoneFilter === '__none' ? !task.milestone : canonicalizeMilestone(task.milestone) === canonicalMilestoneFilter);
     }
     if (schemaFilters) {
       for (const [key, wanted] of Object.entries(schemaFilters)) {
+        if (key === 'milestone') continue; // The canonicalized milestone filter above handles aliases and no milestone.
         if (wanted === null || wanted === '' || (Array.isArray(wanted) && wanted.length === 0)) continue;
         result = result.filter((task) => {
           const supplied = (task as Task & { fields?: Record<string, RegistryFieldValue> }).fields;
           const actual = supplied?.[key] ?? registry.getField(task, key);
+          if (key === 'milestone' && wanted === '__none') return !actual;
           if (wanted === '__unassigned__') return !Array.isArray(actual) || actual.length === 0;
-          if (Array.isArray(wanted)) return Array.isArray(actual) && wanted.some((item) => actual.some((entry) => entry.toLowerCase() === item.toLowerCase()));
+          if (Array.isArray(wanted)) return wanted.some((item) => Array.isArray(actual) ? actual.some((entry) => entry.toLowerCase() === item.toLowerCase()) : String(actual ?? '').toLowerCase() === item.toLowerCase());
           if (Array.isArray(actual)) return actual.some((item) => item.toLowerCase() === String(wanted).toLowerCase());
           return String(actual ?? '').toLowerCase() === String(wanted).toLowerCase();
         });
       }
+		if (filterExcludedStatuses.length) result = result.filter((task) => !filterExcludedStatuses.some((status) => status.toLowerCase() === task.status.toLowerCase()));
+		if (filterOverdue) result = result.filter((task) => registry.overdueFields(task).length > 0);
       return result;
     }
     if (filterAssignee === '__unassigned__') {
@@ -330,7 +314,7 @@ const Board: React.FC<BoardProps> = ({
       result = result.filter(task => matchesProjectFilter(task.project, filterProject));
     }
     return result;
-  }, [tasks, milestoneFilter, canonicalMilestoneFilter, milestoneAliasToCanonical, filterAssignee, normalizedFilterLabels, filterPriority, filterType, filterProject, schemaFilters, registry]);
+  }, [tasks, milestoneFilter, canonicalMilestoneFilter, milestoneAliasToCanonical, filterAssignee, normalizedFilterLabels, filterPriority, filterType, filterProject, schemaFilters, filterExcludedStatuses, filterOverdue, registry]);
 
   // Handle highlighting a task (opening its edit popup)
   useEffect(() => {
@@ -762,76 +746,7 @@ const Board: React.FC<BoardProps> = ({
                 },
               ]}
             />
-            {onSchemaFilterChange && schemaFilters ? <div className="flex flex-wrap items-center gap-3" aria-label="Board filters">
-              {schemaFilterKeys.map((key) => <FieldFilter key={key} fieldKey={key} value={schemaFilters[key]} onChange={(value) => onSchemaFilterChange(key, value)} options={key === 'assignee' ? uniqueAssignees : key === 'labels' ? uniqueLabels : undefined} milestones={milestoneEntities} tasks={tasks} />)}
-              {hasActiveFilters && <button type="button" onClick={onSchemaFiltersClear} className={BOARD_FILTER_BUTTON_CLASS}>Clear filters</button>}
-            </div> : onFiltersChange && (
-              <div className="flex flex-wrap items-center gap-3" aria-label="Board filters">
-                <SelectControl
-                  aria-label="Filter board by assignee"
-                  value={filterAssignee}
-                  onChange={e => onFiltersChange({ assignee: e.target.value, labels: normalizedFilterLabels, priority: filterPriority, taskType: filterType, project: filterProject })}
-                >
-                  <option value="">All assignees</option>
-                  <option value="__unassigned__">Unassigned</option>
-                  {uniqueAssignees.map(a => (
-                    <option key={a} value={a}>{a}</option>
-                  ))}
-                </SelectControl>
-
-                <LabelFilterDropdown
-                  availableLabels={uniqueLabels}
-                  selectedLabels={normalizedFilterLabels}
-                  onChange={labels => onFiltersChange({ assignee: filterAssignee, labels, priority: filterPriority, taskType: filterType, project: filterProject })}
-                  menuId="board-labels-filter-menu"
-                  className="min-w-[200px]"
-                />
-
-                <SelectControl
-                  aria-label="Filter board by type"
-                  value={filterType}
-                  onChange={e => onFiltersChange({ assignee: filterAssignee, labels: normalizedFilterLabels, priority: filterPriority, taskType: e.target.value, project: filterProject })}
-                >
-                  <option value="">All types</option>
-                  {typeOptions.map(type => (
-                    <option key={type} value={type}>{type}</option>
-                  ))}
-                </SelectControl>
-
-                {projectOptions.length > 0 && (
-                  <SelectControl
-                    aria-label="Filter board by project"
-                    value={filterProject}
-                    onChange={e => onFiltersChange({ assignee: filterAssignee, labels: normalizedFilterLabels, priority: filterPriority, taskType: filterType, project: e.target.value })}
-                  >
-                    <option value="">All projects</option>
-                    {projectOptions.map(project => (
-                      <option key={project} value={project}>{project}</option>
-                    ))}
-                  </SelectControl>
-                )}
-
-                <SelectControl
-                  aria-label="Filter board by priority"
-                  value={filterPriority}
-                  onChange={e => onFiltersChange({ assignee: filterAssignee, labels: normalizedFilterLabels, priority: e.target.value, taskType: filterType, project: filterProject })}
-                >
-                  {priorityOptions.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </SelectControl>
-
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={() => onFiltersChange({ assignee: '', labels: [], priority: '', taskType: '', project: '' })}
-                    className={BOARD_FILTER_BUTTON_CLASS}
-                  >
-                    Clear filters
-                  </button>
-                )}
-              </div>
-            )}
+            {filterDock}
         </div>
       </div>
 

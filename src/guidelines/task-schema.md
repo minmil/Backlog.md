@@ -11,7 +11,7 @@
 5. List the people under `users` with exactly one `default`, or leave `users: []` to accept any handle.
 6. Declare the body `sections`: free text, checklists, dated updates, and the automatic history.
 7. Choose what each view shows under `ui`.
-8. Run `backlog schema validate`. Each problem is printed as `key: message`, for example `ui.board.filters: Unknown field side`. Fix it and run the command again until it prints that the schema and stored tasks are valid. Then run `backlog schema` to read the result back.
+8. Run `backlog schema validate`. Each problem is printed as `key: message`, for example `ui.task_filters: Unknown field side`. Fix it and run the command again until it prints that the schema and stored tasks are valid. Then run `backlog schema` to read the result back.
 
 ### Top level
 
@@ -188,13 +188,16 @@ Sections are the parts of a task's body, in display order. Section IDs match `^[
 
 Each setting below lists field keys. Every listed field must be declared and not hidden, and may appear only once in a list. Filters only accept the filterable types.
 
+`task_filters` is one ordered list for the filter dock on Kanban, All Tasks, and Statistics. Selections carry between those views and survive a browser reload. Releases, drafts, task details, and document and decision views do not apply these filters. The dock always shows a Reset filters button. In addition to declared filterable fields, `exclude_status` adds an exclusion selector and `overdue` adds a checkbox when at least one date field defines `overdue_when`.
+
+For an older schema without `task_filters`, the browser combines `board.filters`, `task_list.filters`, and `statistics.filters` in that order, removing duplicates. Move those entries into `ui.task_filters` when updating the schema; do not keep both forms.
+
 #### `board`
 
 | Setting | Required | Purpose |
 | --- | --- | --- |
 | `card_fields` | yes | Fields on each card. Cards group pills, lists, and footer values, and keep the listed order within each group. The task ID and title are always shown, so do not list `id` or `title`. |
 | `card_id_field` | no | A visible `sequence` field shown beside the task ID. |
-| `filters` | yes | The filter controls above the board. |
 | `user_display` | no | `name` (default) or `initials`: how cards show people. |
 
 #### `task_list`
@@ -205,18 +208,9 @@ The All Tasks table.
 | --- | --- | --- |
 | `frozen_columns` | no | Leading columns that stay in place while the table scrolls sideways. With this set, the table shows exactly the listed columns. |
 | `columns` | yes | The other columns, in order. A field goes in `frozen_columns` or `columns`, never both. Without `frozen_columns`, `id` and `title` are added at the front if neither is listed. |
-| `filters` | yes | The table's filter controls. |
 | `user_display` | no | `name` (default) or `initials`. |
 
 People can resize columns in the browser; widths are kept per browser, not in the schema.
-
-#### `statistics`
-
-The whole `statistics` block is optional. Without it, the Statistics filters are `project` and `assignee`, when those fields are visible.
-
-| Setting | Required | Purpose |
-| --- | --- | --- |
-| `filters` | yes | Fields that narrow every Statistics metric. |
 
 #### `milestone_tasks`
 
@@ -305,17 +299,14 @@ sections:
   history: {kind: history, title: History}
 
 ui:
+  task_filters: [status, exclude_status, project, type, assignee, priority, client_facing, overdue]
   board:
     card_id_field: client_ref
     card_fields: [type, project, priority, due_date, assignee]
-    filters: [assignee, project, type, priority, client_facing]
   task_list:
     frozen_columns: [id, title]
     columns: [client_ref, status, project, type, priority, assignee, due_date, estimate_hours, go_live, outcome]
-    filters: [status, project, type, assignee, due_date]
     user_display: initials
-  statistics:
-    filters: [project, assignee, type]
   milestone_tasks:
     columns: [client_ref, title, status, assignee]
   task_detail:

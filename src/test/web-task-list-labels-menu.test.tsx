@@ -3,8 +3,11 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
+import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import type { Task } from "../types/index.ts";
 import TaskList from "../web/components/TaskList.tsx";
+import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
+import { SnapshotModeProvider } from "../web/contexts/SnapshotModeContext.tsx";
 import {
 	ORDER_FIXTURE_ORDERS,
 	ORDER_FIXTURE_PRIORITIES,
@@ -85,10 +88,15 @@ const renderTaskList = (
 	const renderedTasks = options.tasks ?? tasks;
 	const renderedStatuses = options.availableStatuses ?? ["To Do", "In Progress", "Done"];
 	const renderedLabels = options.availableLabels ?? ["bug", "docs"];
+	const schema = structuredClone(getDefaultTaskSchema());
+	if (schema.fields.status && renderedStatuses.length) schema.fields.status.values = renderedStatuses;
+	if (schema.fields.priority && options.availablePriorities) schema.fields.priority.values = options.availablePriorities.map((value) => value.toLowerCase());
 	activeRoot = createRoot(container as HTMLElement);
 	act(() => {
 		activeRoot?.render(
 			<MemoryRouter initialEntries={initialEntries}>
+				<SnapshotModeProvider>
+				<SchemaProvider initialSchema={schema}>
 				<TaskList
 					tasks={renderedTasks}
 					availableStatuses={renderedStatuses}
@@ -100,6 +108,8 @@ const renderTaskList = (
 					onEditTask={() => {}}
 					onNewTask={() => {}}
 				/>
+				</SchemaProvider>
+				</SnapshotModeProvider>
 				<LocationSearch />
 			</MemoryRouter>,
 		);
@@ -134,29 +144,29 @@ const waitFor = async (predicate: () => boolean) => {
 };
 
 const getLabelsButton = (container: HTMLElement): HTMLButtonElement => {
-	const button = container.querySelector("button[aria-controls='task-list-labels-menu']");
+	const button = container.querySelector("button[aria-controls='task-filter-labels']");
 	expect(button).toBeTruthy();
 	return button as HTMLButtonElement;
 };
 
 const getStatusButton = (container: HTMLElement): HTMLButtonElement => {
-	const button = container.querySelector("button[aria-controls='task-list-status-menu']");
+	const button = container.querySelector("button[aria-controls='task-filter-status']");
 	expect(button).toBeTruthy();
 	return button as HTMLButtonElement;
 };
 
 const getExcludeStatusButton = (container: HTMLElement): HTMLButtonElement => {
-	const button = container.querySelector("button[aria-controls='task-list-exclude-status-menu']");
+	const button = container.querySelector("button[aria-controls='task-filter-exclude_status']");
 	expect(button).toBeTruthy();
 	return button as HTMLButtonElement;
 };
 
 const selectStatus = async (container: HTMLElement, status: string) => {
-	const menu = container.querySelector("#task-list-status-menu");
+	const menu = container.querySelector("#task-filter-status");
 	if (!menu) {
 		await clickElement(getStatusButton(container));
 	}
-	const statusLabel = Array.from(container.querySelectorAll("#task-list-status-menu label")).find(
+	const statusLabel = Array.from(container.querySelectorAll("#task-filter-status label")).find(
 		(label) => label.textContent?.trim() === status,
 	);
 	const checkbox = statusLabel?.querySelector("input");
@@ -165,7 +175,7 @@ const selectStatus = async (container: HTMLElement, status: string) => {
 };
 
 const getLabelOptions = (container: HTMLElement): string[] =>
-	Array.from(container.querySelectorAll("#task-list-labels-menu label span")).map(
+	Array.from(container.querySelectorAll("#task-filter-labels label span")).map(
 		(element) => element.textContent?.trim() ?? "",
 	);
 
@@ -328,7 +338,7 @@ describe("TaskList labels filter menu", () => {
 
 		await clickElement(labelsButton);
 
-		const labelsMenu = container.querySelector("#task-list-labels-menu");
+		const labelsMenu = container.querySelector("#task-filter-labels");
 		const stickyHeader = container.querySelector("div.sticky");
 
 		expect(labelsMenu).toBeTruthy();
@@ -370,7 +380,7 @@ describe("TaskList labels filter menu", () => {
 		await clickElement(clearButton as HTMLButtonElement);
 
 		expect(labelsButton.textContent).toContain("All");
-		expect(container.querySelector("#task-list-labels-menu")).toBeNull();
+		expect(container.querySelector("#task-filter-labels")).toBeNull();
 	});
 
 	it("preserves legacy single-status URLs and sends one search status", async () => {
@@ -494,7 +504,7 @@ describe("TaskList labels filter menu", () => {
 		await waitFor(() => fetchCalls.length === 1 && getRenderedTaskIds(container).length === 2);
 
 		const clearFiltersButton = Array.from(container.querySelectorAll("button")).find(
-			(button) => button.textContent?.trim() === "Clear filters",
+			(button) => button.textContent?.trim() === "Reset filters",
 		);
 		expect(clearFiltersButton).toBeTruthy();
 		await clickElement(clearFiltersButton as HTMLButtonElement);
@@ -537,7 +547,7 @@ describe("TaskList labels filter menu", () => {
 		const excludeStatusButton = getExcludeStatusButton(container);
 
 		await clickElement(excludeStatusButton);
-		const doneLabel = Array.from(container.querySelectorAll("#task-list-exclude-status-menu label")).find((label) =>
+		const doneLabel = Array.from(container.querySelectorAll("#task-filter-exclude_status label")).find((label) =>
 			label.textContent?.includes("Done"),
 		);
 		const doneCheckbox = doneLabel?.querySelector("input");
@@ -558,7 +568,7 @@ describe("TaskList labels filter menu", () => {
 
 		await clickElement(excludeStatusButton);
 
-		const menu = container.querySelector("#task-list-exclude-status-menu");
+		const menu = container.querySelector("#task-filter-exclude_status");
 		expect(menu).toBeTruthy();
 		expect(menu?.textContent).toContain("To Do");
 		expect(menu?.textContent).toContain("In Progress");

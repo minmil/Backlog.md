@@ -6,10 +6,10 @@ import { formatPriorityLabel } from '../../utils/priority-config';
 import { isTerminalStatus } from '../../utils/terminal-status';
 import LoadingSpinner from './LoadingSpinner';
 import StoredDate from './StoredDate';
-import FieldFilter from './schema/FieldFilter.tsx';
 import { useSchema } from './schema/SchemaProvider.tsx';
-import type { FieldValue } from '../../schema/field-registry.ts';
 import TaskDisplayTitle from './schema/TaskDisplayTitle.tsx';
+import TaskFilterDock from './schema/TaskFilterDock.tsx';
+import { useSharedFilterParams } from './schema/useSharedFilterParams.ts';
 
 interface StatisticsData extends Omit<TaskStatistics, 'statusCounts' | 'priorityCounts' | 'outcomeCounts'> {
 	statusCounts: Record<string, number>;
@@ -34,24 +34,21 @@ const Statistics: React.FC<StatisticsProps> = ({
 	dateFormat,
 	milestones,
 }) => {
-	const { schema, registry } = useSchema();
-	const filterKeys = schema.ui.statistics.filters;
-	const optionsFor = (key: string): string[] | undefined => {
-		if (schema.fields[key]?.values?.length || key === 'assignee') return undefined;
-		const values = (tasks ?? []).flatMap((task) => {
-			const value = registry.getField(task, key);
-			return Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
-		});
-		return [...new Set(values)].sort((a, b) => a.localeCompare(b));
-	};
-	const [filterValues, setFilterValues] = useState<Record<string, FieldValue | null>>({});
+	const { schema } = useSchema();
+	const [filterParams] = useSharedFilterParams();
+	const filterKeys = schema.ui.task_filters;
 	const where = filterKeys.flatMap((key) => {
-		const value = filterValues[key];
-		if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length)) return [];
-		if (value === '__unassigned__') return [`${key}=`];
-		return [`${key}=${Array.isArray(value) ? value.join('|') : String(value)}`];
+		if (key === 'overdue') return [];
+		const values = key === 'status' ? filterParams.getAll('status') : key === 'exclude_status' ? [...filterParams.getAll('excludeStatus'), ...filterParams.getAll('excludeStatuses')] : key === 'labels' ? [...filterParams.getAll('label'), ...filterParams.getAll('labels')] : [filterParams.get(key)];
+		const selected = values.flatMap((value) => value?.split(',') ?? []).filter(Boolean);
+		if (!selected.length) return [];
+		if (key === 'exclude_status') return [`status!=${selected.join('|')}`];
+		if (key === 'assignee' && selected.includes('__unassigned__')) return ['assignee='];
+		if (key === 'milestone' && selected.includes('__none')) return ['milestone='];
+		return [`${key}=${selected.join('|')}`];
 	});
-	const whereKey = JSON.stringify(where);
+	const overdueOnly = filterKeys.includes('overdue') && filterParams.get('overdue') === '1';
+	const whereKey = JSON.stringify({ where, overdueOnly });
 	const [statistics, setStatistics] = useState<StatisticsData | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -94,7 +91,8 @@ const Statistics: React.FC<StatisticsProps> = ({
 				}, 800); // 800ms so users can actually read each message
 
 				// Fetch data (this happens in parallel with message cycling)
-				const data = await apiClient.fetchStatistics(JSON.parse(whereKey) as string[]);
+				const filters = JSON.parse(whereKey) as { where: string[]; overdueOnly: boolean };
+				const data = await apiClient.fetchStatistics(filters.where, filters.overdueOnly);
 				
 				// Stop the message cycling once data arrives
 				if (messageInterval) {
@@ -286,10 +284,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 					Overview of your project's task metrics and activity
 				</p>
 			</div>
-			{filterKeys.length > 0 ? <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800" aria-label="Statistics filters">
-				{filterKeys.map((key) => <FieldFilter key={key} context="statistics" fieldKey={key} value={filterValues[key]} options={optionsFor(key)} milestones={milestones} tasks={tasks} onChange={(value) => setFilterValues((current) => ({ ...current, [key]: value }))} />)}
-				{where.length > 0 ? <button type="button" onClick={() => setFilterValues({})} className="text-sm text-blue-600 hover:underline dark:text-blue-400">Clear filters</button> : null}
-			</div> : null}
+			<TaskFilterDock tasks={tasks ?? []} milestones={milestones} />
 
 			{/* Key Metrics Cards */}
 			<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
