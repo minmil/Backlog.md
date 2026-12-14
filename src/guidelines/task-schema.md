@@ -173,7 +173,7 @@ Sections are the parts of a task's body, in display order. Section IDs match `^[
 | `markdown` | Free text. A section with the ID `description` is what `-d` / `--description` writes. |
 | `checklist` | Items that can be checked off, such as acceptance criteria. |
 | `update` | Dated updates written by people. Declare at most one. |
-| `history` | The automatic record of creation and of changes to fields with `track_changes`. Declare at most one. |
+| `history` | The automatic record of creation and of changes to fields or checklists with `track_changes: true`. Declare at most one. |
 | `log` | The older name for `update`. In a schema without a `history` section, a `log` section also receives the tracked changes. |
 
 | Attribute | Required | Purpose |
@@ -183,6 +183,9 @@ Sections are the parts of a task's body, in display order. Section IDs match `^[
 | `description` | no | Help text, printed by `backlog schema`. |
 | `lang`, `translation_of` | no | As for fields; a translation must have the same kind. |
 | `required` | no | `true` or `false`. Accepted, but not enforced yet. |
+| `track_changes` | no | On a checklist, record its previous and new state in History. Omit it or set `false` to leave checklist edits out of History. |
+
+Browser task-detail edits save immediately. History keeps one net change for each open detail session: reversing a tracked change before closing the detail removes it from that entry. Opening another task or reopening the detail starts a new entry. CLI edits record their tracked changes per command.
 
 ### `ui`
 

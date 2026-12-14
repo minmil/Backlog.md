@@ -170,6 +170,8 @@ export interface TaskCreateInput {
 
 export interface TaskUpdateInput {
 	actingUser?: string;
+	/** Groups saved edits from one open task detail into a net History change. */
+	historyGroup?: string;
 	setSections?: Record<string, string>;
 	appendSections?: Record<string, string[]>;
 	addSectionItems?: Record<string, string[]>;

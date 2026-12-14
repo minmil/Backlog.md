@@ -7,12 +7,18 @@ export interface ChecklistItem {
 	checked: boolean;
 }
 
+export type HistoryChange =
+	| { kind: "field"; key: string; before: unknown; after: unknown }
+	| { kind: "checklist"; key: string; before: ChecklistItem[]; after: ChecklistItem[] };
+
 export interface LogEntry {
 	author: string;
 	date: string;
 	createdAt: string;
 	auto?: boolean;
 	event?: "created" | "updated";
+	group?: string;
+	changes?: HistoryChange[];
 	body: string;
 }
 
@@ -132,6 +138,16 @@ function parseChecklist(value: string): ChecklistItem[] {
 }
 
 function parseLog(value: string): LogEntry[] {
+	const validChecklist = (value: unknown): value is ChecklistItem[] =>
+		Array.isArray(value) &&
+		value.every(
+			(item) =>
+				item &&
+				typeof item === "object" &&
+				Number.isInteger(item.index) &&
+				typeof item.text === "string" &&
+				typeof item.checked === "boolean",
+		);
 	const lines = value.split(/\r?\n/);
 	const entries: LogEntry[] = [];
 	let index = 0;
@@ -151,12 +167,34 @@ function parseLog(value: string): LogEntry[] {
 		if (lines[index] !== "---") break;
 		index++;
 		if (headers.author && headers.date && headers.created) {
+			let changes: HistoryChange[] | undefined;
+			if (headers.changes) {
+				try {
+					const parsed: unknown = JSON.parse(headers.changes);
+					if (
+						Array.isArray(parsed) &&
+						parsed.every(
+							(change) =>
+								change &&
+								typeof change === "object" &&
+								(change.kind === "field" || change.kind === "checklist") &&
+								typeof change.key === "string" &&
+								"before" in change &&
+								"after" in change &&
+								(change.kind !== "checklist" || (validChecklist(change.before) && validChecklist(change.after))),
+						)
+					)
+						changes = parsed as HistoryChange[];
+				} catch {}
+			}
 			entries.push({
 				author: headers.author,
 				date: headers.date,
 				createdAt: headers.created,
 				...(headers.auto === "true" && { auto: true }),
 				...(headers.event === "created" || headers.event === "updated" ? { event: headers.event } : {}),
+				...(headers.group && { group: headers.group }),
+				...(changes && { changes }),
 				body: body.join("\n").replace(/^\n|\n$/g, ""),
 			});
 		}
@@ -310,7 +348,7 @@ export function logAppend(
 export function historyAppend(
 	parsed: ParsedSections,
 	id: string,
-	input: { event: "created" | "updated"; body: string; author?: string },
+	input: { event: "created" | "updated"; body: string; author?: string; group?: string; changes?: HistoryChange[] },
 	schema: TaskSchema,
 	now = new Date(),
 ): void {
@@ -322,6 +360,8 @@ export function historyAppend(
 		createdAt: timestamp,
 		auto: true,
 		event: input.event,
+		...(input.group && { group: input.group }),
+		...(input.changes && { changes: input.changes }),
 		body: input.body,
 	});
 }
@@ -341,6 +381,8 @@ function sectionText(value: SectionValue, kind: string): string {
 				`created: ${entry.createdAt}`,
 				...(entry.auto ? ["auto: true"] : []),
 				...(entry.event ? [`event: ${entry.event}`] : []),
+				...(entry.group ? [`group: ${entry.group}`] : []),
+				...(entry.changes ? [`changes: ${JSON.stringify(entry.changes)}`] : []),
 				"---",
 				entry.body,
 				"---",

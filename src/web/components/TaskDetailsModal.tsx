@@ -230,6 +230,10 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const modeRef = useRef(mode);
   const previousTaskId = useRef(task?.id ?? "");
   const previousIsOpen = useRef(isOpen);
+	const historyGroupRef = useRef<{ taskId: string; value: string } | null>(null);
+	if (!isOpen || !task) historyGroupRef.current = null;
+	else if (historyGroupRef.current?.taskId !== task.id)
+		historyGroupRef.current = { taskId: task.id, value: globalThis.crypto.randomUUID() };
   const formBaselineRef = useRef<TaskDetailsFormState | null>(null);
   const activeDemotionRequest = useRef<{ identity: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -664,6 +668,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
         }
         if (Object.keys(fieldChanges).length || Object.keys(markdownChanges).length || checklistChanges.length) {
           await apiClient.patchSchemaTask(task.id, {
+            history_group: historyGroupRef.current?.value,
             ...(Object.keys(fieldChanges).length ? { fields: fieldChanges } : {}),
             ...(Object.keys(markdownChanges).length ? { sections: markdownChanges } : {}),
             ...(checklistChanges.length ? { checklist: checklistChanges } : {}),
@@ -733,7 +738,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
 		setSchemaSections((current) => ({ ...current, [section]: (current[section] as ChecklistItem[]).map((item) => item.index === index ? { ...item, checked } : item) }));
 		let saved: Task;
 		try {
-			saved = await apiClient.patchSchemaTask(task.id, { checklist: [{ section, op: checked ? "check" : "uncheck", index }] });
+			saved = await apiClient.patchSchemaTask(task.id, { history_group: historyGroupRef.current?.value, checklist: [{ section, op: checked ? "check" : "uncheck", index }] });
 		} catch (failure) {
 			if (previousTaskId.current === task.id) {
 				setSchemaSections((current) => ({ ...current, [section]: previous }));
@@ -762,7 +767,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
 		checklistBusyRef.current = true;
 		setChecklistBusy(true);
 		try {
-			await apiClient.patchSchemaTask(task.id, { checklist: [{ section, op: "add", text: text.trim() }] });
+			await apiClient.patchSchemaTask(task.id, { history_group: historyGroupRef.current?.value, checklist: [{ section, op: "add", text: text.trim() }] });
 			await onSaved?.();
 		} catch (failure) {
 			setSchemaSections((current) => ({ ...current, [section]: previous ?? [] }));

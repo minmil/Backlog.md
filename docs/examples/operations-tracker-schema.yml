@@ -40,7 +40,7 @@ fields:
 sections:
   description: {kind: markdown, title: Description, lang: en}
   description_ja: {kind: markdown, title: Description (JA), lang: ja, translation_of: description}
-  acceptance: {kind: checklist, title: Acceptance Criteria}
+  acceptance: {kind: checklist, title: Acceptance Criteria, track_changes: true}
   updates: {kind: update, title: Updates}
   history: {kind: history, title: History}
 

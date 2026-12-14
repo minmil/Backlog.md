@@ -107,7 +107,9 @@ describe("schema task modal", () => {
 		expect(releaseBox?.disabled).toBe(false);
 		await act(async () => { acceptanceBox?.click(); });
 		await act(async () => { releaseBox?.click(); });
-		expect(patches).toEqual([
+		expect(patches[0]?.history_group).toMatch(/^[a-f0-9-]{36}$/);
+		expect(patches[1]?.history_group).toBe(patches[0]?.history_group);
+		expect(patches.map(({ history_group: _group, ...patch }) => patch)).toEqual([
 			{ checklist: [{ section: "acceptance", op: "check", index: 1 }] },
 			{ checklist: [{ section: "release_items", op: "uncheck", index: 1 }] },
 		]);
@@ -273,7 +275,8 @@ describe("schema task modal", () => {
 		await act(async () => {
 			container.querySelector<HTMLButtonElement>('button[title="Save"]')?.click();
 		});
-		expect(patches).toEqual([{ fields: { side: "Seller" } }]);
+		expect(patches[0]?.history_group).toMatch(/^[a-f0-9-]{36}$/);
+		expect(patches.map(({ history_group: _group, ...patch }) => patch)).toEqual([{ fields: { side: "Seller" } }]);
 	});
 
 	it("preserves dirty schema fields while applying clean same-task refresh values", async () => {
@@ -319,7 +322,8 @@ describe("schema task modal", () => {
 		const section = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent?.startsWith("Acceptance Criteria"));
 		await act(async () => { Array.from(section?.querySelectorAll("button") ?? []).find((button) => button.textContent === "Add")?.click(); });
 		await act(async () => { container.querySelector<HTMLButtonElement>('button[title="Save"]')?.click(); });
-		expect(patches).toEqual([{ checklist: [{ section: "acceptance", op: "replace", items: [{ index: 1, text: "Ready for review", checked: false }] }] }]);
+		expect(patches[0]?.history_group).toMatch(/^[a-f0-9-]{36}$/);
+		expect(patches.map(({ history_group: _group, ...patch }) => patch)).toEqual([{ checklist: [{ section: "acceptance", op: "replace", items: [{ index: 1, text: "Ready for review", checked: false }] }] }]);
 	});
 
 	it("posts a human update with the selected author and date", async () => {
@@ -357,7 +361,7 @@ describe("schema task modal", () => {
 		expect(updates?.textContent).toContain("Business update");
 		expect(updates?.textContent).not.toContain("Status: To Do");
 		const history = container.querySelector('[aria-label="History"]');
-		expect(history?.textContent).toContain("1 field");
+		expect(history?.textContent).toContain("1 change");
 		expect(history?.textContent).toContain("Status: To Do");
 	});
 

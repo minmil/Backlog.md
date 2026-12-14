@@ -19,17 +19,20 @@ import { FrontmatterReferenceError, parseFrontmatter } from "../markdown/frontma
 import { extractSection, parseTask } from "../markdown/parser.ts";
 import {
 	appendMarkdown,
+	type ChecklistItem,
 	checklistAdd,
 	checklistCheck,
 	checklistRemove,
 	checklistReplace,
 	checklistUncheck,
+	type HistoryChange,
 	historyAppend,
+	type LogEntry,
 	logAppend,
 	parseSections,
 	setMarkdown,
 } from "../markdown/sections.ts";
-import { FieldRegistry } from "../schema/field-registry.ts";
+import { FieldRegistry, type FieldValue } from "../schema/field-registry.ts";
 import { nextSequenceReference, parseSequenceReference } from "../schema/sequence.ts";
 import {
 	type AcceptanceCriterion,
@@ -331,6 +334,38 @@ function hasUpdatedDateRelevantChanges(originalTask: Task | null, nextTask: Task
 		JSON.stringify(buildUpdatedDateComparableTask(originalTask)) !==
 		JSON.stringify(buildUpdatedDateComparableTask(nextTask))
 	);
+}
+
+function historyChangeLines(changes: HistoryChange[], registry: FieldRegistry): string[] {
+	const displayField = (key: string, value: unknown) =>
+		value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)
+			? "∅"
+			: String(registry.format(key, value as FieldValue, "plain"))
+					.replaceAll("\r", "\\r")
+					.replaceAll("\n", "\\n");
+	const displayChecklist = (items: ChecklistItem[]) =>
+		items.map((item) => `${item.checked ? "[x]" : "[ ]"} ${item.text}`).join("; ") || "∅";
+	return changes.flatMap((change) => {
+		if (change.kind === "field") {
+			const label = registry.schema.fields[change.key]?.label ?? change.key;
+			return [`${label}: ${displayField(change.key, change.before)} → ${displayField(change.key, change.after)}`];
+		}
+		const label = registry.schema.sections[change.key]?.title ?? change.key;
+		if (
+			change.before.length === change.after.length &&
+			change.before.every((item, index) => item.text === change.after[index]?.text)
+		) {
+			return change.after.flatMap((item, index) => {
+				const previous = change.before[index];
+				return previous && previous.checked !== item.checked
+					? [
+							`${label}: "${item.text}": ${previous.checked ? "checked" : "unchecked"} → ${item.checked ? "checked" : "unchecked"}`,
+						]
+					: [];
+			});
+		}
+		return [`${label}: ${displayChecklist(change.before)} → ${displayChecklist(change.after)}`];
+	});
 }
 
 function normalizeDocumentTypeInput(type: unknown): DocumentType | undefined {
@@ -2492,7 +2527,8 @@ export class Core {
 	 * Write a task that lives on the board. The check is made against the stored record, not the
 	 * object the caller holds, so an archived task cannot be written through this method either.
 	 */
-	async updateTask(task: Task, autoCommit?: boolean, actingUser?: string): Promise<string> {
+	async updateTask(task: Task, autoCommit?: boolean, actingUser?: string, historyGroup?: string): Promise<string> {
+		if (historyGroup && !/^[A-Za-z0-9-]{1,64}$/.test(historyGroup)) throw new Error("Invalid History group ID");
 		normalizeAssignee(task);
 		const write = async () => {
 			// The stored record also tells whether the status changed, for the status callback.
@@ -2508,48 +2544,69 @@ export class Core {
 				const historyId = Object.entries(schema.sections).find(([, section]) => section.kind === "history")?.[0];
 				if (historyId && originalTask) {
 					const registry = new FieldRegistry(schema);
-					const changes = Object.entries(schema.fields).flatMap(([key, field]) => {
+					const changes: HistoryChange[] = Object.entries(schema.fields).flatMap(([key, field]): HistoryChange[] => {
 						if (!field.track_changes) return [];
 						const previous = registry.getField(originalTask, key);
 						const next = registry.getField(task, key);
 						if (JSON.stringify(previous) === JSON.stringify(next)) return [];
-						const display = (value: typeof next) =>
-							value === undefined || value === "" || (Array.isArray(value) && value.length === 0)
-								? "∅"
-								: String(registry.format(key, value, "plain"));
-						return [`${field.label ?? key}: ${display(previous)} → ${display(next)}`];
+						return [{ kind: "field", key, before: previous ?? null, after: next ?? null }];
 					});
 					for (const [key, section] of Object.entries(schema.sections)) {
-						if (section.kind !== "checklist") continue;
+						if (section.kind !== "checklist" || !section.track_changes) continue;
 						const before = originalTask.sections?.[key];
 						const after = task.sections?.[key];
 						if (!Array.isArray(before) || !Array.isArray(after)) continue;
-						for (const item of after) {
-							if (!("checked" in item)) continue;
-							const previous = before.find((candidate) => "checked" in candidate && candidate.index === item.index);
-							if (
-								!previous ||
-								!("checked" in previous) ||
-								previous.checked === item.checked ||
-								previous.text !== item.text
-							)
-								continue;
-							changes.push(`${section.title}: ${item.checked ? "checked" : "unchecked"} "${item.text}"`);
-						}
+						const beforeItems = before.filter((item): item is ChecklistItem => "checked" in item);
+						const afterItems = after.filter((item): item is ChecklistItem => "checked" in item);
+						if (JSON.stringify(beforeItems) === JSON.stringify(afterItems)) continue;
+						changes.push({ kind: "checklist", key, before: beforeItems, after: afterItems });
 					}
-					const sections = task.sections ?? parseSections(task.rawContent ?? "", schema).sections;
-					historyAppend(
-						{ sections, other: task.other ?? "", source: task.rawContent ?? "" },
-						historyId,
-						{
-							event: "updated",
-							body: changes.join("\n") || "Task updated",
-							author: actingUser,
-						},
-						schema,
-						now,
-					);
-					task.sections = sections;
+					if (changes.length) {
+						const sections = task.sections ?? parseSections(task.rawContent ?? "", schema).sections;
+						const history = sections[historyId] as LogEntry[];
+						const last = history.at(-1);
+						if (
+							historyGroup &&
+							last?.event === "updated" &&
+							last.group === historyGroup &&
+							last.author === (actingUser || "System") &&
+							last.changes
+						) {
+							const combined = new Map(last.changes.map((change) => [`${change.kind}:${change.key}`, change]));
+							for (const change of changes) {
+								const id = `${change.kind}:${change.key}`;
+								const previous = combined.get(id);
+								if (change.kind === "checklist")
+									combined.set(id, {
+										...change,
+										before: previous?.kind === "checklist" ? previous.before : change.before,
+									});
+								else combined.set(id, { ...change, before: previous ? previous.before : change.before });
+							}
+							const net = [...combined.values()].filter(
+								(change) => JSON.stringify(change.before) !== JSON.stringify(change.after),
+							);
+							if (net.length) {
+								last.changes = net;
+								last.body = historyChangeLines(net, registry).join("\n");
+								last.createdAt = formatUtcTimestamp(now);
+								last.date = last.createdAt.slice(0, 10);
+							} else history.pop();
+						} else
+							historyAppend(
+								{ sections, other: task.other ?? "", source: task.rawContent ?? "" },
+								historyId,
+								{
+									event: "updated",
+									body: historyChangeLines(changes, registry).join("\n"),
+									author: actingUser,
+									...(historyGroup && { group: historyGroup, changes }),
+								},
+								schema,
+								now,
+							);
+						task.sections = sections;
+					}
 				}
 			} else if (originalTask?.updatedDate) {
 				task.updatedDate = originalTask.updatedDate;
@@ -3045,7 +3102,7 @@ export class Core {
 				return current;
 			}
 
-			await this.updateTask(current, autoCommit, input.actingUser);
+			await this.updateTask(current, autoCommit, input.actingUser, input.historyGroup);
 			return current;
 		});
 	}

@@ -66,6 +66,8 @@ export interface SchemaSection {
 	lang?: string;
 	translation_of?: string;
 	required?: boolean;
+	/** Record old and new checklist states in automatic History. */
+	track_changes?: boolean;
 }
 
 export interface TaskDetailFieldSection {

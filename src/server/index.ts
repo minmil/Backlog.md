@@ -1398,6 +1398,11 @@ export class BacklogServer {
 			const payload = payloadObject(await req.json(), "task");
 			const registry = new FieldRegistry(this.core.filesystem.taskSchema);
 			const update: TaskUpdateInput = {};
+			if (payload.history_group !== undefined) {
+				if (typeof payload.history_group !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(payload.history_group))
+					throw new SchemaApiError("history_group", "Expected an opaque group ID up to 64 characters.");
+				update.historyGroup = payload.history_group;
+			}
 			if (payload.fields !== undefined) {
 				const fields = payloadObject(payload.fields, "fields");
 				update.schemaFields = {};

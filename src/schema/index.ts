@@ -92,7 +92,15 @@ export const FIELD_ATTRIBUTES = new Set([
 	"pad",
 	"assign_when",
 ]);
-export const SECTION_ATTRIBUTES = new Set(["kind", "title", "description", "lang", "translation_of", "required"]);
+export const SECTION_ATTRIBUTES = new Set([
+	"kind",
+	"title",
+	"description",
+	"lang",
+	"translation_of",
+	"required",
+	"track_changes",
+]);
 export const USER_ATTRIBUTES = new Set(["handle", "name", "initials", "default"]);
 /** Settings each view accepts under `ui`, by their current names; validateUi also maps the older names. */
 export const UI_ATTRIBUTES = {
@@ -427,6 +435,12 @@ function validateSections(value: unknown, issues: SchemaIssue[]): Record<string,
 			issues.push({ key: `sections.${key}.title`, message: "Expected a nonempty title" });
 		if (item.required !== undefined && typeof item.required !== "boolean")
 			issues.push({ key: `sections.${key}.required`, message: "Expected true or false" });
+		if (item.track_changes !== undefined) {
+			if (typeof item.track_changes !== "boolean")
+				issues.push({ key: `sections.${key}.track_changes`, message: "Expected true or false" });
+			else if (item.kind !== "checklist")
+				issues.push({ key: `sections.${key}.track_changes`, message: "Only checklists can track changes" });
+		}
 		if (item.description !== undefined && typeof item.description !== "string")
 			issues.push({ key: `sections.${key}.description`, message: "Expected text" });
 		sections[key] = item as unknown as SchemaSection;

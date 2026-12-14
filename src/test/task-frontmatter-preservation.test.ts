@@ -133,7 +133,7 @@ describe("task and draft unknown frontmatter", () => {
 			])
 				expect(metadata).not.toHaveProperty(key);
 			expect(parseTask(saved).rawContent).toStartWith(BODY.trim());
-			if (command === "task") expect(parseTask(saved).rawContent).toContain("## History");
+			if (command === "task") expect(parseTask(saved).rawContent).not.toContain("## History");
 			const before = await stat(path, { bigint: true });
 			await $`bun ${CLI_PATH} ${command} edit ${id} --label changed`.cwd(root).quiet();
 			expect(await Bun.file(path).text()).toBe(saved);

@@ -40,6 +40,21 @@ describe("task schema", () => {
 		expect(parseTaskSchema(example).fields.tech_action?.track_changes).toBe(true);
 	});
 
+	test("checklist History tracking is opt-in and type checked", () => {
+		expect(getDefaultTaskSchema().sections.acceptance?.track_changes).toBeUndefined();
+		const tracked = altered(
+			"acceptance: {kind: checklist, title: Acceptance Criteria}",
+			"acceptance: {kind: checklist, title: Acceptance Criteria, track_changes: true}",
+		);
+		expect(parseTaskSchema(tracked).sections.acceptance?.track_changes).toBe(true);
+		expect(() => parseTaskSchema(tracked.replace("track_changes: true", "track_changes: yes"))).toThrow(
+			/sections.acceptance.track_changes/,
+		);
+		expect(() => parseTaskSchema(tracked.replace("kind: checklist", "kind: update"))).toThrow(
+			/sections.acceptance.track_changes/,
+		);
+	});
+
 	test("core fields may retain attributes but cannot be removed", () => {
 		expect(parseTaskSchema(altered("label: Assignee", "label: Owner")).fields.assignee?.label).toBe("Owner");
 		expect(() =>

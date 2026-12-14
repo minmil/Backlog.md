@@ -245,6 +245,9 @@ describe("schema section engine", () => {
 		createdDirectories.push(path);
 		const core = new Core(path);
 		await initializeFilesystemTestProject(core, "Checklist history");
+		await updateTestTaskSchema(core.filesystem, (schema) => {
+			if (schema.sections.acceptance) schema.sections.acceptance.track_changes = true;
+		});
 		const created = await core.createTaskFromInput({ title: "Checklist task" }, false);
 		await core.updateTaskFromInput(created.task.id, { addSectionItems: { acceptance: ["Ready for release"] } }, false);
 		await core.updateTaskFromInput(created.task.id, { checkSectionItems: { acceptance: [1] } }, false);
@@ -253,8 +256,52 @@ describe("schema section engine", () => {
 		if (!Array.isArray(history)) throw new Error("Missing task history");
 		expect(history.at(-1)).toMatchObject({
 			event: "updated",
-			body: 'Acceptance Criteria: checked "Ready for release"',
+			body: 'Acceptance Criteria: "Ready for release": unchecked → checked',
 		});
+	});
+
+	it("omits History events for untracked field and checklist edits", async () => {
+		const path = createUniqueTestDir("schema-sections-untracked-history");
+		createdDirectories.push(path);
+		const core = new Core(path);
+		await initializeFilesystemTestProject(core, "Untracked history");
+		const created = await core.createTaskFromInput({ title: "Untracked task" }, false);
+		await core.updateTaskFromInput(created.task.id, { addSectionItems: { acceptance: ["Ready"] } }, false);
+		await core.updateTaskFromInput(created.task.id, { checkSectionItems: { acceptance: [1] } }, false);
+		await core.updateTaskFromInput(created.task.id, { schemaFields: { status: "In Progress" } }, false);
+		const reloaded = await core.filesystem.loadTask(created.task.id);
+		expect(reloaded?.sections?.history).toMatchObject([{ event: "created", body: "Task created" }]);
+		expect(reloaded?.sections?.acceptance).toMatchObject([{ checked: true }]);
+	});
+
+	it("keeps only the net tracked change from one editing group", async () => {
+		const path = createUniqueTestDir("schema-sections-net-history");
+		createdDirectories.push(path);
+		const core = new Core(path);
+		await initializeFilesystemTestProject(core, "Net history");
+		await updateTestTaskSchema(core.filesystem, (schema) => {
+			if (schema.sections.acceptance) schema.sections.acceptance.track_changes = true;
+			schema.fields.side = { type: "enum", values: ["Client", "Us"], label: "Side", track_changes: true };
+		});
+		const created = await core.createTaskFromInput({ title: "Net task" }, false);
+		await core.updateTaskFromInput(created.task.id, { addSectionItems: { acceptance: ["Ready"] } }, false);
+		const before = await core.filesystem.loadTask(created.task.id);
+		const baselineCount = (before?.sections?.history as LogEntry[] | undefined)?.length ?? 0;
+		await core.updateTaskFromInput(
+			created.task.id,
+			{ checkSectionItems: { acceptance: [1] }, schemaFields: { side: "Client" }, historyGroup: "test-session" },
+			false,
+		);
+		await core.updateTaskFromInput(
+			created.task.id,
+			{ uncheckSectionItems: { acceptance: [1] }, schemaFields: { side: "Us" }, historyGroup: "test-session" },
+			false,
+		);
+		const reloaded = await core.filesystem.loadTask(created.task.id);
+		const history = reloaded?.sections?.history as LogEntry[];
+		expect(history).toHaveLength(baselineCount + 1);
+		expect(history.at(-1)?.body).toBe("Side: ∅ → Us");
+		expect(reloaded?.sections?.acceptance).toMatchObject([{ checked: false }]);
 	});
 
 	it("records tracked fields on create with the acting user", async () => {

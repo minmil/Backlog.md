@@ -511,7 +511,7 @@ describe("CLI Integration", () => {
 			expect(updatedTask?.labels).toEqual(["yaml", "test"]);
 			expect(updatedTask?.dependencies).toEqual(["task-1"]);
 			expect(updatedTask?.rawContent).toStartWith("Testing YAML preservation");
-			expect(updatedTask?.rawContent).toContain("## History");
+			expect(updatedTask?.rawContent).toBe("Testing YAML preservation");
 		});
 	});
 });

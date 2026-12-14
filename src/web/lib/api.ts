@@ -83,6 +83,7 @@ export type TaskUpdateRequest = Omit<Partial<Task>, "milestone" | "dueDate" | "p
 
 export interface SchemaTaskWrite {
 	title?: string;
+	history_group?: string;
 	fields?: Record<string, FieldValue | null>;
 	sections?: Record<string, string>;
 	checklist?: Array<{
