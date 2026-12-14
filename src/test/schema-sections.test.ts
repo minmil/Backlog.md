@@ -240,6 +240,23 @@ describe("schema section engine", () => {
 		expect(reloaded?.other).toContain("Side: ∅ → Client");
 	});
 
+	it("records the changed checklist item in History", async () => {
+		const path = createUniqueTestDir("schema-sections-checklist-history");
+		createdDirectories.push(path);
+		const core = new Core(path);
+		await initializeFilesystemTestProject(core, "Checklist history");
+		const created = await core.createTaskFromInput({ title: "Checklist task" }, false);
+		await core.updateTaskFromInput(created.task.id, { addSectionItems: { acceptance: ["Ready for release"] } }, false);
+		await core.updateTaskFromInput(created.task.id, { checkSectionItems: { acceptance: [1] } }, false);
+		const reloaded = await core.filesystem.loadTask(created.task.id);
+		const history = reloaded?.sections?.history;
+		if (!Array.isArray(history)) throw new Error("Missing task history");
+		expect(history.at(-1)).toMatchObject({
+			event: "updated",
+			body: 'Acceptance Criteria: checked "Ready for release"',
+		});
+	});
+
 	it("records tracked fields on create with the acting user", async () => {
 		const path = createUniqueTestDir("schema-sections-create-tracked");
 		createdDirectories.push(path);

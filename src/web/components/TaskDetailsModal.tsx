@@ -28,6 +28,7 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   onSaved?: () => Promise<void> | void; // refresh callback
+  onChecklistSaved?: (task: Task) => Promise<void> | void;
   onSubmit?: (taskData: SchemaTaskWrite) => Promise<void>; // For creating new tasks
   onArchive?: () => Promise<void> | void; // For archiving tasks
   onDependencyCleanup?: (taskId: string, cleanedTaskIds: string[]) => void; // Reports records that lost a reference
@@ -186,6 +187,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
   isOpen,
   onClose,
   onSaved,
+  onChecklistSaved,
   onSubmit,
   onArchive,
   onDependencyCleanup,
@@ -729,8 +731,9 @@ export const TaskDetailsModal: React.FC<Props> = ({
 		setChecklistBusy(true);
 		setError(null);
 		setSchemaSections((current) => ({ ...current, [section]: (current[section] as ChecklistItem[]).map((item) => item.index === index ? { ...item, checked } : item) }));
+		let saved: Task;
 		try {
-			await apiClient.patchSchemaTask(task.id, { checklist: [{ section, op: checked ? "check" : "uncheck", index }] });
+			saved = await apiClient.patchSchemaTask(task.id, { checklist: [{ section, op: checked ? "check" : "uncheck", index }] });
 		} catch (failure) {
 			if (previousTaskId.current === task.id) {
 				setSchemaSections((current) => ({ ...current, [section]: previous }));
@@ -742,7 +745,8 @@ export const TaskDetailsModal: React.FC<Props> = ({
 			setChecklistBusy(false);
 		}
 		try {
-			if (onSaved) await onSaved();
+			if (onChecklistSaved) await onChecklistSaved(saved);
+			else if (onSaved) await onSaved();
 		} catch (failure) {
 			if (previousTaskId.current === task.id) setError(`Checklist saved, but refresh failed: ${failure instanceof Error ? failure.message : String(failure)}`);
 		}

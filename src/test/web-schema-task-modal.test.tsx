@@ -360,4 +360,45 @@ describe("schema task modal", () => {
 		expect(history?.textContent).toContain("1 field");
 		expect(history?.textContent).toContain("Status: To Do");
 	});
+
+	it("groups automatic changes from one minute into one History count", async () => {
+		const container = setupDom();
+		const schema = structuredClone(getDefaultTaskSchema());
+		const task = {
+			id: "TASK-5", title: "History grouping", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25",
+			sections: { history: [
+				{ author: "System", date: "2026-11-15", createdAt: "2026-11-15T01:23:10Z", auto: true, event: "updated", body: "Release items: checked #1" },
+				{ author: "System", date: "2026-11-15", createdAt: "2026-11-15T01:23:40Z", auto: true, event: "updated", body: "Release items: checked #2" },
+				{ author: "System", date: "2026-11-15", createdAt: "2026-11-15T01:24:00Z", auto: true, event: "updated", body: "Status: To Do → Done" },
+			] },
+		} as Task;
+		root = createRoot(container);
+		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} /></SchemaProvider></ThemeProvider>); });
+		const history = container.querySelector('[aria-label="History"]');
+		expect(history?.querySelectorAll("details")).toHaveLength(2);
+		expect(history?.querySelector("details:last-of-type summary")?.textContent).toContain("2 changes");
+		expect(history?.textContent).toContain("Release items: checked #1");
+		expect(history?.textContent).toContain("Release items: checked #2");
+		expect(history?.querySelector("summary")?.textContent).not.toContain("System");
+	});
+
+	it("passes a saved checklist task to its focused update callback", async () => {
+		const container = setupDom();
+		const schema = structuredClone(getDefaultTaskSchema());
+		const task = {
+			id: "TASK-6", title: "Checklist", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-10-25",
+			sections: { acceptance: [{ index: 1, text: "Ready", checked: false }], history: [] },
+		} as Task;
+		const saved = { ...task, sections: { ...task.sections, acceptance: [{ index: 1, text: "Ready", checked: true }] } } as Task;
+		const focused: Task[] = [];
+		let fullRefreshes = 0;
+		apiClient.patchSchemaTask = async () => saved;
+		root = createRoot(container);
+		await act(async () => { root?.render(<ThemeProvider><SchemaProvider initialSchema={schema}><TaskDetailsModal task={task} isOpen onClose={() => {}} onSaved={() => { fullRefreshes++; }} onChecklistSaved={(value) => { focused.push(value); }} /></SchemaProvider></ThemeProvider>); });
+		const acceptance = Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent?.startsWith("Acceptance Criteria"));
+		const checkbox = acceptance?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+		await act(async () => { checkbox?.click(); });
+		expect(focused).toEqual([saved]);
+		expect(fullRefreshes).toBe(0);
+	});
 });

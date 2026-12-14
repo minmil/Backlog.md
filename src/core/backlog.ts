@@ -2073,7 +2073,11 @@ export class Core {
 		const sequences = Object.entries(schema.fields).filter(([, field]) => field.type === "sequence");
 		if (!sequences.length) return;
 		const registry = new FieldRegistry(schema);
-		const corpus = (await Promise.all([this.fs.listTasks(), this.fs.listDrafts(), this.fs.listArchivedTasks()])).flat();
+		let corpus: Task[] | undefined;
+		const records = async () => {
+			corpus ??= (await Promise.all([this.fs.listTasks(), this.fs.listDrafts(), this.fs.listArchivedTasks()])).flat();
+			return corpus;
+		};
 		for (const [key, definition] of sequences) {
 			const previous = original ? registry.getField(original, key) : undefined;
 			const current = registry.getField(task, key);
@@ -2094,14 +2098,14 @@ export class Core {
 						throw new Error(
 							`Task field "${key}" must use the prefix for ${definition.scope}: ${prefix ?? "set the scope first"}`,
 						);
-					if (corpus.some((record) => registry.getField(record, key) === current))
+					if ((await records()).some((record) => registry.getField(record, key) === current))
 						throw new Error(`Task field "${key}" value ${current} is already used`);
 				}
 				continue;
 			}
 			if (!prefix || (definition.assign_when && !registry.conditionMatches(task, definition.assign_when))) continue;
 			let highest = 0n;
-			for (const record of corpus) {
+			for (const record of await records()) {
 				const parsed = parseSequenceReference(registry.getField(record, key), definition);
 				if (parsed?.prefix === prefix && parsed.number > highest) highest = parsed.number;
 			}
@@ -2515,6 +2519,24 @@ export class Core {
 								: String(registry.format(key, value, "plain"));
 						return [`${field.label ?? key}: ${display(previous)} → ${display(next)}`];
 					});
+					for (const [key, section] of Object.entries(schema.sections)) {
+						if (section.kind !== "checklist") continue;
+						const before = originalTask.sections?.[key];
+						const after = task.sections?.[key];
+						if (!Array.isArray(before) || !Array.isArray(after)) continue;
+						for (const item of after) {
+							if (!("checked" in item)) continue;
+							const previous = before.find((candidate) => "checked" in candidate && candidate.index === item.index);
+							if (
+								!previous ||
+								!("checked" in previous) ||
+								previous.checked === item.checked ||
+								previous.text !== item.text
+							)
+								continue;
+							changes.push(`${section.title}: ${item.checked ? "checked" : "unchecked"} "${item.text}"`);
+						}
+					}
 					const sections = task.sections ?? parseSections(task.rawContent ?? "", schema).sections;
 					historyAppend(
 						{ sections, other: task.other ?? "", source: task.rawContent ?? "" },
