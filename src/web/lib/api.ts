@@ -83,6 +83,7 @@ export type TaskUpdateRequest = Omit<Partial<Task>, "milestone" | "dueDate" | "p
 
 export interface SchemaTaskWrite {
 	title?: string;
+	history_group?: string;
 	fields?: Record<string, FieldValue | null>;
 	sections?: Record<string, string>;
 	checklist?: Array<{
@@ -693,7 +694,10 @@ export class ApiClient {
 		return response.json();
 	}
 
-	async fetchStatistics(where: string[] = []): Promise<
+	async fetchStatistics(
+		where: string[] = [],
+		overdueOnly = false,
+	): Promise<
 		Omit<TaskStatistics, "statusCounts" | "priorityCounts" | "outcomeCounts"> & {
 			statusCounts: Record<string, number>;
 			priorityCounts: Record<string, number>;
@@ -702,6 +706,7 @@ export class ApiClient {
 	> {
 		const query = new URLSearchParams();
 		for (const condition of where) query.append("where", condition);
+		if (overdueOnly) query.set("overdue", "1");
 		return this.fetchJson<
 			Omit<TaskStatistics, "statusCounts" | "priorityCounts" | "outcomeCounts"> & {
 				statusCounts: Record<string, number>;

@@ -232,12 +232,23 @@ export class SnapshotBackend {
 			}
 			if (path === "/api/search" && method === "GET") return response(this.search(url.searchParams));
 			if (path === "/api/statistics" && method === "GET") {
+				const registry = new FieldRegistry(this.snapshot.schema);
+				let conditions: ReturnType<FieldRegistry["parseCondition"]>[];
+				try {
+					conditions = url.searchParams.getAll("where").map((expression) => registry.parseCondition(expression));
+				} catch (error) {
+					return response({ error: error instanceof Error ? error.message : String(error) }, 400);
+				}
+				const matches = (task: Task) =>
+					conditions.every((condition) => registry.matches(task, condition)) &&
+					(url.searchParams.get("overdue") !== "1" || registry.overdueFields(task).length > 0);
+				const allTasks = this.tasks();
 				const statistics = getTaskStatistics(
-					this.tasks(),
-					this.snapshot.drafts ?? [],
+					allTasks.filter(matches),
+					(this.snapshot.drafts ?? []).filter(matches),
 					this.config().statuses,
 					this.config().priorities,
-					this.tasks(),
+					allTasks,
 					this.snapshot.schema.fields.status?.outcomes,
 				);
 				return response({

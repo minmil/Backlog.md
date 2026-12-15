@@ -1151,7 +1151,7 @@ describe("task detail routes", () => {
 		expect(container.textContent).toContain(customerTask.title);
 		expect(container.textContent).not.toContain(tasks[0]?.title ?? "");
 		expect(new URLSearchParams(window.location.search).get("type")).toBe("Customer Request");
-		const typeSelect = container.querySelector("select[aria-label='Filter board by type']") as HTMLSelectElement;
+		const typeSelect = container.querySelector("select[aria-label='Filter tasks by type']") as HTMLSelectElement;
 		expect(Array.from(typeSelect.options).map((option) => option.value)).toContain("Customer Request");
 	});
 

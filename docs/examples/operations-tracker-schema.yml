@@ -40,21 +40,18 @@ fields:
 sections:
   description: {kind: markdown, title: Description, lang: en}
   description_ja: {kind: markdown, title: Description (JA), lang: ja, translation_of: description}
-  acceptance: {kind: checklist, title: Acceptance Criteria}
+  acceptance: {kind: checklist, title: Acceptance Criteria, track_changes: true}
   updates: {kind: update, title: Updates}
   history: {kind: history, title: History}
 
 ui:
+  task_filters: [project, status, exclude_status, assignee, type, tech_action, side, client_facing, milestone, labels]
   board:
     card_id_field: client_ref
     card_fields: [type, project, priority, client_facing, side, tech_action, release_item, uat_date, prod_date, labels, created_date, updated_date, due_date, assignee]
-    filters: [assignee, labels, type, project, priority, client_facing, side, tech_action, release_item, uat_date, prod_date]
   task_list:
     frozen_columns: [id, title]
     columns: [status, type, project, priority, tech_action, release_item, raised_date, uat_date, prod_date, ordinal, labels, assignee, milestone, created_date]
-    filters: [status, priority, milestone, labels, project, type, side, tech_action, release_item, uat_date]
-  statistics:
-    filters: [project, assignee, type, client_facing, side, tech_action]
   milestone_tasks:
     columns: [id, title, status, priority]
   task_detail:

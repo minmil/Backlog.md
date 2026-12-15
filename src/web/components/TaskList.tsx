@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { apiClient } from "../lib/api";
 import type {
 	Milestone,
@@ -11,23 +10,16 @@ import { collectAvailableLabels } from "../../utils/label-filter.ts";
 import { compareTaskIds, compareTaskIdsDescending } from "../../utils/task-sorting.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
 import { collectArchivedMilestoneKeys, getMilestoneLabel, milestoneKey } from "../utils/milestones";
-import {
-	formatPriorityLabel,
-	getPriorityOptions,
-	resolvePriorityValue,
-} from "../../utils/priority-config.ts";
+import { formatPriorityLabel, resolvePriorityValue } from "../../utils/priority-config.ts";
 import type { FieldValue as RegistryFieldValue } from "../../schema/field-registry.ts";
+import TaskFilterDock from "./schema/TaskFilterDock.tsx";
+import { useSharedFilterParams } from "./schema/useSharedFilterParams.ts";
 import FieldValue from "./schema/FieldValue.tsx";
-import FieldFilter from "./schema/FieldFilter.tsx";
-import SelectControl from "./SelectControl.tsx";
-import MilestonePicker from "./schema/MilestonePicker.tsx";
 import { useSchema } from "./schema/SchemaProvider.tsx";
-import { milestoneTerminology } from "../utils/milestone-terminology.ts";
 import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
 import { FallbackLanguageCode } from "./schema/DisplayLanguageContext.tsx";
 import CleanupModal from "./CleanupModal";
 import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from "./AcceptanceCriteriaProgress";
-import LabelFilterDropdown from "./LabelFilterDropdown";
 import { SuccessToast } from "./SuccessToast";
 import { PILL_CLASS, taskFieldWidth } from "./task-table-layout.ts";
 import { ColumnResizeHandle, useColumnWidths, useSyncedHorizontalScroll } from "./task-table-controls.tsx";
@@ -70,6 +62,7 @@ function sortTasksByIdDescending(list: Task[]): Task[] {
 function getStatusFilters(searchParams: URLSearchParams): string[] {
 	return searchParams
 		.getAll("status")
+		.flatMap((status) => status.split(","))
 		.map((status) => status.trim())
 		.filter((status) => status.length > 0);
 }
@@ -115,15 +108,14 @@ const TaskList: React.FC<TaskListProps> = ({
 	isLoading = false,
 }) => {
 	const { schema, registry } = useSchema();
-	const milestoneTerms = milestoneTerminology(schema);
 	const { resolve: resolveDisplayField, title: displayTitle, showFallback, fieldValue, lang: displayLang } = useTaskDisplay();
 	const frozenColumnKeys = schema.ui.task_list.frozen_columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"));
 	const configuredColumnKeys = [...frozenColumnKeys, ...schema.ui.task_list.columns.filter((key) => schema.fields[key] && (!schema.fields[key]?.hidden || key === "id"))];
 	const columnKeys = frozenColumnKeys.length > 0 || configuredColumnKeys.includes("id") || configuredColumnKeys.includes("title")
 		? configuredColumnKeys
 		: ["id", "title", ...configuredColumnKeys];
-	const filterKeys = schema.ui.task_list.filters.filter((key) => schema.fields[key] && !schema.fields[key]?.hidden);
-	const customFilterKeys = filterKeys.filter((key) => !["status", "priority", "milestone", "labels"].includes(key));
+	const filterKeys = schema.ui.task_filters.filter((key) => key === "exclude_status" || key === "overdue" || (schema.fields[key] && !schema.fields[key]?.hidden));
+	const customFilterKeys = filterKeys.filter((key) => !["status", "exclude_status", "priority", "milestone", "labels", "overdue"].includes(key));
 	const userDisplay = schema.ui.task_list.user_display;
 	const { widths: resizedWidths, setWidth: setColumnWidth, resetWidth: resetColumnWidth } = useColumnWidths("backlog.taskList.columnWidths");
 	const columnWidths = columnKeys.map((key, index) => resizedWidths[key] ? `${resizedWidths[key]}px` : key === "id" ? "6rem" : key === "title" ? index < frozenColumnKeys.length ? `${FROZEN_TASK_TITLE_WIDTH_REM}rem` : null : taskFieldWidth(key, schema, userDisplay));
@@ -134,14 +126,15 @@ const TaskList: React.FC<TaskListProps> = ({
 	const tableMinWidth = columnWidths.every((width) => width === null || width.endsWith("rem"))
 		? `${columnWidths.reduce((total, width) => total + (width === null ? TASK_TITLE_MIN_WIDTH_REM : Number.parseFloat(width)), 0)}rem`
 		: `calc(${columnWidths.map((width) => width ?? `${TASK_TITLE_MIN_WIDTH_REM}rem`).join(" + ")})`;
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, setSearchParams] = useSharedFilterParams();
+	const hasFilter = (key: string) => filterKeys.includes(key);
 	const priorityOrder = availablePriorities?.length ? availablePriorities : (schema.fields.priority?.values ?? []);
 	const statusOptions = useMemo(
 		() => (availableStatuses.length > 0 ? availableStatuses : schema.fields.status?.values ?? [...DEFAULT_STATUSES]),
 		[availableStatuses, schema],
 	);
 	const [statusFilter, setStatusFilter] = useState<string[]>(() =>
-		normalizeStatusFilters(getStatusFilters(searchParams), statusOptions),
+		hasFilter("status") ? normalizeStatusFilters(getStatusFilters(searchParams), statusOptions) : [],
 	);
 	const initialExcludeStatusParams = useMemo(() => {
 		const statuses = [...searchParams.getAll("excludeStatus")];
@@ -149,28 +142,24 @@ const TaskList: React.FC<TaskListProps> = ({
 		if (statusesCsv) statuses.push(...statusesCsv.split(","));
 		return statuses.map((status) => status.trim()).filter((status) => status.length > 0);
 	}, []);
-	const [excludedStatusFilter, setExcludedStatusFilter] = useState<string[]>(initialExcludeStatusParams);
+	const [excludedStatusFilter, setExcludedStatusFilter] = useState<string[]>(hasFilter("exclude_status") ? initialExcludeStatusParams : []);
 	const [priorityFilter, setPriorityFilter] = useState<string>(() =>
-		isLoading ? "" : (resolvePriorityValue(searchParams.get("priority"), priorityOrder) ?? ""),
+		isLoading || !hasFilter("priority") ? "" : (resolvePriorityValue(searchParams.get("priority"), priorityOrder) ?? ""),
 	);
-	const [milestoneFilter, setMilestoneFilter] = useState(() => searchParams.get("milestone") ?? "");
+	const [milestoneFilter, setMilestoneFilter] = useState(() => hasFilter("milestone") ? searchParams.get("milestone") ?? "" : "");
 	const initialLabelParams = useMemo(() => {
-		const labels = [...searchParams.getAll("label"), ...searchParams.getAll("labels")];
-		const labelsCsv = searchParams.get("labels");
-		if (labelsCsv) labels.push(...labelsCsv.split(","));
-		return labels.map((label) => label.trim()).filter((label) => label.length > 0);
+		return [...searchParams.getAll("label"), ...searchParams.getAll("labels")]
+			.flatMap((label) => label.split(","))
+			.map((label) => label.trim())
+			.filter(Boolean);
 	}, []);
-	const [labelFilter, setLabelFilter] = useState<string[]>(initialLabelParams);
+	const [labelFilter, setLabelFilter] = useState<string[]>(hasFilter("labels") ? initialLabelParams : []);
 	const [displayTasks, setDisplayTasks] = useState<Task[]>(() => sortTasksByIdDescending(tasks));
 	const [error, setError] = useState<string | null>(null);
 	const [showCleanupModal, setShowCleanupModal] = useState(false);
 	const [cleanupSuccessMessage, setCleanupSuccessMessage] = useState<string | null>(null);
 	const [sortColumn, setSortColumn] = useState<TaskSortColumn>("id");
 	const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
-	const priorityOptions = useMemo(
-		() => [{ label: "All priorities", value: "" }, ...getPriorityOptions(priorityOrder)],
-		[priorityOrder],
-	);
 	const tableHeaderScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableBodyScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableScrollbarRef = useRef<HTMLDivElement | null>(null);
@@ -329,7 +318,7 @@ const TaskList: React.FC<TaskListProps> = ({
 		if (definition?.type === "bool") return [key, raw === "true" ? true : raw === "false" ? false : null];
 		return [key, raw];
 	})) as Record<string, RegistryFieldValue | null>;
-	const overdueEnabled = Object.values(schema.fields).some((field) => field.type === "date" && field.overdue_when !== undefined);
+	const overdueEnabled = hasFilter("overdue") && Object.values(schema.fields).some((field) => field.type === "date" && field.overdue_when !== undefined);
 	const overdueOnly = overdueEnabled && searchParams.get("overdue") === "1";
 	const hasActiveFilters = Boolean(
 		statusFilter.length > 0 ||
@@ -342,24 +331,22 @@ const TaskList: React.FC<TaskListProps> = ({
 	const totalTasks = sortedBaseTasks.length;
 
 	useEffect(() => {
-		const paramStatuses = normalizeStatusFilters(getStatusFilters(searchParams), statusOptions);
+		const paramStatuses = hasFilter("status") ? normalizeStatusFilters(getStatusFilters(searchParams), statusOptions) : [];
 		const paramExcludedStatuses = [...searchParams.getAll("excludeStatus")];
 		const excludedStatusesCsv = searchParams.get("excludeStatuses");
 		if (excludedStatusesCsv) {
 			paramExcludedStatuses.push(...excludedStatusesCsv.split(","));
 		}
-		const normalizedExcludedStatuses = paramExcludedStatuses
+		const normalizedExcludedStatuses = (hasFilter("exclude_status") ? paramExcludedStatuses : [])
 			.map((status) => status.trim())
 			.filter((status) => status.length > 0);
 		const rawParamPriority = searchParams.get("priority") ?? "";
-		const paramPriority = resolvePriorityValue(rawParamPriority, priorityOrder) ?? "";
-		const paramMilestone = searchParams.get("milestone") ?? "";
-		const paramLabels = [...searchParams.getAll("label"), ...searchParams.getAll("labels")];
-		const labelsCsv = searchParams.get("labels");
-		if (labelsCsv) {
-			paramLabels.push(...labelsCsv.split(","));
-		}
-		const normalizedLabels = paramLabels.map((label) => label.trim()).filter((label) => label.length > 0);
+		const paramPriority = hasFilter("priority") ? resolvePriorityValue(rawParamPriority, priorityOrder) ?? "" : "";
+		const paramMilestone = hasFilter("milestone") ? searchParams.get("milestone") ?? "" : "";
+		const normalizedLabels = (hasFilter("labels") ? [...searchParams.getAll("label"), ...searchParams.getAll("labels")] : [])
+			.flatMap((label) => label.split(","))
+			.map((label) => label.trim())
+			.filter(Boolean);
 
 		if (!areEqualStringArrays(paramStatuses, statusFilter)) {
 			setStatusFilter(paramStatuses);
@@ -491,88 +478,6 @@ const TaskList: React.FC<TaskListProps> = ({
 		milestoneAliasToCanonical,
 		archivedMilestoneKeys,
 	]);
-
-	const syncUrl = (
-		nextStatuses: string[],
-		nextExcludedStatuses: string[],
-		nextPriority: string,
-		nextLabels: string[],
-		nextMilestone: string,
-	) => {
-		const params = new URLSearchParams(searchParams);
-		for (const key of ["status", "excludeStatus", "excludeStatuses", "priority", "label", "labels", "milestone"]) params.delete(key);
-		for (const status of nextStatuses) {
-			if (status.trim()) {
-				params.append("status", status.trim());
-			}
-		}
-		for (const status of nextExcludedStatuses) {
-			if (status.trim()) {
-				params.append("excludeStatus", status.trim());
-			}
-		}
-		if (nextPriority) {
-			params.set("priority", nextPriority);
-		}
-		if (nextLabels.length > 0) {
-			for (const label of nextLabels) {
-				params.append("label", label);
-			}
-		}
-		if (nextMilestone) {
-			params.set("milestone", nextMilestone);
-		}
-		setSearchParams(params, { replace: true });
-	};
-
-	const handleStatusChange = (next: string[]) => {
-		const normalized = normalizeStatusFilters(next, statusOptions);
-		setStatusFilter(normalized);
-		syncUrl(normalized, excludedStatusFilter, priorityFilter, labelFilter, milestoneFilter);
-	};
-
-	const handleExcludeStatusChange = (next: string[]) => {
-		const normalized = next.map((status) => status.trim()).filter((status) => status.length > 0);
-		setExcludedStatusFilter(normalized);
-		syncUrl(statusFilter, normalized, priorityFilter, labelFilter, milestoneFilter);
-	};
-
-	const handlePriorityChange = (value: string) => {
-		setPriorityFilter(value);
-		syncUrl(statusFilter, excludedStatusFilter, value, labelFilter, milestoneFilter);
-	};
-
-	const handleLabelChange = (next: string[]) => {
-		const normalized = next.map((label) => label.trim()).filter((label) => label.length > 0);
-		setLabelFilter(normalized);
-		syncUrl(statusFilter, excludedStatusFilter, priorityFilter, normalized, milestoneFilter);
-	};
-
-	const handleMilestoneChange = (value: string) => {
-		setMilestoneFilter(value);
-		syncUrl(statusFilter, excludedStatusFilter, priorityFilter, labelFilter, value);
-	};
-
-	const handleClearFilters = () => {
-		setStatusFilter([]);
-		setExcludedStatusFilter([]);
-		setPriorityFilter("");
-		setLabelFilter([]);
-		setMilestoneFilter("");
-		setSearchParams((params) => {
-			for (const key of [...filterKeys, "excludeStatus", "excludeStatuses", "label", "labels", "overdue"]) params.delete(key);
-			return params;
-		}, { replace: true });
-		setDisplayTasks(sortedBaseTasks);
-		setError(null);
-	};
-	const handleCustomFilterChange = (key: string, value: RegistryFieldValue | null) => {
-		setSearchParams((params) => {
-			params.delete(key);
-			if (value !== null && value !== "" && (!Array.isArray(value) || value.length > 0)) params.set(key, Array.isArray(value) ? value.join(",") : String(value));
-			return params;
-		}, { replace: true });
-	};
 
 	const handleCleanupSuccess = async (message: string) => {
 		setShowCleanupModal(false);
@@ -710,7 +615,7 @@ const TaskList: React.FC<TaskListProps> = ({
 			style: { ...cell.props.style, left: frozenOffsets[index] },
 		});
 	};
-	const visibleTasks = sortedDisplayTasks.filter((task) => (!overdueOnly || (task.overdue?.length ?? 0) > 0) && customFilterKeys.every((key) => {
+	const visibleTasks = sortedDisplayTasks.filter((task) => (!overdueOnly || registry.overdueFields(task).length > 0) && customFilterKeys.every((key) => {
 		const wanted = customFilters[key];
 		if (wanted === null || wanted === undefined || wanted === "" || (Array.isArray(wanted) && !wanted.length)) return true;
 		const actual = fieldValue(task, key);
@@ -749,16 +654,6 @@ const TaskList: React.FC<TaskListProps> = ({
 		observer.observe(table);
 		return () => observer.disconnect();
 	}, [currentCount]);
-	const renderSchemaFilter = (key: string) => {
-		if (key === "status") return <React.Fragment key={key}>
-			<LabelFilterDropdown availableLabels={statusOptions} selectedLabels={statusFilter} onChange={handleStatusChange} menuId="task-list-status-menu" label="Status" emptyLabel="All" noOptionsLabel="No statuses" clearLabel="Clear status filter" className="min-w-[180px]" />
-			<LabelFilterDropdown availableLabels={statusOptions} selectedLabels={excludedStatusFilter} onChange={handleExcludeStatusChange} menuId="task-list-exclude-status-menu" label="Exclude status" emptyLabel="None" noOptionsLabel="No statuses" clearLabel="Clear excluded statuses" className="min-w-[210px]" />
-		</React.Fragment>;
-		if (key === "priority") return <SelectControl key={key} minWidthClass="min-w-[120px]" aria-label="Filter by priority" value={priorityFilter} onChange={(event) => handlePriorityChange(event.target.value)}>{priorityOptions.map((option) => <option key={option.value || "all"} value={option.value}>{option.label}</option>)}</SelectControl>;
-		if (key === "milestone") return <MilestonePicker key={key} minWidthClass="min-w-[160px]" label={milestoneTerms.singular} aria-label={`Filter by ${milestoneTerms.singularLower}`} value={milestoneFilter} onChange={handleMilestoneChange} milestones={filterMilestones} tasks={tasks} choices={[{ value: "", label: `All ${milestoneTerms.pluralLower}` }, { value: "__none", label: `No ${milestoneTerms.singularLower}` }]} />;
-		if (key === "labels") return <LabelFilterDropdown key={key} availableLabels={mergedAvailableLabels} selectedLabels={labelFilter} onChange={handleLabelChange} menuId="task-list-labels-menu" />;
-		return <FieldFilter key={key} fieldKey={key} value={customFilters[key]} onChange={(value) => handleCustomFilterChange(key, value)} />;
-	};
 
 	return (
 		<div className="page-shell transition-colors duration-200">
@@ -774,13 +669,9 @@ const TaskList: React.FC<TaskListProps> = ({
 				</div>
 
 				<div className="flex flex-wrap items-center gap-3 justify-between">
-					<div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-						{filterKeys.map(renderSchemaFilter)}
-						{overdueEnabled && <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap"><input type="checkbox" checked={overdueOnly} onChange={(event) => setSearchParams((params) => { if (event.target.checked) params.set("overdue", "1"); else params.delete("overdue"); return params; }, { replace: true })} />Overdue</label>}
-					</div>
+					<div className="min-w-0 flex-1"><TaskFilterDock tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} /></div>
 					<div className="flex items-center gap-3 flex-shrink-0">
 						{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 flex items-center gap-2 whitespace-nowrap" title="Clean up old completed tasks"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
-						{hasActiveFilters && <button type="button" onClick={handleClearFilters} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg whitespace-nowrap transition-colors duration-200 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700">Clear filters</button>}
 						<div className="text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap text-right min-w-[170px]">Showing {currentCount} of {totalTasks} tasks</div>
 					</div>
 				</div>

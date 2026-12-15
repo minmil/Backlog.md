@@ -34,13 +34,12 @@ sections:
   log: {kind: log, title: Log}
 
 ui:
+  task_filters: [status, exclude_status, assignee, labels, type, priority, milestone]
   board:
     card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]
-    filters: [assignee, labels, type, priority]
   task_list:
     frozen_columns: []
     columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]
-    filters: [status, priority, milestone, labels]
   milestone_tasks:
     columns: [id, title, status, priority]
   task_detail:

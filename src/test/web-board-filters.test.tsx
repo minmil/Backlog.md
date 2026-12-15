@@ -225,10 +225,10 @@ const expectBoardFiltersInHeader = (container: HTMLElement) => {
 	expect(toolbar?.parentElement).toBe(header);
 	expect(heading?.parentElement?.contains(toolbar as HTMLElement)).toBe(false);
 
-	const boardFilters = toolbar?.querySelector("[aria-label='Board filters']");
+	const boardFilters = toolbar?.querySelector("[aria-label='Task filters']");
 	expect(boardFilters).toBeTruthy();
 
-	for (const ariaLabel of ["Filter board by assignee", "Filter board by type", "Filter board by priority"]) {
+	for (const ariaLabel of ["Filter tasks by assignee", "Filter tasks by type", "Filter tasks by priority"]) {
 		const select = container.querySelector(`select[aria-label='${ariaLabel}']`) as HTMLSelectElement | null;
 		const trigger = container.querySelector(`button[aria-label='${ariaLabel}']`) as HTMLButtonElement | null;
 		expect(select).toBeTruthy();
@@ -240,7 +240,7 @@ const expectBoardFiltersInHeader = (container: HTMLElement) => {
 		expect(trigger?.className).toContain("focus:ring-stone-500");
 	}
 
-	expect(container.querySelector("select[aria-label='Filter board by label']")).toBeNull();
+	expect(container.querySelector("select[aria-label='Filter tasks by label']")).toBeNull();
 	const labelsButton = getBoardLabelsButton(container);
 	expect(toolbar?.contains(labelsButton)).toBe(true);
 	expect(labelsButton.className).toContain("min-w-[200px]");
@@ -250,13 +250,13 @@ const expectBoardFiltersInHeader = (container: HTMLElement) => {
 };
 
 const getBoardLabelsButton = (container: HTMLElement): HTMLButtonElement => {
-	const button = container.querySelector("button[aria-controls='board-labels-filter-menu']");
+	const button = container.querySelector("button[aria-controls='task-filter-labels']");
 	expect(button).toBeTruthy();
 	return button as HTMLButtonElement;
 };
 
 const getBoardLabelCheckbox = (container: HTMLElement, label: string): HTMLInputElement => {
-	const labelElement = Array.from(container.querySelectorAll("#board-labels-filter-menu label")).find(
+	const labelElement = Array.from(container.querySelectorAll("#task-filter-labels label")).find(
 		(element) => element.textContent?.trim() === label,
 	);
 	expect(labelElement).toBeTruthy();
@@ -278,14 +278,14 @@ describe("Web board filters", () => {
 	it("builds a custom enum filter from the schema and persists its field key in the URL", async () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.side = { type: "enum", label: "Side", values: ["Buyer", "Seller"] };
-		schema.ui.board.filters = ["side"];
+		schema.ui.task_filters = ["side"];
 		const container = renderBoardPage(undefined, { schema, tasks: [
 			createTask({ id: "task-301", title: "Buyer review", fieldValues: { side: "Buyer" } }),
 			createTask({ id: "task-302", title: "Seller review", fieldValues: { side: "Seller" } }),
 		] });
-		const select = container.querySelector<HTMLSelectElement>('select[aria-label="Filter board by side"]');
+		const select = container.querySelector<HTMLSelectElement>('select[aria-label="Filter tasks by side"]');
 		expect(select).toBeTruthy();
-		expect(container.querySelector('select[aria-label="Filter board by priority"]')).toBeNull();
+		expect(container.querySelector('select[aria-label="Filter tasks by priority"]')).toBeNull();
 		await setSelectValue(select as HTMLSelectElement, "Buyer");
 		expect(new URLSearchParams(window.location.search).get("side")).toBe("Buyer");
 		expect(container.textContent).toContain("Buyer review");
@@ -295,7 +295,7 @@ describe("Web board filters", () => {
 	it("canonicalizes a custom enum URL filter through the schema", async () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.side = { type: "enum", label: "Side", values: ["Buyer", "Seller"] };
-		schema.ui.board.filters = ["side"];
+		schema.ui.task_filters = ["side"];
 		const container = renderBoardPage("http://localhost/board?side=buyer", { schema, tasks: [
 			createTask({ id: "task-301", title: "Buyer review", fieldValues: { side: "Buyer" } }),
 			createTask({ id: "task-302", title: "Seller review", fieldValues: { side: "Seller" } }),
@@ -367,11 +367,11 @@ describe("Web board filters", () => {
 
 		await clickElement(getBoardLabelsButton(container));
 		await toggleCheckbox(getBoardLabelCheckbox(container, "bug"));
-		expect(new URLSearchParams(window.location.search).get("labels")).toBe("bug");
+		expect(new URLSearchParams(window.location.search).get("label")).toBe("bug");
 		expectVisibleTasks(container, ["Fix login bug"]);
 
 		await toggleCheckbox(getBoardLabelCheckbox(container, "enhancement"));
-		expect(new URLSearchParams(window.location.search).get("labels")).toBe("bug,enhancement");
+		expect(new URLSearchParams(window.location.search).getAll("label")).toEqual(["bug", "enhancement"]);
 		expect(getBoardLabelsButton(container).textContent).toContain("2 selected");
 		expectVisibleTasks(container, ["Fix login bug", "Improve board"]);
 
@@ -490,7 +490,7 @@ describe("Web board filters", () => {
 		await clickElement(getBoardLabelsButton(container));
 		await toggleCheckbox(getBoardLabelCheckbox(container, "Bug"));
 
-		expect(new URLSearchParams(window.location.search).get("labels")).toBe("Bug");
+		expect(new URLSearchParams(window.location.search).get("label")).toBe("Bug");
 		expect(getBoardLabelsButton(container).textContent).toContain("Bug");
 		expectVisibleTasks(container, ["Fix login bug", "Triage unassigned issue"]);
 	});
@@ -509,7 +509,7 @@ describe("Web board filters", () => {
 		expectVisibleTasks(container, ["Fix login bug"]);
 
 		const clearButton = Array.from(container.querySelectorAll("button")).find((button) =>
-			button.textContent?.includes("Clear filters"),
+			button.textContent?.includes("Reset filters"),
 		);
 		expect(clearButton).toBeTruthy();
 		await clickElement(clearButton as HTMLButtonElement);

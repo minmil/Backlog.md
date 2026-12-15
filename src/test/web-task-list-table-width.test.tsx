@@ -48,14 +48,14 @@ const setupDom = () => {
 	globalThis.localStorage = dom.window.localStorage as unknown as Storage;
 };
 
-const renderTaskList = (customSchema = getDefaultTaskSchema(), customTasks?: Task[]): HTMLElement => {
+const renderTaskList = (customSchema = getDefaultTaskSchema(), customTasks?: Task[], initialEntry = "/"): HTMLElement => {
 	setupDom();
 	const container = document.getElementById("root");
 	expect(container).toBeTruthy();
 	activeRoot = createRoot(container as HTMLElement);
 	act(() => {
 		activeRoot?.render(
-			<MemoryRouter>
+			<MemoryRouter initialEntries={[initialEntry]}>
 				<SchemaProvider initialSchema={customSchema}>
 				<TaskList
 					tasks={customTasks ?? [
@@ -116,6 +116,18 @@ describe("TaskList table width budget", () => {
 		expect(headers).toEqual(EXPECTED_HEADERS);
 		expect(container.querySelectorAll("tbody tr td")).toHaveLength(EXPECTED_HEADERS.length);
 		expect(container.textContent).not.toContain("Due: 2026-08-10");
+	});
+
+	it("applies the shared overdue filter to table rows", () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.fields.due_date = { ...schema.fields.due_date!, overdue_when: { status: ["To Do"] } };
+		schema.ui.task_filters = ["overdue"];
+		const container = renderTaskList(schema, [
+			createTask({ id: "T-1", title: "Past due", dueDate: "2020-01-01" }),
+			createTask({ id: "T-2", title: "Future due", dueDate: "2099-01-01" }),
+		], "/?overdue=1");
+		expect(container.textContent).toContain("Past due");
+		expect(container.textContent).not.toContain("Future due");
 	});
 
 	it("leaves Title as the only flexible column", () => {
@@ -253,7 +265,7 @@ describe("TaskList table width budget", () => {
 		schema.fields.effort = { type: "number", label: "Effort" };
 		schema.fields.phase = { type: "enum", label: "Phase", values: ["Ready", "Review"] };
 		schema.ui.task_list.columns = ["id", "title", "effort", "phase"];
-		schema.ui.task_list.filters = ["phase"];
+		schema.ui.task_filters = ["phase"];
 		const container = renderTaskList(schema, [
 			createTask({ id: "task-1", title: "Review task", fieldValues: { effort: 5, phase: "Review" } }),
 			createTask({ id: "task-2", title: "Ready task", fieldValues: { effort: 2, phase: "Ready" } }),
@@ -261,7 +273,7 @@ describe("TaskList table width budget", () => {
 		const effortHeader = Array.from(container.querySelectorAll("th button")).find((button) => button.textContent?.includes("Effort"));
 		act(() => effortHeader?.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
 		expect(Array.from(container.querySelectorAll("tbody tr td:first-child")).map((cell) => cell.textContent)).toEqual(["task-2", "task-1"]);
-		const phaseFilter = container.querySelector("select[aria-label='Filter board by phase']") as HTMLSelectElement;
+		const phaseFilter = container.querySelector("select[aria-label='Filter tasks by phase']") as HTMLSelectElement;
 		expect(phaseFilter).toBeTruthy();
 		act(() => {
 			phaseFilter.value = "Review";

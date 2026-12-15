@@ -719,6 +719,25 @@ function AppContent() {
     window.dispatchEvent(new Event('drafts-updated'));
   }, [refreshTasksData]);
 
+  const applyChecklistSaved = useCallback((saved: Task) => {
+    const withChecklist = <T extends Task>(current: T): T => ({
+      ...current,
+      sections: saved.sections,
+      rawContent: saved.rawContent,
+      updatedDate: saved.updatedDate,
+      acceptanceCriteriaItems: saved.acceptanceCriteriaItems,
+      definitionOfDoneItems: saved.definitionOfDoneItems,
+    });
+    if (tasksRef.current.some((task) => task.id === saved.id)) {
+      const next = tasksRef.current.map((task) => task.id === saved.id ? withChecklist(task) : task);
+      tasksRef.current = next;
+      setTasks(next);
+    }
+    setModal((current) => current.kind === 'detail' && current.id === saved.id && current.value
+      ? { ...current, value: withChecklist(current.value) }
+      : current);
+  }, []);
+
   const refreshMilestoneData = useCallback(async () => {
     await refreshTasksData(true);
     window.dispatchEvent(new Event('drafts-updated'));
@@ -838,7 +857,6 @@ function AppContent() {
 		setLoadingMessage(null);
 		applyLoadError(new Error(loadingState.message));
       } else if (event.data === "tasks-updated") {
-        window.dispatchEvent(new window.Event('backlog-data-updated'));
         void refreshData();
       } else if (event.data === "milestones-updated") {
         void refreshMilestoneData();
@@ -1081,6 +1099,7 @@ function AppContent() {
         isOpen={showModal}
         onClose={handleCloseModal}
         onSaved={refreshData}
+        onChecklistSaved={applyChecklistSaved}
         onSubmit={handleSubmitTask}
         onArchive={editingTask ? () => handleArchiveTask(editingTask.id) : undefined}
         onDependencyCleanup={reportDependencyCleanup}

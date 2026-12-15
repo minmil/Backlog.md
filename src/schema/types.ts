@@ -66,6 +66,8 @@ export interface SchemaSection {
 	lang?: string;
 	translation_of?: string;
 	required?: boolean;
+	/** Record old and new checklist states in automatic History. */
+	track_changes?: boolean;
 }
 
 export interface TaskDetailFieldSection {
@@ -88,9 +90,10 @@ export interface TaskSchema {
 	fields: Record<string, SchemaField>;
 	sections: Record<string, SchemaSection>;
 	ui: {
-		board: { card_fields: string[]; card_id_field?: string; filters: string[]; user_display?: UserDisplay };
-		task_list: { frozen_columns: string[]; columns: string[]; filters: string[]; user_display?: UserDisplay };
-		statistics: { filters: string[] };
+		/** The same task filters and order in Kanban, All Tasks, and Statistics. */
+		task_filters: string[];
+		board: { card_fields: string[]; card_id_field?: string; user_display?: UserDisplay };
+		task_list: { frozen_columns: string[]; columns: string[]; user_display?: UserDisplay };
 		milestone_tasks: { columns: string[]; user_display?: UserDisplay };
 		task_detail: { field_order: string[]; field_sections?: TaskDetailFieldSection[]; header?: TaskDetailHeader };
 	};

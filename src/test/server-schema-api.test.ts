@@ -199,6 +199,51 @@ describe("schema task API", () => {
 		expect((await core.filesystem.loadTask(task.id))?.fieldValues?.side).toBe("Seller");
 	});
 
+	it("coalesces tracked PATCH changes within one task-detail group", async () => {
+		await updateTestTaskSchema(core.filesystem, (schema) => {
+			if (schema.fields.side) schema.fields.side.track_changes = true;
+			if (schema.sections.acceptance) schema.sections.acceptance.track_changes = true;
+		});
+		const { task } = await core.createTaskFromInput({
+			title: "Grouped edits",
+			sectionItems: { acceptance: ["Ready"] },
+		});
+		const patch = async (body: unknown) => {
+			const response = await fetch(`${baseUrl}/api/tasks/${task.id}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(body),
+			});
+			expect(response.status).toBe(200);
+			return response.json();
+		};
+		const history = (task: { sections: Record<string, unknown> }) =>
+			task.sections.history as Array<{ body: string; group?: string }>;
+		const group = "test-detail-session";
+		const checked = await patch({
+			history_group: group,
+			checklist: [{ section: "acceptance", op: "check", index: 1 }],
+		});
+		expect(history(checked).at(-1)).toMatchObject({ group, body: 'Acceptance Criteria: "Ready": unchecked → checked' });
+		const field = await patch({ history_group: group, fields: { side: "Buyer" } });
+		expect(history(field).at(-1)?.body).toContain("Side: ∅ → Buyer");
+		const reversed = await patch({
+			history_group: group,
+			checklist: [{ section: "acceptance", op: "uncheck", index: 1 }],
+		});
+		expect(history(reversed)).toHaveLength(history(checked).length);
+		expect(history(reversed).at(-1)?.body).toBe("Side: ∅ → Buyer");
+		const nextVisit = await patch({ history_group: "next-detail-session", fields: { side: "Seller" } });
+		expect(history(nextVisit)).toHaveLength(history(reversed).length + 1);
+		expect(history(nextVisit).at(-1)).toMatchObject({ group: "next-detail-session", body: "Side: Buyer → Seller" });
+		const invalid = await fetch(`${baseUrl}/api/tasks/${task.id}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ history_group: "invalid group", fields: { side: "Buyer" } }),
+		});
+		expect(invalid.status).toBe(422);
+	});
+
 	it("publishes a live update when task-schema.yml changes", async () => {
 		await fetch(`${baseUrl}/api/tasks`);
 		const internals = server as unknown as { getContentStoreInstance(): Promise<ContentStore> };
