@@ -4,6 +4,16 @@ import { compareTaskIds, sortByPriority } from '../../utils/task-sorting';
 import type { ReorderTaskPayload } from '../lib/api';
 import { parseStoredUtcDate } from '../../utils/utc-timestamp.ts';
 import TaskCard from './TaskCard';
+import {
+  adjacentSiblingSlot,
+  buildHierarchyRows,
+  flatHierarchyRows,
+  type HierarchyRow,
+  placeInColumnOrder,
+  resolveSiblingSlot,
+  type SiblingSlot,
+  subtreeRange,
+} from '../lib/task-hierarchy.ts';
 import { SELECT_MENU_CLASS, SELECT_OPTION_CLASS } from './SelectControl.tsx';
 
 interface TaskColumnProps {
@@ -31,6 +41,8 @@ interface TaskColumnProps {
   onBatchMove?: (targetStatus: string, targetMilestone?: string | null) => void;
   isSelectionDragging?: boolean;
   onSelectionDragChange?: (active: boolean) => void;
+  /** Show each subtask under its parent when both are in this column. */
+  grouped?: boolean;
 }
 
 type CreatedDateSortDirection = 'asc' | 'desc';
@@ -86,6 +98,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
   onBatchMove,
   isSelectionDragging,
   onSelectionDragChange,
+  grouped = false,
 }) => {
   const [isDragOver, setIsDragOver] = React.useState(false);
   const [draggedTaskId, setDraggedTaskId] = React.useState<string | null>(null);
@@ -94,6 +107,65 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
   const menuRef = React.useRef<HTMLDivElement>(null);
   const columnActionsId = React.useId();
   const canReorderColumn = Boolean(onTaskReorder) && tasks.length > 1 && tasks.every(task => !task.branch);
+  const [announcement, setAnnouncement] = React.useState('');
+  // The card moved from the keyboard, with the rows it was moved from: focus returns to it once they change.
+  const keyboardMove = React.useRef<{ taskId: string; rows: HierarchyRow[] } | null>(null);
+  const cardListRef = React.useRef<HTMLDivElement>(null);
+  const rows = React.useMemo(() => (grouped ? buildHierarchyRows(tasks) : flatHierarchyRows(tasks)), [grouped, tasks]);
+  const columnTaskIds = React.useMemo(() => tasks.map((task) => task.id), [tasks]);
+  // A grouped drag carries the parent's nested cards with it, so they share its dragging look.
+  const draggedRange = draggedTaskId ? subtreeRange(rows, draggedTaskId) : null;
+
+  // The saved column order after moving a card of this column to a slot among its siblings, or
+  // null when the card would stay where it is.
+  const reorderedIds = (movedId: string, slot: SiblingSlot): string[] | null => {
+    const orderedTaskIds = placeInColumnOrder(columnTaskIds, movedId, slot);
+    const unchanged = orderedTaskIds.every((taskId, index) => taskId === columnTaskIds[index]);
+    return unchanged ? null : orderedTaskIds;
+  };
+
+  // A drop among this column's cards lands in a slot among the moved card's siblings, so a parent
+  // moves with its nested cards and a subtask stays under its parent.
+  const slotAt = (movedId: string, insertAt: number) =>
+    resolveSiblingSlot(rows, movedId, rows.find((row) => row.task.id === movedId)?.parentId ?? null, insertAt);
+  const pendingSlot = draggedTaskId && dropPosition && dropPosition.position !== 'self'
+    ? slotAt(draggedTaskId, dropPosition.position === 'after' ? dropPosition.index + 1 : dropPosition.index)
+    : undefined;
+  const pendingOrder = draggedTaskId && pendingSlot !== undefined ? reorderedIds(draggedTaskId, pendingSlot) : null;
+  // The drop indicator shows where the card will land, not where the pointer is.
+  const indicator = pendingOrder && pendingSlot
+    ? 'before' in pendingSlot
+      ? { index: rows.findIndex((row) => row.task.id === pendingSlot.before), position: 'before' as const }
+      : { index: (subtreeRange(rows, pendingSlot.after)?.end ?? rows.length) - 1, position: 'after' as const }
+    : null;
+
+  const moveWithKeyboard = (taskId: string, direction: 'up' | 'down') => {
+    if (!onTaskReorder) return;
+    const slot = adjacentSiblingSlot(rows, taskId, direction);
+    const orderedTaskIds = slot ? reorderedIds(taskId, slot) : null;
+    if (!orderedTaskIds) {
+      setAnnouncement(`${taskId} is already ${direction === 'up' ? 'first' : 'last'}`);
+      return;
+    }
+    keyboardMove.current = { taskId, rows };
+    setAnnouncement(`Moved ${taskId} ${direction}`);
+    onTaskReorder({
+      taskId,
+      targetStatus: title,
+      orderedTaskIds,
+      ...(targetMilestone !== undefined ? { targetMilestone } : {}),
+    });
+  };
+
+  // A keyboard move re-renders the card at its new place, which can drop focus; put it back.
+  React.useEffect(() => {
+    const move = keyboardMove.current;
+    if (!move || move.rows === rows) return;
+    keyboardMove.current = null;
+    const cards = cardListRef.current?.querySelectorAll<HTMLElement>('[data-task-id]') ?? [];
+    const card = Array.from(cards).find((candidate) => candidate.dataset.taskId === move.taskId);
+    if (card && document.activeElement !== card) card.focus();
+  }, [rows]);
 
   React.useEffect(() => {
     if (!showMenu) return;
@@ -157,7 +229,6 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
     setDropPosition(null);
     
     const droppedTaskId = e.dataTransfer.getData('text/plain');
-    const sourceStatus = e.dataTransfer.getData('text/status');
     
     if (!droppedTaskId) return;
 
@@ -173,34 +244,14 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
       return;
     }
 
-    const columnWithoutDropped = tasks.filter((task) => task.id !== droppedTaskId);
+    // A card from another column joins the end: of the top level, or of its parent's group here.
+    // Within the column, a drop on empty space below the cards moves the card to the end of its siblings.
+    const slot = dropPosition ? pendingSlot : slotAt(droppedTaskId, rows.length);
+    const orderedTaskIds = !columnTaskIds.includes(droppedTaskId)
+      ? placeInColumnOrder(columnTaskIds, droppedTaskId, null)
+      : slot === undefined ? null : reorderedIds(droppedTaskId, slot);
 
-    let insertIndex = columnWithoutDropped.length;
-    if (dropPosition) {
-      // 'self' resolves to the card's own spot, so releasing a lifted card in place falls through
-      // to the unchanged-order guard below instead of appending it to the end of the column.
-      const { index, position } = dropPosition;
-      const baseIndex = position === 'after' ? index + 1 : index;
-      let count = 0;
-      for (let i = 0; i < Math.min(baseIndex, tasks.length); i += 1) {
-        if (tasks[i]?.id === droppedTaskId) {
-          continue;
-        }
-        count += 1;
-      }
-      insertIndex = count;
-    }
-
-    const orderedTaskIds = columnWithoutDropped.map((task) => task.id);
-    orderedTaskIds.splice(insertIndex, 0, droppedTaskId);
-
-    const isSameColumn = sourceStatus === title;
-    const isOrderUnchanged =
-      isSameColumn &&
-      orderedTaskIds.length === tasks.length &&
-      orderedTaskIds.every((taskId, idx) => taskId === tasks[idx]?.id);
-
-    if (isOrderUnchanged) {
+    if (!orderedTaskIds) {
       return;
     }
 
@@ -323,11 +374,18 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
         )}
       </div>
       
-      <div className="space-y-3">
-        {tasks.map((task, index) => (
-          <div 
-            key={task.id} 
-            className="relative"
+      <div className="space-y-3" ref={cardListRef}>
+        <span className="sr-only" aria-live="polite">{announcement}</span>
+        {rows.map((row, index) => {
+          const { task } = row;
+          const nested = row.depth > 0;
+          const lineContinues = (rows[index + 1]?.depth ?? 0) > 0;
+          return (
+          <div
+            key={task.id}
+            className={nested ? 'relative ml-5 pl-3' : 'relative'}
+            role={nested ? 'group' : undefined}
+            aria-label={nested ? `Subtask of ${row.parentId}` : undefined}
             onDragOver={(e) => {
               if (!onTaskReorder || !draggedTaskId) return;
 
@@ -357,14 +415,24 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
               }
             }}
           >
+            {/* The line starts at the bottom border of the card above (across the 12px gap), turns at this card's middle into its left border, and runs on to the next subtask. */}
+            {nested && (
+              <>
+                <span aria-hidden="true" className={`pointer-events-none absolute left-0 -top-3 border-l border-gray-300 dark:border-gray-600 ${lineContinues ? 'bottom-0' : 'bottom-1/2'}`} />
+                <span aria-hidden="true" className="pointer-events-none absolute left-0 top-1/2 w-3 border-t border-gray-300 dark:border-gray-600" />
+              </>
+            )}
             {/* Drop indicator for before this task */}
-            {dropPosition?.index === index && dropPosition.position === 'before' && (
+            {indicator?.index === index && indicator.position === 'before' && (
               <div className="h-1 bg-blue-500 rounded-circle mb-2 animate-pulse" />
             )}
             
             <TaskCard
               task={task}
               subtaskProgress={subtaskProgressByTaskId?.get(task.id)}
+              parentMarker={task.parentTaskId && !nested ? task.parentTaskId : undefined}
+              onKeyboardMove={canReorderColumn ? (direction) => moveWithKeyboard(task.id, direction) : undefined}
+              isGroupDragging={Boolean(draggedRange && index > draggedRange.start && index < draggedRange.end)}
               onUpdate={onTaskUpdate}
               onEdit={onEditTask}
               isSelected={selectedTaskIds?.includes(task.id) ?? false}
@@ -375,15 +443,16 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
                 onToggleTaskSelection
                   ? ({ shiftKey }) => {
                       const anchorIndex = selectionAnchorId
-                        ? tasks.findIndex((candidate) => candidate.id === selectionAnchorId)
+                        ? rows.findIndex((candidate) => candidate.task.id === selectionAnchorId)
                         : -1;
                       if (shiftKey && onSelectTaskRange && anchorIndex !== -1) {
                         const [from, to] = anchorIndex < index ? [anchorIndex, index] : [index, anchorIndex];
                         // Read-only cross-branch cards cannot move, so the range skips them the same
                         // way a direct click on one does.
                         onSelectTaskRange(
-                          tasks
+                          rows
                             .slice(from, to + 1)
+                            .map((candidate) => candidate.task)
                             .filter((candidate) => !candidate.branch)
                             .map((candidate) => candidate.id)
                         );
@@ -410,11 +479,12 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
             />
             
             {/* Drop indicator for after this task */}
-            {dropPosition?.index === index && dropPosition.position === 'after' && (
+            {indicator?.index === index && indicator.position === 'after' && (
               <div className="h-1 bg-blue-500 rounded-circle mt-2 animate-pulse" />
             )}
           </div>
-        ))}
+          );
+        })}
         
         {/* Drop zone indicator - only show in different columns */}
         {isDragOver && dragSourceStatus !== title && (

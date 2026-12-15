@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../lib/api";
 import type {
 	Milestone,
@@ -23,6 +23,10 @@ import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from 
 import { SuccessToast } from "./SuccessToast";
 import { PILL_CLASS, taskFieldWidth } from "./task-table-layout.ts";
 import { ColumnResizeHandle, useColumnWidths, useSyncedHorizontalScroll } from "./task-table-controls.tsx";
+import { buildHierarchyRows, countSubtaskProgress, flatHierarchyRows, type HierarchyRow, visibleHierarchyRows } from "../lib/task-hierarchy.ts";
+import { useSubtaskLayout } from "../hooks/useSubtaskLayout.ts";
+import SubtaskLayoutControl from "./SubtaskLayoutControl.tsx";
+import SubtaskProgress, { ParentTaskMarker } from "./SubtaskProgress.tsx";
 
 interface TaskListProps {
 	onEditTask: (task: Task) => void;
@@ -160,6 +164,9 @@ const TaskList: React.FC<TaskListProps> = ({
 	const [cleanupSuccessMessage, setCleanupSuccessMessage] = useState<string | null>(null);
 	const [sortColumn, setSortColumn] = useState<TaskSortColumn>("id");
 	const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+	const [subtaskLayout] = useSubtaskLayout();
+	// Parents the user folded (false) or unfolded (true); the rest use the default in isExpanded.
+	const [foldState, setFoldState] = useState<Record<string, boolean>>({});
 	const tableHeaderScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableBodyScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableScrollbarRef = useRef<HTMLDivElement | null>(null);
@@ -576,22 +583,21 @@ const TaskList: React.FC<TaskListProps> = ({
 		</colgroup>
 	);
 
-	const sortedDisplayTasks = useMemo(() => {
-		return [...displayTasks].sort((a, b) => {
-			if (sortColumn === "id") return sortDirection === "asc" ? compareTaskIds(a.id, b.id) : compareTaskIdsDescending(a.id, b.id);
-			const left = fieldValue(a, sortColumn);
-			const right = fieldValue(b, sortColumn);
-			if (sortColumn === "ordinal" && (left === undefined || right === undefined)) {
-				if (left !== right) return left === undefined ? 1 : -1;
-			}
-			const result = sortColumn === "title"
-				? String(left ?? "").localeCompare(String(right ?? ""), displayLang)
-				: registry.compare(sortColumn, left, right, sortColumn === "priority" ? priorityOrder : undefined);
-			if (result !== 0) return sortDirection === "asc" ? result : -result;
-			if (sortColumn === "ordinal") return compareTaskIdsAscending(a, b);
-			return compareTaskIdsDescending(a.id, b.id);
-		});
-	}, [displayTasks, priorityOrder, registry, sortColumn, sortDirection, displayLang]);
+	const compareTasks = useCallback((a: Task, b: Task) => {
+		if (sortColumn === "id") return sortDirection === "asc" ? compareTaskIds(a.id, b.id) : compareTaskIdsDescending(a.id, b.id);
+		const left = fieldValue(a, sortColumn);
+		const right = fieldValue(b, sortColumn);
+		if (sortColumn === "ordinal" && (left === undefined || right === undefined)) {
+			if (left !== right) return left === undefined ? 1 : -1;
+		}
+		const result = sortColumn === "title"
+			? String(left ?? "").localeCompare(String(right ?? ""), displayLang)
+			: registry.compare(sortColumn, left, right, sortColumn === "priority" ? priorityOrder : undefined);
+		if (result !== 0) return sortDirection === "asc" ? result : -result;
+		if (sortColumn === "ordinal") return compareTaskIdsAscending(a, b);
+		return compareTaskIdsDescending(a.id, b.id);
+	}, [priorityOrder, registry, sortColumn, sortDirection, displayLang]);
+	const sortedDisplayTasks = useMemo(() => [...displayTasks].sort(compareTasks), [displayTasks, compareTasks]);
 	const renderFieldCell = (task: Task, key: string) => {
 		const value = fieldValue(task, key);
 		const display = resolveDisplayField(task, key);
@@ -615,7 +621,7 @@ const TaskList: React.FC<TaskListProps> = ({
 			style: { ...cell.props.style, left: frozenOffsets[index] },
 		});
 	};
-	const visibleTasks = sortedDisplayTasks.filter((task) => (!overdueOnly || registry.overdueFields(task).length > 0) && customFilterKeys.every((key) => {
+	const matchingTasks = sortedDisplayTasks.filter((task) => (!overdueOnly || registry.overdueFields(task).length > 0) && customFilterKeys.every((key) => {
 		const wanted = customFilters[key];
 		if (wanted === null || wanted === undefined || wanted === "" || (Array.isArray(wanted) && !wanted.length)) return true;
 		const actual = fieldValue(task, key);
@@ -625,16 +631,26 @@ const TaskList: React.FC<TaskListProps> = ({
 		return String(actual ?? "").toLowerCase() === String(wanted).toLowerCase();
 	}));
 
-	const currentCount = visibleTasks.length;
+	const currentCount = matchingTasks.length;
+	const isGrouped = subtaskLayout === "grouped";
+	// Grouped rows follow their parent; a parent outside the filter still shows, as context, above a matching subtask.
+	const hierarchyRows = isGrouped ? buildHierarchyRows(matchingTasks, { compare: compareTasks, ancestors: tasks }) : flatHierarchyRows(matchingTasks);
+	// Parents open folded, except a context parent: its only reason to show is the matching subtask under it.
+	const isExpanded = (row: HierarchyRow) => foldState[row.task.id] ?? row.context;
+	const visibleRows = isGrouped ? visibleHierarchyRows(hierarchyRows, isExpanded) : hierarchyRows;
+	const parentRows = hierarchyRows.filter((row) => row.childIds.length > 0);
+	const anyFolded = parentRows.some((row) => !isExpanded(row));
+	const setAllFolded = (expanded: boolean) => setFoldState(Object.fromEntries(parentRows.map((row) => [row.task.id, expanded])));
+	const subtaskProgress = useMemo(() => countSubtaskProgress(tasks, statusOptions), [tasks, statusOptions]);
 	// Share a slot sized for the largest visible count. Keep the existing 3rem through 99/99;
 	// each extra digit needs space in both checked and total, using the counter's tabular font.
-	const progressSlotDigits = visibleTasks.reduce((digits, task) => {
+	const progressSlotDigits = visibleRows.reduce((digits, { task }) => {
 		const progress = getAcceptanceCriteriaProgressCounts(task);
 		return progress ? Math.max(digits, String(progress.total).length) : digits;
 	}, 0);
 	const progressSlotWidth = `calc(3rem + ${Math.max(0, progressSlotDigits - 2) * 2}ch)`;
 
-	useSyncedHorizontalScroll([tableHeaderScrollRef, tableBodyScrollRef, tableScrollbarRef], [currentCount]);
+	useSyncedHorizontalScroll([tableHeaderScrollRef, tableBodyScrollRef, tableScrollbarRef], [visibleRows.length]);
 	// The header carries the table's one visible horizontal scrollbar. It starts where the frozen columns end, since
 	// those never scroll; below the lg breakpoint nothing is frozen and it spans the full width.
 	useEffect(() => {
@@ -653,28 +669,28 @@ const TaskList: React.FC<TaskListProps> = ({
 		observer.observe(header);
 		observer.observe(table);
 		return () => observer.disconnect();
-	}, [currentCount]);
+	}, [visibleRows.length]);
 
 	return (
 		<div className="page-shell transition-colors duration-200">
 			<div className="flex flex-col gap-4 mb-6">
-				<div className="flex items-center justify-between gap-3">
-						<h1 className="text-2xl font-bold text-gray-900 dark:text-white">All Tasks</h1>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<h1 className="text-2xl font-bold text-gray-900 dark:text-white">All Tasks</h1>
+					<div className="flex flex-wrap items-center justify-end gap-3">
+						<div className="text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap text-right min-w-[170px]">Showing {currentCount} of {totalTasks} tasks</div>
+						<SubtaskLayoutControl />
+						{isGrouped && parentRows.length > 0 && <button type="button" onClick={() => setAllFolded(anyFolded)} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 whitespace-nowrap">{anyFolded ? "Unfold all" : "Fold all"}</button>}
+						{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 flex items-center gap-2 whitespace-nowrap" title="Clean up old completed tasks"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
 						<button
-							className="inline-flex items-center px-4 py-2 bg-blue-500 text-white text-sm font-medium rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400 dark:focus:ring-offset-gray-900 transition-colors duration-200"
+							className="inline-flex items-center px-4 py-2 bg-blue-500 text-white text-sm font-medium rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400 dark:focus:ring-offset-gray-900 transition-colors duration-200 whitespace-nowrap"
 							onClick={onNewTask}
 						>
 							+ New Task
-					</button>
-				</div>
-
-				<div className="flex flex-wrap items-center gap-3 justify-between">
-					<div className="min-w-0 flex-1"><TaskFilterDock tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} /></div>
-					<div className="flex items-center gap-3 flex-shrink-0">
-						{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 flex items-center gap-2 whitespace-nowrap" title="Clean up old completed tasks"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
-						<div className="text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap text-right min-w-[170px]">Showing {currentCount} of {totalTasks} tasks</div>
+						</button>
 					</div>
 				</div>
+
+				<TaskFilterDock tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} />
 
 				{error && (
 					<div className="rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-3 py-2 text-sm text-red-700 dark:text-red-300">
@@ -719,14 +735,21 @@ const TaskList: React.FC<TaskListProps> = ({
 						<table className="w-full table-fixed border-collapse" style={{ minWidth: tableMinWidth }}>
 							{renderColumnGroup()}
 							<tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-								{visibleTasks.map((task) => {
+								{visibleRows.map((row) => {
+									const { task } = row;
 									const isFromOtherBranch = Boolean(task.branch);
+									const expanded = isExpanded(row);
+									const progress = subtaskProgress.get(task.id);
+									// The parent ID marks a subtask whenever its parent is not the row it sits under.
+									const parentMarker = task.parentTaskId && row.parentId === null ? task.parentTaskId : undefined;
 
 									return (
 										<tr
 											key={task.id}
 											onClick={() => onEditTask(task)}
-											className={`group cursor-pointer transition-colors ${
+											title={row.context ? "Outside the current filter" : undefined}
+											data-context-row={row.context ? "" : undefined}
+											className={`group cursor-pointer transition-colors ${row.context ? "opacity-60 " : ""}${
 												isFromOtherBranch
 													? "bg-amber-50/50 hover:bg-amber-100/70 dark:bg-amber-900/10 dark:hover:bg-amber-900/20"
 													: "bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700/50"
@@ -735,7 +758,23 @@ const TaskList: React.FC<TaskListProps> = ({
 											{columnKeys.map((key, index) => freezeCell(key === "id" ? <td key={key} className={`${CELL_CLASS} text-xs font-mono text-gray-500 dark:text-gray-400`}>
 												{task.id}
 											</td> : key === "title" ? <td key={key} className={CELL_CLASS}>
-												<div className="flex items-center gap-2 min-w-0">
+												<div className="flex items-center gap-2 min-w-0" style={isGrouped && row.depth > 0 ? { paddingLeft: `${row.depth * 1.25}rem` } : undefined}>
+													{isGrouped && parentRows.length > 0 && (row.childIds.length > 0 ? (
+														<button
+															type="button"
+															onClick={(event) => {
+																event.stopPropagation();
+																setFoldState((current) => ({ ...current, [task.id]: !expanded }));
+															}}
+															aria-expanded={expanded}
+															aria-label={`${expanded ? "Hide" : "Show"} ${row.childIds.length} ${row.childIds.length === 1 ? "subtask" : "subtasks"} of ${task.id}`}
+															className="-m-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-stone-500 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+														>
+															<svg className={`h-3.5 w-3.5 transition-transform duration-150 ${expanded ? "rotate-90" : ""}`} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
+														</button>
+													) : <span aria-hidden="true" className="w-4 shrink-0" />)}
+													{row.parentId && <span className="sr-only">Subtask of {row.parentId}: </span>}
+													{row.context && <span className="sr-only">Outside the current filter: </span>}
 													{progressSlotDigits > 0 && (
 														<span className="flex min-w-12 shrink-0 text-[10px] font-medium tabular-nums" style={{ width: progressSlotWidth }}>
 															<AcceptanceCriteriaProgress task={task} density="list" />
@@ -757,6 +796,8 @@ const TaskList: React.FC<TaskListProps> = ({
 													>
 														<TaskDisplayTitle task={task} />
 													</button>
+													{progress && <SubtaskProgress progress={progress} />}
+													{parentMarker && <ParentTaskMarker parentId={parentMarker} />}
 													{isFromOtherBranch && task.branch && (
 														<span
 															className="inline-flex shrink-0 items-center rounded-circle bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
