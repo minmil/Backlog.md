@@ -4,7 +4,7 @@ import { apiClient, type ReorderTaskPayload } from '../lib/api';
 import { buildLanes, DEFAULT_LANE_KEY, groupTasksByLaneAndStatus, type LaneMode, sortTasksForStatus } from '../lib/lanes';
 import { labelsToLower } from '../../utils/label-filter';
 import { collectArchivedMilestoneKeys, milestoneKey } from '../utils/milestones';
-import { getTerminalStatus, isTerminalStatus } from '../../utils/terminal-status';
+import { getTerminalStatus } from '../../utils/terminal-status';
 import { normalizePriorityValue } from '../../utils/priority-config';
 import { getProjectValues, matchesProjectFilter } from '../../utils/project-config';
 import { getTaskTypeValues, matchesTaskTypeFilter } from '../../utils/task-type-config';
@@ -18,6 +18,9 @@ import { useSchema } from './schema/SchemaProvider.tsx';
 import { milestoneTerminology } from '../utils/milestone-terminology.ts';
 import type { FieldValue as RegistryFieldValue } from '../../schema/field-registry.ts';
 import { SuccessToast } from './SuccessToast';
+import SubtaskLayoutControl from './SubtaskLayoutControl.tsx';
+import { useSubtaskLayout } from '../hooks/useSubtaskLayout.ts';
+import { countSubtaskProgress } from '../lib/task-hierarchy.ts';
 
 interface BoardProps {
   onEditTask: (task: Task) => void;
@@ -90,17 +93,8 @@ const Board: React.FC<BoardProps> = ({
   hideEmptyColumns = false,
   dateFormat,
 }) => {
-  const subtaskProgressByTaskId = useMemo(() => {
-    const progress = new Map<string, { completed: number; total: number }>();
-    for (const task of tasks) {
-      if (!task.parentTaskId) continue;
-      const current = progress.get(task.parentTaskId) ?? { completed: 0, total: 0 };
-      current.total += 1;
-      if (isTerminalStatus(task.status, statuses)) current.completed += 1;
-      progress.set(task.parentTaskId, current);
-    }
-    return progress;
-  }, [tasks, statuses]);
+  const subtaskProgressByTaskId = useMemo(() => countSubtaskProgress(tasks, statuses), [tasks, statuses]);
+  const [subtaskLayout] = useSubtaskLayout();
   const { schema, registry } = useSchema();
   const milestoneTerms = milestoneTerminology(schema);
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -746,6 +740,7 @@ const Board: React.FC<BoardProps> = ({
                 },
               ]}
             />
+            <SubtaskLayoutControl />
             {filterDock}
         </div>
       </div>
@@ -838,6 +833,7 @@ const Board: React.FC<BoardProps> = ({
                             onDragStart={handleColumnDragStart}
                             onDragEnd={handleColumnDragEnd}
                             onCleanup={status === terminalStatus ? () => setShowCleanupModal(true) : undefined}
+                            grouped={subtaskLayout === 'grouped'}
                             {...selectionProps}
                           />
                         </div>
@@ -871,6 +867,7 @@ const Board: React.FC<BoardProps> = ({
                   onDragStart={handleColumnDragStart}
                   onDragEnd={handleColumnDragEnd}
                   onCleanup={status === terminalStatus ? () => setShowCleanupModal(true) : undefined}
+                  grouped={subtaskLayout === 'grouped'}
                   {...selectionProps}
                 />
               </div>

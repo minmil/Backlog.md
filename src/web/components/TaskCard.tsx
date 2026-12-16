@@ -9,6 +9,7 @@ import { FallbackLanguageCode } from './schema/DisplayLanguageContext.tsx';
 import { useSnapshotMode } from '../contexts/SnapshotModeContext.tsx';
 import { isTerminalStatus } from '../../utils/terminal-status.ts';
 import { identityDividerClass } from './task-identity.ts';
+import SubtaskProgress, { ParentTaskMarker } from './SubtaskProgress.tsx';
 
 export function getDueUrgencyClass(dueDate: string | undefined, status: string, statuses: readonly string[], now = new Date()): string {
   if (isTerminalStatus(status, statuses)) return '';
@@ -39,6 +40,12 @@ interface TaskCardProps {
   onSelect?: (event: { shiftKey: boolean }) => void;
   isSelectionDragging?: boolean;
   onSelectionDragChange?: (active: boolean) => void;
+  /** The parent's ID, when this subtask is shown apart from its parent. */
+  parentMarker?: string;
+  /** Moves the card one place up or down among its siblings (Alt+Up / Alt+Down). */
+  onKeyboardMove?: (direction: 'up' | 'down') => void;
+  /** True while this card's parent is being dragged, since the card moves with it. */
+  isGroupDragging?: boolean;
 }
 
 // Dragging a selected card moves the whole selection, so the drag image has to show it. Stacking
@@ -90,6 +97,9 @@ const TaskCard: React.FC<TaskCardProps> = ({
   isSelectionDragging = false,
   onSelectionDragChange,
   subtaskProgress,
+  parentMarker,
+  onKeyboardMove,
+  isGroupDragging = false,
 }) => {
   const [isDragging, setIsDragging] = React.useState(false);
   const [showBranchTooltip, setShowBranchTooltip] = React.useState(false);
@@ -192,7 +202,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
             ? 'opacity-75 cursor-not-allowed border-dashed' 
             : 'cursor-pointer hover:shadow-md dark:hover:shadow-lg hover:border-stone-500 dark:hover:border-stone-400'
         } ${dueUrgencyClass} ${
-          isDragging || (isSelected && isSelectionDragging) ? 'opacity-50 transform rotate-2 scale-105' : ''
+          isDragging || (isSelected && isSelectionDragging) ? 'opacity-50 transform rotate-2 scale-105' : isGroupDragging ? 'opacity-50' : ''
         } ${
           isSelected
             ? 'ring-2 ring-blue-500 dark:ring-blue-400 border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/30'
@@ -203,6 +213,8 @@ const TaskCard: React.FC<TaskCardProps> = ({
 		role="button"
 		tabIndex={0}
 		aria-label={cardLabel}
+		data-task-id={task.id}
+		aria-keyshortcuts={onKeyboardMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onClick={(event) => {
@@ -216,6 +228,11 @@ const TaskCard: React.FC<TaskCardProps> = ({
           onEdit(task);
         }}
 		onKeyDown={(event) => {
+			if (onKeyboardMove && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+				event.preventDefault();
+				onKeyboardMove(event.key === 'ArrowUp' ? 'up' : 'down');
+				return;
+			}
 			if (event.key === 'Enter' || event.key === ' ') {
 				event.preventDefault();
 				if (onSelect && !isFromOtherBranch && (event.ctrlKey || event.metaKey || event.shiftKey)) {
@@ -242,9 +259,10 @@ const TaskCard: React.FC<TaskCardProps> = ({
           <span className="flex min-w-0 items-center font-mono text-xs text-gray-400 transition-colors duration-200 dark:text-gray-500">
             <span className={cardId ? `${identityDividerClass} shrink-0` : 'shrink-0'}>{task.id.replace(/^TASK-/i, 'T-')}</span>
             {cardId && <span className="min-w-0 truncate font-medium text-gray-600 dark:text-gray-300" data-field={cardIdField} title={`${cardIdLabel}: ${cardId}`}>{cardId}</span>}
+            {parentMarker && <span className="ml-2 shrink-0"><ParentTaskMarker parentId={parentMarker} label={parentMarker.replace(/^TASK-/i, 'T-')} /></span>}
           </span>
           {(subtaskProgress || acceptanceCriteriaProgress && acceptanceCriteriaProgress.total > 1) && <span className="flex shrink-0 items-center gap-2">
-            {subtaskProgress && <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-medium tabular-nums text-blue-600 dark:text-blue-300" role="progressbar" aria-label="Subtask progress" aria-valuemin={0} aria-valuemax={subtaskProgress.total} aria-valuenow={subtaskProgress.completed} title={`${subtaskProgress.completed} of ${subtaskProgress.total} subtasks complete`}><svg className="h-3 w-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 1.5h4l2 2V10.5H3z" /><path d="M7 1.5v2h2M4.5 6h3M4.5 8h3" /></svg>{subtaskProgress.completed}/{subtaskProgress.total}</span>}
+            {subtaskProgress && <SubtaskProgress progress={subtaskProgress} />}
             {acceptanceCriteriaProgress && acceptanceCriteriaProgress.total > 1 && <AcceptanceCriteriaProgress task={task} density="card" />}
           </span>}
         </div>
