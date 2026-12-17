@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient } from "../lib/api";
-import { buildMilestoneBuckets, collectArchivedMilestoneKeys, milestoneKey } from "../utils/milestones";
+import { buildMilestoneBuckets, collectArchivedMilestoneKeys, milestoneCanonicalizer, milestoneKey } from "../utils/milestones";
 import { type Milestone, type MilestoneBucket, type Task } from "../../types";
 import { createTaskSearchIndex } from "../../utils/task-search";
 import MilestoneTaskRow from "./MilestoneTaskRow";
@@ -12,9 +12,12 @@ import { useSchema } from "./schema/SchemaProvider.tsx";
 import { enumDotClass } from "./schema/EnumBadge.tsx";
 import { milestoneTerminology } from "../utils/milestone-terminology.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
+import { NO_VALUE, taskMatchesFilters } from "../../utils/task-filters.ts";
+import { useTaskFilters } from "../hooks/useTaskFilters.ts";
+import { FilterPills, TopBarFilters } from "./TaskFilterControls.tsx";
 import { taskFieldWidth } from "./task-table-layout.ts";
 import CloseIcon from "./CloseIcon.tsx";
-import ReleaseCalendar, { type CalendarItems } from "./ReleaseCalendar.tsx";
+import ReleaseCalendar, { CalendarNav, type CalendarItems, currentMonth } from "./ReleaseCalendar.tsx";
 import SegmentedControl from "./SegmentedControl.tsx";
 import { EarlierReleasesControl, isPastRelease, PAST_RELEASE_SURFACE, PAST_RELEASES_STEP, PastLabel, ReleaseProgress, splitReleases, TodayLine } from "./ReleaseTimeline.tsx";
 
@@ -138,6 +141,10 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 	const [searchQuery, setSearchQuery] = useState("");
 	const [view, changeView] = useRememberedParam("view", RELEASES_VIEWS);
 	const [calendarItems, changeCalendarItems] = useRememberedParam("calendar", CALENDAR_ITEMS);
+	const [calendarMonth, setCalendarMonth] = useState(currentMonth);
+	// The page lists tasks the way All Tasks does, so it offers All Tasks' filters, carried between the views.
+	const taskFilters = useTaskFilters("task_list", tasks, undefined, milestoneEntities);
+	const { filters } = taskFilters;
 	const [focusedReleaseKey, setFocusedReleaseKey] = useState<string | null>(null);
 
 	const archivedMilestoneIds = useMemo(
@@ -154,6 +161,28 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 	);
 	const searchQueryTrimmed = searchQuery.trim();
 	const isSearchActive = searchQueryTrimmed.length > 0;
+	const canonicalizeMilestone = useMemo(
+		() => milestoneCanonicalizer(milestoneEntities, archivedMilestones),
+		[milestoneEntities, archivedMilestones],
+	);
+	// A release filter also picks the releases shown: "is" keeps the ones it names, "is not" leaves them out. "" is Unassigned.
+	const releaseFilters = useMemo(
+		() =>
+			filters
+				.filter((filter) => filter.key === "milestone")
+				.map((filter) => ({
+					not: filter.not,
+					keys: new Set(filter.values.map((value) => (value === NO_VALUE ? "" : canonicalizeMilestone(value)))),
+				})),
+		[filters, canonicalizeMilestone],
+	);
+	const isReleaseShown = useCallback(
+		(bucket: MilestoneBucket) => {
+			const key = bucket.isNoMilestone ? "" : canonicalizeMilestone(bucket.milestone ?? "");
+			return releaseFilters.every((filter) => filter.keys.has(key) !== filter.not);
+		},
+		[releaseFilters, canonicalizeMilestone],
+	);
 	const defaultExpandedByBucketKey = useMemo(() => {
 		const map: Record<string, boolean> = {};
 		for (const bucket of buckets) {
@@ -162,23 +191,29 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 		return map;
 	}, [buckets]);
 	const visibleBuckets = useMemo(() => {
-		if (!isSearchActive) {
+		if (!isSearchActive && filters.length === 0) {
 			return buckets;
 		}
 
 		// The shared task index, so a query means here what it means in the CLI, the TUI, and the
 		// rest of the web. The buckets are already loaded, so this filters them in place.
-		const matchedTaskIds = new Set(
-			createTaskSearchIndex(buckets.flatMap((bucket) => bucket.tasks))
-				.search({ query: searchQueryTrimmed })
-				.map((task) => task.id),
-		);
+		const matchedTaskIds = isSearchActive
+			? new Set(
+					createTaskSearchIndex(buckets.flatMap((bucket) => bucket.tasks))
+						.search({ query: searchQueryTrimmed })
+						.map((task) => task.id),
+				)
+			: null;
 
 		return buckets.map((bucket) => {
-			const filteredTasks = bucket.tasks.filter((task) => matchedTaskIds.has(task.id));
+			const filteredTasks = bucket.tasks.filter(
+				(task) =>
+					(!matchedTaskIds || matchedTaskIds.has(task.id)) &&
+					taskMatchesFilters(registry, task, filters, canonicalizeMilestone),
+			);
 			return rebuildFilteredBucket(bucket, filteredTasks, statuses);
 		});
-	}, [buckets, isSearchActive, searchQueryTrimmed, statuses]);
+	}, [buckets, isSearchActive, searchQueryTrimmed, filters, registry, canonicalizeMilestone, statuses]);
 
 	const dueDateByKey = useMemo(
 		() => new Map(allMilestoneEntities.map((milestone) => [milestoneKey(milestone.id), milestone.dueDate])),
@@ -186,20 +221,30 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 	);
 	const dueDateOf = useCallback((bucket: MilestoneBucket) => dueDateByKey.get(milestoneKey(bucket.milestone ?? "")), [dueDateByKey]);
 	// Buckets arrive in the milestone listing's date order. Past releases fold away above the upcoming ones; a search
-	// brings back every past release it matches.
-	const { unassignedBucket, releases, pastReleases, hiddenPastCount, upcomingReleases } = useMemo(() => {
+	// brings back every past release it matches, and a release filter every past release it picks.
+	const { unassignedBucket, releases, pastReleases, revealedPastCount, hiddenPastCount, upcomingReleases } = useMemo(() => {
 		const releases = visibleBuckets.filter(
-			(bucket) => !bucket.isNoMilestone && (!isSearchActive || bucket.total > 0 || !isPastRelease(dueDateOf(bucket))),
+			(bucket) =>
+				!bucket.isNoMilestone &&
+				isReleaseShown(bucket) &&
+				(!isSearchActive || bucket.total > 0 || !isPastRelease(dueDateOf(bucket))),
 		);
-		const { past, hiddenCount, upcoming } = splitReleases(releases, dueDateOf, isSearchActive ? releases.length : shownPastCount);
+		const picksReleases = releaseFilters.some((filter) => !filter.not);
+		const { past, revealedCount, hiddenCount, upcoming } = splitReleases(
+			releases,
+			dueDateOf,
+			isSearchActive ? releases.length : shownPastCount,
+			{ alwaysShown: () => picksReleases },
+		);
 		return {
-			unassignedBucket: visibleBuckets.find((bucket) => bucket.isNoMilestone),
+			unassignedBucket: visibleBuckets.find((bucket) => bucket.isNoMilestone && isReleaseShown(bucket)),
 			releases,
 			pastReleases: past,
+			revealedPastCount: revealedCount,
 			hiddenPastCount: hiddenCount,
 			upcomingReleases: upcoming,
 		};
-	}, [visibleBuckets, dueDateOf, isSearchActive, shownPastCount]);
+	}, [visibleBuckets, dueDateOf, isSearchActive, shownPastCount, isReleaseShown, releaseFilters]);
 	// A release picked on the calendar opens in the timeline: brought back if past, its tasks shown, scrolled to.
 	const openInTimeline = (bucket: MilestoneBucket) => {
 		const allPast = releases.filter((release) => isPastRelease(dueDateOf(release)));
@@ -836,55 +881,67 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 
 	const hasSearchMatches = visibleBuckets.some((bucket) => bucket.total > 0);
 	const showSearchNoMatchHint = isSearchActive && !hasSearchMatches;
-	const noMilestones = !isSearchActive && pastReleases.length + hiddenPastCount + upcomingReleases.length === 0;
+	const noMilestones =
+		!isSearchActive && releaseFilters.length === 0 && pastReleases.length + hiddenPastCount + upcomingReleases.length === 0;
 	const canReassignRemovedMilestone = removeReassignOptions.length > 0;
 
 	return (
 		<div className="page-shell transition-colors duration-200">
-			{/* Header */}
-			<div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-				<div className="flex flex-wrap items-center gap-4">
+			<TopBarFilters state={taskFilters} />
+			{/* Header: the controls that stay come first, the calendar's own after them, and its month controls flush right */}
+			<div className={`flex flex-wrap items-center gap-4 ${filters.length ? "mb-3" : "mb-6"}`}>
+				<SegmentedControl
+					aria-label={`${milestoneTerms.plural} view`}
+					size="md"
+					value={view}
+					onChange={changeView}
+					options={[
+						{ value: "timeline", label: "Timeline" },
+						{ value: "calendar", label: "Calendar" },
+					]}
+				/>
+				<div className="relative w-full sm:w-[420px]">
+					<span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400 dark:text-gray-500">
+						<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+						</svg>
+					</span>
+					<label htmlFor="milestones-search" className="sr-only">
+						Search {milestoneTerms.pluralLower}
+					</label>
+					<input
+						id="milestones-search"
+						type="text"
+						value={searchQuery}
+						onInput={(event) => setSearchQuery((event.target as HTMLInputElement).value)}
+						placeholder="Search tasks"
+						aria-label={`Search ${milestoneTerms.pluralLower}`}
+						className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-stone-500 dark:focus:ring-stone-400 focus:border-transparent transition-colors duration-200"
+					/>
+					{isSearchActive && (
+						<button
+							type="button"
+							onClick={() => setSearchQuery("")}
+							aria-label={`Clear ${milestoneTerms.singularLower} search`}
+							className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
+						>
+							<CloseIcon />
+						</button>
+					)}
+				</div>
+				{view === "calendar" && (
 					<SegmentedControl
-						aria-label={`${milestoneTerms.plural} view`}
+						aria-label="Calendar items"
 						size="md"
-						value={view}
-						onChange={changeView}
+						value={calendarItems}
+						onChange={changeCalendarItems}
 						options={[
-							{ value: "timeline", label: "Timeline" },
-							{ value: "calendar", label: "Calendar" },
+							{ value: "releases", label: milestoneTerms.plural },
+							{ value: "tasks", label: "Tasks" },
 						]}
 					/>
-					<div className="relative w-full sm:w-[420px]">
-						<span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400 dark:text-gray-500">
-							<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-							</svg>
-						</span>
-						<label htmlFor="milestones-search" className="sr-only">
-							Search {milestoneTerms.pluralLower}
-						</label>
-						<input
-							id="milestones-search"
-							type="text"
-							value={searchQuery}
-							onInput={(event) => setSearchQuery((event.target as HTMLInputElement).value)}
-							placeholder="Search tasks"
-							aria-label={`Search ${milestoneTerms.pluralLower}`}
-							className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-stone-500 dark:focus:ring-stone-400 focus:border-transparent transition-colors duration-200"
-						/>
-						{isSearchActive && (
-							<button
-								type="button"
-								onClick={() => setSearchQuery("")}
-								aria-label={`Clear ${milestoneTerms.singularLower} search`}
-								className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
-							>
-								<CloseIcon />
-							</button>
-						)}
-					</div>
-				</div>
-				<div className="flex items-center gap-3">
+				)}
+				<div className="ml-auto flex items-center gap-3">
 					{success && (
 						<span className="inline-flex items-center gap-1.5 text-sm text-green-600 dark:text-green-400">
 							<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -901,8 +958,14 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 							{error}
 						</span>
 					)}
+					{view === "calendar" && <CalendarNav month={calendarMonth} onChange={setCalendarMonth} />}
 				</div>
 			</div>
+			{filters.length > 0 && (
+				<div className="mb-6">
+					<FilterPills state={taskFilters} />
+				</div>
+			)}
 
 			{/* Search no-match hint */}
 			{showSearchNoMatchHint && (
@@ -922,9 +985,8 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 
 			{view === "calendar" ? (
 				<ReleaseCalendar
+					month={calendarMonth}
 					items={calendarItems}
-					onItemsChange={changeCalendarItems}
-					releasesLabel={milestoneTerms.plural}
 					releases={releases.map((bucket) => ({ bucket, dueDate: dueDateOf(bucket) }))}
 					tasks={visibleBuckets.flatMap((bucket) => bucket.tasks)}
 					statuses={statuses}
@@ -941,7 +1003,7 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 						{!isSearchActive && (
 							<EarlierReleasesControl
 								hiddenCount={hiddenPastCount}
-								shownCount={pastReleases.length}
+								shownCount={revealedPastCount}
 								onShowMore={() => setShownPastCount((count) => count + PAST_RELEASES_STEP)}
 								onHide={() => setShownPastCount(0)}
 								terms={milestoneTerms}

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-17T01:08:00Z'
-updated_date: '2026-12-17T12:07:00Z'
+updated_date: '2026-12-17T13:45:00Z'
 labels: []
 dependencies: []
 modified_files:
@@ -42,6 +42,8 @@ Implementation plan (approved 2026-12-17):
 Verification (2026-12-17): implemented on tasks/back-813-release-timeline-and-calendar, based on tasks/design-adjustments. The listing order lives in `listMilestonesInDirectory` and is documented in CLI-INSTRUCTIONS. `ReleaseTimeline.tsx` holds the shared past rule, reveal control, Today line, Past label, past surface and progress meter. Past cards and lanes open compact; Unassigned starts collapsed but opens while searching. New tests in `web-release-timeline.test.tsx` and `due-date.test.ts`; rendered QA of both pages in light and dark. Full suite: 3547 pass, 9 fail. Eight of those also fail on tasks/design-adjustments; the ninth (`web-task-detail-deeplink`, which opened a row from Unassigned) now opens Unassigned first and passes. Awaiting owner review.
 
 Rebase onto main after PR #10 (2026-12-17): the board's release filter is now a set of picked releases (the "is" milestone filter), so every picked past release stays shown. The reveal control counts only releases it brought back, so it no longer offers Hide when the one past release on screen is a picked one. The Releases page lost its own heading to the top bar; the Timeline | Calendar switch and the search now share one row.
+
+Update: the Releases page offers the All Tasks filters in the top bar, with pills under the view row, carried between views like the other pages. Filters narrow each release's tasks the way search does; a release filter also picks which releases show, past ones included.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria

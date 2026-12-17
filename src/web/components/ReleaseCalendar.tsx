@@ -2,7 +2,6 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { MilestoneBucket, Task } from "../../types";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
 import { isPastRelease, PAST_RELEASE_SURFACE, ReleaseProgress } from "./ReleaseTimeline.tsx";
-import SegmentedControl from "./SegmentedControl.tsx";
 import { enumDotClass } from "./schema/EnumBadge.tsx";
 import TaskDisplayTitle from "./schema/TaskDisplayTitle.tsx";
 
@@ -148,20 +147,122 @@ function TaskChip({
 	);
 }
 
-/** Releases, or their tasks, each on its due date, three months to a screen. */
+/** The first of the months on screen. */
+export interface CalendarMonth {
+	year: number;
+	month: number;
+}
+
+/** This month: where the calendar opens and where Today goes back to. */
+export function currentMonth(): CalendarMonth {
+	const now = new Date();
+	return { year: now.getFullYear(), month: now.getMonth() };
+}
+
+const NAV_BUTTON =
+	"inline-flex h-8 items-center justify-center rounded-md border border-gray-300 bg-white px-2.5 text-sm text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700";
+
+/** Moves the calendar a month at a time, back to this month, or to a month picked by year. */
+export function CalendarNav({ month: shown, onChange }: { month: CalendarMonth; onChange: (month: CalendarMonth) => void }) {
+	const [pickerYear, setPickerYear] = useState<number | null>(null);
+	const pickerRef = useRef<HTMLDivElement | null>(null);
+	useDismiss(pickerRef, pickerYear !== null, useCallback(() => setPickerYear(null), []));
+	const move = (months: number) => {
+		const first = new Date(shown.year, shown.month + months, 1);
+		onChange({ year: first.getFullYear(), month: first.getMonth() });
+	};
+	const lastMonth = new Date(shown.year, shown.month + CALENDAR_MONTHS - 1, 1);
+	const rangeLabel = `${MONTHS[shown.month]} ${shown.year} – ${MONTHS[lastMonth.getMonth()]} ${lastMonth.getFullYear()}`;
+
+	return (
+		<div className="flex items-center gap-2">
+			<button type="button" className={NAV_BUTTON} onClick={() => move(-1)} aria-label="Previous month">
+				<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+					<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+				</svg>
+			</button>
+			<button type="button" className={NAV_BUTTON} onClick={() => onChange(currentMonth())}>
+				Today
+			</button>
+			<button type="button" className={NAV_BUTTON} onClick={() => move(1)} aria-label="Next month">
+				<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+					<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+				</svg>
+			</button>
+			<div ref={pickerRef} className="relative">
+				<button
+					type="button"
+					className={`${NAV_BUTTON} gap-1.5 font-medium`}
+					aria-expanded={pickerYear !== null}
+					aria-haspopup="dialog"
+					onClick={() => setPickerYear((year) => (year === null ? shown.year : null))}
+				>
+					{rangeLabel}
+					<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+						<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+					</svg>
+				</button>
+				{pickerYear !== null && (
+					<div
+						role="dialog"
+						aria-label="Go to month"
+						className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-800"
+					>
+						<div className="mb-2 flex items-center justify-between">
+							<button type="button" className={NAV_BUTTON} onClick={() => setPickerYear(pickerYear - 1)} aria-label="Previous year">
+								<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+									<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+								</svg>
+							</button>
+							<span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{pickerYear}</span>
+							<button type="button" className={NAV_BUTTON} onClick={() => setPickerYear(pickerYear + 1)} aria-label="Next year">
+								<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+									<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+								</svg>
+							</button>
+						</div>
+						<div className="grid grid-cols-4 gap-1">
+							{MONTHS.map((name, month) => {
+								const current = pickerYear === shown.year && month === shown.month;
+								return (
+									<button
+										key={name}
+										type="button"
+										aria-pressed={current}
+										onClick={() => {
+											onChange({ year: pickerYear, month });
+											setPickerYear(null);
+										}}
+										className={`rounded-md px-2 py-1.5 text-sm transition-colors ${
+											current
+												? "bg-blue-600 font-medium text-white"
+												: "text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
+										}`}
+									>
+										{name}
+									</button>
+								);
+							})}
+						</div>
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
+/** Releases, or their tasks, each on its due date, over the three months from `month`. */
 export default function ReleaseCalendar({
+	month: shown,
 	items,
-	onItemsChange,
-	releasesLabel,
 	releases,
 	tasks,
 	statuses,
 	onOpen,
 	onOpenTask,
 }: {
+	month: CalendarMonth;
 	items: CalendarItems;
-	onItemsChange: (items: CalendarItems) => void;
-	releasesLabel: string;
 	releases: CalendarRelease[];
 	tasks: Task[];
 	statuses: string[];
@@ -169,122 +270,19 @@ export default function ReleaseCalendar({
 	onOpenTask: (task: Task) => void;
 }) {
 	const today = isoDay(new Date());
-	const [shown, setShown] = useState(() => ({ year: new Date().getFullYear(), month: new Date().getMonth() }));
-	const [pickerYear, setPickerYear] = useState<number | null>(null);
 	const [openDay, setOpenDay] = useState<string | null>(null);
-	const pickerRef = useRef<HTMLDivElement | null>(null);
 	const dayRef = useRef<HTMLDivElement | null>(null);
-	useDismiss(pickerRef, pickerYear !== null, useCallback(() => setPickerYear(null), []));
 	useDismiss(dayRef, openDay !== null, useCallback(() => setOpenDay(null), []));
 	const weeks = useMemo(() => calendarWeeks(shown.year, shown.month), [shown]);
 	const days = weeks.flat();
 	const releasesByDay = useMemo(() => groupByDay(releases, (release) => release.dueDate), [releases]);
 	const tasksByDay = useMemo(() => groupByDay(tasks, (task) => task.dueDate), [tasks]);
 	const undated = releases.filter((release) => !release.dueDate);
-
-	const move = (months: number) =>
-		setShown(({ year, month }) => {
-			const first = new Date(year, month + months, 1);
-			return { year: first.getFullYear(), month: first.getMonth() };
-		});
-	const lastMonth = new Date(shown.year, shown.month + CALENDAR_MONTHS - 1, 1);
-	const rangeLabel = `${MONTHS[shown.month]} ${shown.year} – ${MONTHS[lastMonth.getMonth()]} ${lastMonth.getFullYear()}`;
 	const rangeStart = new Date(shown.year, shown.month, 1);
 	const rangeEnd = new Date(shown.year, shown.month + CALENDAR_MONTHS, 0);
-	const navButton =
-		"inline-flex h-8 items-center justify-center rounded-md border border-gray-300 bg-white px-2.5 text-sm text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700";
 
 	return (
 		<div>
-			<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-				<SegmentedControl
-					aria-label="Calendar items"
-					size="md"
-					value={items}
-					onChange={onItemsChange}
-					options={[
-						{ value: "releases", label: releasesLabel },
-						{ value: "tasks", label: "Tasks" },
-					]}
-				/>
-				<div className="flex flex-wrap items-center gap-2">
-					<button type="button" className={navButton} onClick={() => move(-1)} aria-label="Previous month">
-						<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-						</svg>
-					</button>
-					<button
-						type="button"
-						className={navButton}
-						onClick={() => setShown({ year: new Date().getFullYear(), month: new Date().getMonth() })}
-					>
-						Today
-					</button>
-					<button type="button" className={navButton} onClick={() => move(1)} aria-label="Next month">
-						<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-						</svg>
-					</button>
-					<div ref={pickerRef} className="relative">
-						<button
-							type="button"
-							className={`${navButton} gap-1.5 font-medium`}
-							aria-expanded={pickerYear !== null}
-							aria-haspopup="dialog"
-							onClick={() => setPickerYear((year) => (year === null ? shown.year : null))}
-						>
-							{rangeLabel}
-							<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-								<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-							</svg>
-						</button>
-						{pickerYear !== null && (
-							<div
-								role="dialog"
-								aria-label="Go to month"
-								className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-800"
-							>
-								<div className="mb-2 flex items-center justify-between">
-									<button type="button" className={navButton} onClick={() => setPickerYear(pickerYear - 1)} aria-label="Previous year">
-										<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-											<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-										</svg>
-									</button>
-									<span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{pickerYear}</span>
-									<button type="button" className={navButton} onClick={() => setPickerYear(pickerYear + 1)} aria-label="Next year">
-										<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-											<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-										</svg>
-									</button>
-								</div>
-								<div className="grid grid-cols-4 gap-1">
-									{MONTHS.map((name, month) => {
-										const current = pickerYear === shown.year && month === shown.month;
-										return (
-											<button
-												key={name}
-												type="button"
-												aria-pressed={current}
-												onClick={() => {
-													setShown({ year: pickerYear, month });
-													setPickerYear(null);
-												}}
-												className={`rounded-md px-2 py-1.5 text-sm transition-colors ${
-													current
-														? "bg-blue-600 font-medium text-white"
-														: "text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
-												}`}
-											>
-												{name}
-											</button>
-										);
-									})}
-								</div>
-							</div>
-						)}
-					</div>
-				</div>
-			</div>
 
 			{/* Every week is the same height, tall enough for the fullest day; weekends are half as wide. */}
 			<div className="rounded-lg border border-gray-200 dark:border-gray-700">

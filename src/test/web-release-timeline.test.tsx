@@ -214,6 +214,31 @@ describe("Releases page timeline", () => {
 	});
 });
 
+describe("Releases page filters", () => {
+	it("narrows each release to the tasks that pass, and shows them as pills", () => {
+		const container = renderReleases("/milestones?status=Done");
+		expect(container.querySelector('[aria-label="Filters in use"]')?.textContent).toContain("Done");
+		// T-1, the unassigned task, is To Do, so Unassigned has nothing left to show.
+		expect(container.textContent).not.toContain("Unassigned tasks");
+		expect(headings(container)).toEqual(["Release 2026-12-25", "Release m-6"]);
+		const card = (title: string) =>
+			Array.from(container.querySelectorAll("h3")).find((heading) => heading.textContent?.trim() === title)?.closest("[id^='release-']");
+		expect(card("Release 2026-12-25")?.textContent).not.toContain("Task T-6");
+		expect(card("Release m-6")?.textContent).toContain("Task T-7");
+	});
+
+	it("shows only the releases a release filter picks, past ones included", () => {
+		const container = renderReleases("/milestones?milestone=m-1&milestone=m-5");
+		expect(headings(container)).toEqual(["Release 2026-11-13", "Release 2026-12-25"]);
+		expect(button(container, /earlier/)).toBeUndefined();
+		expect(container.textContent).not.toContain("Unassigned tasks");
+
+		act(() => root?.unmount());
+		const without = renderReleases("/milestones?not.milestone=m-5");
+		expect(headings(without)).toEqual(["Release m-6"]);
+	});
+});
+
 describe("Releases page calendar", () => {
 	it("switches views through the URL and remembers the last one", () => {
 		const container = renderReleases();
@@ -272,6 +297,20 @@ describe("Releases page calendar", () => {
 		);
 		click(list.querySelector('button[title^="D-4 "]') ?? undefined);
 		expect(opened).toEqual(["D-4"]);
+	});
+
+	it("keeps the calendar's controls on the row of the view switch, and filters its tasks", () => {
+		const tasks = [
+			{ ...task("D-1", "m-5", "Done"), dueDate: "2026-12-16" },
+			{ ...task("D-2", "m-5"), dueDate: "2026-12-16" },
+		];
+		const container = renderReleases("/milestones?view=calendar&calendar=tasks&status=Done", { tasks });
+		const row = container.querySelector('[role="group"][aria-label$=" view"]')?.parentElement;
+		expect(row?.querySelector('[aria-label="Calendar items"]')).toBeTruthy();
+		expect(row?.querySelector('[aria-label="Previous month"]')).toBeTruthy();
+		const day = container.querySelector('[data-day="2026-12-16"]')?.textContent;
+		expect(day).toContain("Task D-1");
+		expect(day).not.toContain("Task D-2");
 	});
 
 	it("moves by month, jumps to any month and year, and returns to today", () => {

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-17T01:08:00Z'
-updated_date: '2026-12-17T11:50:00Z'
+updated_date: '2026-12-17T13:45:00Z'
 labels: []
 dependencies:
   - BACK-813
@@ -34,6 +34,8 @@ Verification (2026-12-17): `ReleaseCalendar.tsx` with a Timeline | Calendar swit
 Update (2026-12-17, owner feedback): every day is now the same size (equal columns, and equal rows tall enough for the fullest day, 100px on the owner tracker), replacing the compact empty weeks and narrow weekends noted above. Today has a blue background. A Releases | Tasks switch (`calendar=tasks` in the URL, remembered) shows each task on its own due date; a day lists three tasks, or two and "+N more", which opens the full list. Covered by `web-release-timeline.test.tsx`; rendered QA in light and dark.
 
 Update (2026-12-17, second round of owner feedback): Saturday and Sunday columns are half as wide as weekdays, every other calendar month is shaded (by month, so a month keeps its shade while moving), and status dots on the calendar and the Releases timeline cards now use the app-wide status colours (`enumDotClass` in `EnumBadge.tsx`, Blocked in orange) instead of the page's own grey, blue and green guess. Covered by `web-release-timeline.test.tsx`; rendered QA in light and dark.
+
+Update: the Releases | Tasks switch and the month controls sit on the view row, after the view switch and search, with the month controls flush right. The page keeps the month, so it survives a switch to the timeline and back. Filters apply to the calendar too.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
