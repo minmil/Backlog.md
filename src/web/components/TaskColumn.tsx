@@ -494,7 +494,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
                 expanded={isExpanded(row)}
                 onToggle={() => folding.toggle(row)}
                 showCount
-                className="-mt-1 ml-2.5 gap-1 px-1 text-xs"
+                className="mt-3 ml-2.5 gap-1 px-1 text-xs"
               />
             )}
             
