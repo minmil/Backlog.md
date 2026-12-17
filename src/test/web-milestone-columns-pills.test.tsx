@@ -49,6 +49,9 @@ function render(schema: TaskSchema, view: "milestones" | "tasks", options: {
 		/>}
 		</DisplayLanguageProvider>
 	</SchemaProvider></MemoryRouter>));
+	// Unassigned starts collapsed; these tests compare its table with the release table.
+	const expand = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Expand");
+	if (expand) act(() => expand.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
 	return container;
 }
 

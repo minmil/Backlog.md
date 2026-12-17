@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -92,6 +92,8 @@ const renderPage = (
 		milestoneLabel?: string;
 	} = {},
 ): HTMLElement => {
+	// Every fixture release is still upcoming on this day, so none is folded away as past.
+	setSystemTime(new Date("2026-06-01T03:00:00Z"));
 	setupDom();
 	const container = document.getElementById("root");
 	expect(container).toBeTruthy();
@@ -117,6 +119,9 @@ const renderPage = (
 			</MemoryRouter>,
 		);
 	});
+	// Unassigned starts collapsed; these tests read its rows.
+	const expand = Array.from(container?.querySelectorAll("button") ?? []).find((button) => button.textContent?.trim() === "Expand");
+	if (expand) clickElement(expand);
 	return container as HTMLElement;
 };
 
@@ -168,6 +173,7 @@ afterEach(() => {
 	}
 	apiClient.updateMilestone = originalUpdateMilestone;
 	apiClient.removeMilestone = originalRemoveMilestone;
+	setSystemTime();
 });
 
 describe("Web milestones page search", () => {
@@ -188,7 +194,7 @@ describe("Web milestones page search", () => {
 		expect(document.activeElement).toBe(input);
 	});
 
-	it("renders milestone cards in ascending milestone ID order", () => {
+	it("renders milestone cards by due date, undated ones last", () => {
 		const container = renderPage();
 		const text = container.textContent ?? "";
 

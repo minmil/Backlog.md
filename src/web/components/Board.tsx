@@ -22,6 +22,7 @@ import type { TaskFilterState } from '../hooks/useTaskFilters.ts';
 import { useSubtaskLayout } from '../hooks/useSubtaskLayout.ts';
 import { buildHierarchyRows, countSubtaskProgress, type HierarchyRow } from '../lib/task-hierarchy.ts';
 import { FoldAllButton, useSubtaskFolding } from './SubtaskFolding.tsx';
+import { EarlierReleasesControl, PAST_RELEASE_SURFACE, PAST_RELEASES_STEP, PastLabel, ReleaseProgress, splitReleases, TodayLine } from './ReleaseTimeline.tsx';
 
 interface BoardProps {
   onEditTask: (task: Task) => void;
@@ -95,6 +96,7 @@ const Board: React.FC<BoardProps> = ({
   const [showCleanupModal, setShowCleanupModal] = useState(false);
   const [cleanupSuccessMessage, setCleanupSuccessMessage] = useState<string | null>(null);
   const [collapsedLanes, setCollapsedLanes] = useState<Record<string, boolean>>({});
+  const [shownPastLanes, setShownPastLanes] = useState(0);
   const terminalStatus = getTerminalStatus(statuses);
   const typeOptions = useMemo(() => getTaskTypeValues(availableTypes), [availableTypes]);
   const projectOptions = useMemo(() => getProjectValues(availableProjects), [availableProjects]);
@@ -415,6 +417,27 @@ const Board: React.FC<BoardProps> = ({
 
   useEffect(() => cancelHiddenColumnsReveal, []);
 
+  // Release lanes follow the milestone listing's date order. As on the Releases page, past ones fold away above the
+  // upcoming ones and come back a few at a time; a release picked in the filter always shows.
+  const laneDueDates = useMemo(() => new Map(milestoneEntities.map((milestone) => [milestoneKey(milestone.id), milestone.dueDate])), [milestoneEntities]);
+  const releaseLanes = useMemo(() => {
+    const { past, revealedCount, hiddenCount, upcoming } = splitReleases(
+      visibleLanes.filter((lane) => !lane.isNoMilestone),
+      (lane) => laneDueDates.get(milestoneKey(lane.milestone ?? '')),
+      shownPastLanes,
+      { alwaysShown: (lane) => milestoneFilter?.has(canonicalizeMilestone(lane.milestone)) ?? false },
+    );
+    const shownKeys = new Set([...visibleLanes.filter((lane) => lane.isNoMilestone), ...past, ...upcoming].map((lane) => lane.key));
+    return {
+      past,
+      revealedCount,
+      hiddenCount,
+      upcoming,
+      pastKeys: new Set(past.map((lane) => lane.key)),
+      hiddenKeys: new Set(visibleLanes.filter((lane) => !shownKeys.has(lane.key)).map((lane) => lane.key)),
+    };
+  }, [visibleLanes, laneDueDates, shownPastLanes, milestoneFilter, canonicalizeMilestone]);
+
   // Only show lane headers when multiple lanes exist
   const shouldShowLaneHeaders = useMemo(() => {
     if (laneMode !== 'milestone') return false;
@@ -431,7 +454,8 @@ const Board: React.FC<BoardProps> = ({
     if (milestoneFilter && !milestoneFilter.has(canonicalizeMilestone(laneMilestone))) {
       return true;
     }
-    return false;
+    // A past release opens as its header alone, like the compact past cards on the Releases page
+    return releaseLanes.pastKeys.has(laneKey);
   };
 
   const getLaneLabel = (lane: typeof lanes[0]): string => {
@@ -441,10 +465,11 @@ const Board: React.FC<BoardProps> = ({
     return lane.label;
   };
 
-  const toggleLaneCollapse = (laneKey: string) => {
+  const toggleLaneCollapse = (laneKey: string, laneMilestone?: string) => {
+    const collapsed = isLaneCollapsed(laneKey, laneMilestone);
     setCollapsedLanes(prev => ({
       ...prev,
-      [laneKey]: !prev[laneKey],
+      [laneKey]: !collapsed,
     }));
   };
 
@@ -455,7 +480,7 @@ const Board: React.FC<BoardProps> = ({
     for (const taskId of foldedAwayIds) visibleIds.delete(taskId);
     if (laneMode === 'milestone') {
       for (const lane of lanes) {
-        if (!isLaneCollapsed(lane.key, lane.milestone)) continue;
+        if (!isLaneCollapsed(lane.key, lane.milestone) && !releaseLanes.hiddenKeys.has(lane.key)) continue;
         const statusMap = displayTasksByLane.get(lane.key);
         if (!statusMap) continue;
         for (const laneTasks of statusMap.values()) {
@@ -469,7 +494,7 @@ const Board: React.FC<BoardProps> = ({
     });
     setSelectionAnchorId((previous) => (previous && visibleIds.has(previous) ? previous : null));
     // biome-ignore lint/correctness/useExhaustiveDependencies: isLaneCollapsed is a plain render-scope helper; its inputs are listed.
-  }, [filteredTasks, foldedAwayIds, laneMode, lanes, displayTasksByLane, collapsedLanes, milestoneFilter]);
+  }, [filteredTasks, foldedAwayIds, laneMode, lanes, displayTasksByLane, collapsedLanes, milestoneFilter, releaseLanes]);
 
   // Dynamic layout using flexbox:
   // - Columns are flex items with equal growth (flex-1) to divide space evenly
@@ -484,6 +509,79 @@ const Board: React.FC<BoardProps> = ({
     onBatchMove: handleBatchMove,
     isSelectionDragging,
     onSelectionDragChange: setIsSelectionDragging,
+  };
+
+  const renderLane = (lane: (typeof lanes)[number], isPast: boolean) => {
+    const taskCount = laneTaskCount(lane.key);
+    const progress = getLaneProgress(lane.key);
+    const isCollapsed = isLaneCollapsed(lane.key, lane.milestone);
+
+    return (
+      <div key={lane.key} className={`rounded-lg border overflow-hidden ${isPast ? PAST_RELEASE_SURFACE : 'border-gray-200 dark:border-gray-700 bg-gray-50/30 dark:bg-gray-800/20'}`}>
+        {/* Lane header inside the box */}
+        {shouldShowLaneHeaders && (
+          <button
+            type="button"
+            onClick={() => toggleLaneCollapse(lane.key, lane.milestone)}
+            className={`w-full flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-200 group ${isPast ? 'hover:bg-gray-200/50 dark:hover:bg-gray-800/60' : 'bg-gray-100/80 dark:bg-gray-800/60 hover:bg-gray-100 dark:hover:bg-gray-800'} ${!isCollapsed ? 'border-b border-gray-200 dark:border-gray-700' : ''}`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <svg
+                className={`w-4 h-4 text-gray-500 dark:text-gray-400 transition-transform duration-200 ${isCollapsed ? '' : 'rotate-90'}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+              <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 transition-colors duration-200 truncate">
+                {getLaneLabel(lane)}
+              </h3>
+              <span className="shrink-0 px-2 py-0.5 text-xs font-medium rounded-circle bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors duration-200">
+                {taskCount}
+              </span>
+              {isPast && <PastLabel />}
+            </div>
+
+            <ReleaseProgress value={progress} />
+          </button>
+        )}
+
+        {/* Lane content - columns */}
+        {!isCollapsed && (
+          <div className="p-4">
+            <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${visibleStatuses.length}, minmax(0, 1fr))` }}>
+              {visibleStatuses.map((status) => (
+                <div key={`${lane.key}-${status}`} className="min-w-0">
+                  <TaskColumn
+                    title={status}
+                    tasks={getTasksForLane(lane.key, status)}
+                    subtaskProgressByTaskId={subtaskProgressByTaskId}
+                    onTaskUpdate={handleTaskUpdate}
+                    onEditTask={onEditTask}
+                    onTaskReorder={handleTaskReorder}
+                    dragSourceStatus={dragSourceStatus}
+                    dragSourceLane={dragSourceLane}
+                    laneId={lane.key}
+                    targetMilestone={lane.milestone ?? null}
+                    priorityOrder={availablePriorities}
+                    availableTypes={typeOptions}
+                    availableProjects={projectOptions}
+                    dateFormat={dateFormat}
+                    onDragStart={handleColumnDragStart}
+                    onDragEnd={handleColumnDragEnd}
+                    onCleanup={status === terminalStatus ? () => setShowCleanupModal(true) : undefined}
+                    grouped={grouped}
+                    folding={folding}
+                    {...selectionProps}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -575,88 +673,17 @@ const Board: React.FC<BoardProps> = ({
         <BoardLoadingSkeleton message={loadingMessage} columnCount={statuses.length} />
       ) : laneMode === 'milestone' ? (
         <div className="space-y-6">
-          {visibleLanes.map((lane) => {
-            const taskCount = laneTaskCount(lane.key);
-            const progress = getLaneProgress(lane.key);
-            const isCollapsed = isLaneCollapsed(lane.key, lane.milestone);
-
-            return (
-              <div key={lane.key} className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/30 dark:bg-gray-800/20 overflow-hidden">
-                {/* Lane header inside the box */}
-                {shouldShowLaneHeaders && (
-                  <button
-                    type="button"
-                    onClick={() => toggleLaneCollapse(lane.key)}
-                    className={`w-full flex items-center justify-between gap-4 px-4 py-3 bg-gray-100/80 dark:bg-gray-800/60 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-200 group ${!isCollapsed ? 'border-b border-gray-200 dark:border-gray-700' : ''}`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <svg
-                        className={`w-4 h-4 text-gray-500 dark:text-gray-400 transition-transform duration-200 ${isCollapsed ? '' : 'rotate-90'}`}
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                      <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 transition-colors duration-200 truncate">
-                        {getLaneLabel(lane)}
-                      </h3>
-                      <span className="shrink-0 px-2 py-0.5 text-xs font-medium rounded-circle bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors duration-200">
-                        {taskCount}
-                      </span>
-                    </div>
-
-                    {/* Mini progress bar */}
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="w-20 h-1.5 rounded-circle bg-gray-200 dark:bg-gray-700 overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-500 transition-all duration-300"
-                          style={{ width: `${progress}%` }}
-                        />
-                      </div>
-                      <span className="text-xs font-medium text-gray-500 dark:text-gray-400 w-8 text-right">
-                        {progress}%
-                      </span>
-                    </div>
-                  </button>
-                )}
-
-                {/* Lane content - columns */}
-                {!isCollapsed && (
-                  <div className="p-4">
-                    <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${visibleStatuses.length}, minmax(0, 1fr))` }}>
-                      {visibleStatuses.map((status) => (
-                        <div key={`${lane.key}-${status}`} className="min-w-0">
-                          <TaskColumn
-                            title={status}
-                            tasks={getTasksForLane(lane.key, status)}
-                            subtaskProgressByTaskId={subtaskProgressByTaskId}
-                            onTaskUpdate={handleTaskUpdate}
-                            onEditTask={onEditTask}
-                            onTaskReorder={handleTaskReorder}
-                            dragSourceStatus={dragSourceStatus}
-                            dragSourceLane={dragSourceLane}
-                            laneId={lane.key}
-                            targetMilestone={lane.milestone ?? null}
-                            priorityOrder={availablePriorities}
-                            availableTypes={typeOptions}
-                            availableProjects={projectOptions}
-                            dateFormat={dateFormat}
-                            onDragStart={handleColumnDragStart}
-                            onDragEnd={handleColumnDragEnd}
-                            onCleanup={status === terminalStatus ? () => setShowCleanupModal(true) : undefined}
-                            grouped={grouped}
-                            folding={folding}
-                            {...selectionProps}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {visibleLanes.filter((lane) => lane.isNoMilestone).map((lane) => renderLane(lane, false))}
+          <EarlierReleasesControl
+            hiddenCount={releaseLanes.hiddenCount}
+            shownCount={releaseLanes.revealedCount}
+            onShowMore={() => setShownPastLanes((count) => count + PAST_RELEASES_STEP)}
+            onHide={() => setShownPastLanes(0)}
+            terms={milestoneTerms}
+          />
+          {releaseLanes.past.map((lane) => renderLane(lane, true))}
+          {releaseLanes.past.length > 0 && releaseLanes.upcoming.length > 0 && <TodayLine />}
+          {releaseLanes.upcoming.map((lane) => renderLane(lane, false))}
         </div>
       ) : (
         <div className="overflow-x-auto pb-2">
