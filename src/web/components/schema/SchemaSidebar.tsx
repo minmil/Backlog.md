@@ -1,4 +1,5 @@
 import type { FieldValue as RegistryFieldValue } from "../../../schema/field-registry.ts";
+import type { Urgency } from "../../../schema/types.ts";
 import type { Milestone, Task } from "../../../types/index.ts";
 import FieldInput from "./FieldInput.tsx";
 import FieldValue from "./FieldValue.tsx";
@@ -36,10 +37,11 @@ interface Props {
 	availableTasks?: Task[];
 	milestones?: Milestone[];
 	dateFormat?: string;
-	overdueFields?: string[];
+	/** Green, yellow or red for the task's dates under their overdue rule. */
+	urgency?: (key: string) => Urgency | undefined;
 }
 
-export default function SchemaSidebar({ values, onChange, mode, readOnly, draft, errors, availableTasks, milestones, dateFormat, overdueFields }: Props) {
+export default function SchemaSidebar({ values, onChange, mode, readOnly, draft, errors, availableTasks, milestones, dateFormat, urgency }: Props) {
 	const { schema, registry } = useSchema();
 	const { lang, defaultLanguage } = useDisplayLanguage();
 	const all = detailFieldOrder(schema);
@@ -68,7 +70,7 @@ export default function SchemaSidebar({ values, onChange, mode, readOnly, draft,
 			<div className="min-w-0 text-gray-800 dark:text-gray-200">
 				{editable
 					? <FieldInput compact fieldKey={key} value={values[key]} onChange={(value) => onChange(key, value)} error={errors?.[key]} availableTasks={availableTasks} milestones={milestones} />
-					: <><FieldValue fieldKey={key} value={values[key]} variant="detail" dateFormat={dateFormat} overdue={overdueFields?.includes(key)} milestones={milestones} />{fallback ? <FallbackLanguageCode lang={field.lang} /> : null}{willAssign ? <span className="text-xs text-gray-500">Assigned on save</span> : null}</>}
+					: <><FieldValue fieldKey={key} value={values[key]} variant="detail" dateFormat={dateFormat} urgency={urgency?.(key)} milestones={milestones} />{fallback ? <FallbackLanguageCode lang={field.lang} /> : null}{willAssign ? <span className="text-xs text-gray-500">Assigned on save</span> : null}</>}
 			</div>
 		</div>;
 	};

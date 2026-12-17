@@ -165,7 +165,7 @@ describe("task filters", () => {
 		expect(written.toString()).toBe("lang=ja&due=soon");
 	});
 
-	it("keeps past dates under their overdue rule for Overdue, and adds the next seven days for Due soon", () => {
+	it("keeps past dates under their overdue rule for Overdue, and yellow and red dates for Due soon", () => {
 		const day = (offset: number) => {
 			const date = new Date();
 			date.setDate(date.getDate() + offset);
@@ -178,8 +178,8 @@ describe("task filters", () => {
 		const dated = [
 			task("PAST", { dueDate: day(-3) }),
 			task("TODAY", { dueDate: day(0) }),
-			task("WEEK", { dueDate: day(7), status: "In Progress" }),
-			task("LATER", { dueDate: day(8) }),
+			task("WEEK", { dueDate: day(6), status: "In Progress" }),
+			task("LATER", { dueDate: day(7) }),
 			task("CLOSED", { dueDate: day(-3), status: "Done" }),
 			task("UNDATED", {}),
 		];

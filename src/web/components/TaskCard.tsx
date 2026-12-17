@@ -4,24 +4,19 @@ import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from 
 import FieldValue from './schema/FieldValue.tsx';
 import { useSchema } from './schema/SchemaProvider.tsx';
 import type { FieldValue as RegistryFieldValue } from '../../schema/field-registry.ts';
+import type { Urgency } from '../../schema/types.ts';
 import TaskDisplayTitle, { useTaskDisplay } from './schema/TaskDisplayTitle.tsx';
 import { FallbackLanguageCode } from './schema/DisplayLanguageContext.tsx';
 import { useSnapshotMode } from '../contexts/SnapshotModeContext.tsx';
-import { isTerminalStatus } from '../../utils/terminal-status.ts';
 import { identityDividerClass } from './task-identity.ts';
 import SubtaskProgress from './SubtaskProgress.tsx';
 
-export function getDueUrgencyClass(dueDate: string | undefined, status: string, statuses: readonly string[], now = new Date()): string {
-  if (isTerminalStatus(status, statuses)) return '';
-  if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return 'border-l-4 border-l-amber-400 dark:border-l-amber-500';
-  const due = Date.parse(`${dueDate}T00:00:00Z`);
-  if (!Number.isFinite(due)) return 'border-l-4 border-l-amber-400 dark:border-l-amber-500';
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = Math.round((due - today) / 86_400_000);
-  if (days < 3) return 'border-l-4 border-l-red-600 dark:border-l-red-500';
-  if (days < 7) return 'border-l-4 border-l-red-300 dark:border-l-red-400';
-  return 'border-l-4 border-l-emerald-300 dark:border-l-emerald-500';
-}
+/** The card's left border takes the colour of its core due date. */
+const URGENCY_BORDER: Record<Urgency, string> = {
+  safe: 'border-l-4 border-l-emerald-400 dark:border-l-emerald-500',
+  warning: 'border-l-4 border-l-amber-400 dark:border-l-amber-500',
+  urgent: 'border-l-4 border-l-red-600 dark:border-l-red-500',
+};
 
 interface TaskCardProps {
   task: Task;
@@ -175,8 +170,8 @@ const TaskCard: React.FC<TaskCardProps> = ({
     onDragEnd?.();
   };
 
-  const dueDate = fieldValue('due_date');
-  const dueUrgencyClass = getDueUrgencyClass(typeof dueDate === 'string' ? dueDate : undefined, task.status, schema.fields.status?.values ?? []);
+  const dueUrgency = registry.urgency(task, 'due_date');
+  const dueUrgencyClass = dueUrgency ? URGENCY_BORDER[dueUrgency] : '';
 
   return (
     <div className="relative">
@@ -263,7 +258,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
           </span>}
         </div>
         {badgeFields.length > 0 && <div className="mb-2 flex flex-wrap items-center gap-1.5">
-          {badgeFields.map((key) => { const display = resolve(task, key); return <span key={key}><FieldValue fieldKey={key} value={fieldValue(key)} variant="card" overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</span>; })}
+          {badgeFields.map((key) => { const display = resolve(task, key); return <span key={key}><FieldValue fieldKey={key} value={fieldValue(key)} variant="card" urgency={registry.urgency(task, key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</span>; })}
         </div>}
 
         {/* Title */}
@@ -275,7 +270,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
           <TaskDisplayTitle task={task} />
         </h4>
 
-        {listFields.map((key) => { const value = fieldValue(key); const display = resolve(task, key); return value && (!Array.isArray(value) || value.length) ? <div key={key} className="flex flex-wrap gap-1 mt-2"><FieldValue fieldKey={key} value={value} variant="card" overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</div> : null; })}
+        {listFields.map((key) => { const value = fieldValue(key); const display = resolve(task, key); return value && (!Array.isArray(value) || value.length) ? <div key={key} className="flex flex-wrap gap-1 mt-2"><FieldValue fieldKey={key} value={value} variant="card" urgency={registry.urgency(task, key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</div> : null; })}
 
         {/* Footer with dates and assignee */}
         <div className="mt-2 flex flex-col items-start gap-0.5 border-t border-gray-100 pt-1.5 text-[10px] text-gray-400 transition-colors duration-200 dark:border-gray-600/50 dark:text-gray-500">
@@ -284,7 +279,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
             if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) return null;
             const label = key === 'created_date' ? '' : key === 'updated_date' ? 'Updated: ' : key === 'due_date' ? 'Due: ' : `${schema.fields[key]?.label ?? key}: `;
             const display = resolve(task, key);
-            return <span key={key}>{label}<FieldValue fieldKey={key} value={value} variant="card" userDisplay={userDisplay} dateFormat={dateFormat} overdue={task.overdue?.includes(key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</span>;
+            return <span key={key}>{label}<FieldValue fieldKey={key} value={value} variant="card" userDisplay={userDisplay} dateFormat={dateFormat} urgency={registry.urgency(task, key)} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</span>;
           })}
         </div>
       </div>

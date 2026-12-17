@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { JSDOM } from "jsdom";
 import { renderToString } from "react-dom/server";
+import { getDefaultTaskSchema } from "../schema/default-schema.ts";
+import type { TaskSchema } from "../schema/types.ts";
 import type { Task } from "../types/index.ts";
-import TaskCard, { getDueUrgencyClass } from "../web/components/TaskCard.tsx";
+import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
+import TaskCard from "../web/components/TaskCard.tsx";
 import { pinTimeZone } from "./pin-timezone.ts";
 
 const TIME_ZONE = "Asia/Tokyo";
@@ -35,8 +38,9 @@ const createTask = (dates: Pick<Task, "createdDate" | "updatedDate">): Task => (
 	...dates,
 });
 
-const renderCard = (task: Task, dateFormat?: string): Element => {
-	const html = renderToString(<TaskCard task={task} onUpdate={() => {}} onEdit={() => {}} dateFormat={dateFormat} />);
+const renderCard = (task: Task, dateFormat?: string, schema?: TaskSchema): Element => {
+	const element = <TaskCard task={task} onUpdate={() => {}} onEdit={() => {}} dateFormat={dateFormat} />;
+	const html = renderToString(schema ? <SchemaProvider initialSchema={schema}>{element}</SchemaProvider> : element);
 	const card = JSDOM.fragment(html).querySelector("[role='button']");
 	if (!card) throw new Error("The card did not render");
 	return card;
@@ -57,16 +61,26 @@ describe("web board card dates", () => {
 	// The card renders stored timestamps in the viewer's timezone, so pin one.
 	pinTimeZone(TIME_ZONE);
 
-	it("colors future, missing, near, and overdue dates, but not completed tasks", () => {
-		const now = new Date(2026, 10, 15, 12);
-		const urgency = (due: string, status = "In Progress") => getDueUrgencyClass(due, status, ["To Do", "In Progress", "Done"], now);
-		expect(urgency("2026-11-22")).toContain("border-l-emerald-300");
-		expect(urgency("")).toContain("border-l-amber-400");
-		expect(urgency("2026-11-21")).toContain("border-l-red-300");
-		expect(urgency("2026-11-18")).toContain("border-l-red-300");
-		expect(urgency("2026-11-17")).toContain("border-l-red-600");
-		expect(urgency("2026-11-14")).toContain("border-l-red-600");
-		expect(urgency("2026-11-14", "Done")).toBe("");
+	it("borders the card in its due date's colour while the due date's overdue rule applies", () => {
+		const day = (offset: number) => {
+			const date = new Date();
+			date.setDate(date.getDate() + offset);
+			return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+		};
+		const schema = structuredClone(getDefaultTaskSchema());
+		schema.fields.due_date = { ...schema.fields.due_date!, overdue_when: { status: ["To Do", "In Progress"] } };
+		const border = (dueDate?: string, status = "In Progress", rules = schema) => {
+			const card = renderCard({ ...createTask({ createdDate: toStoredDate(new Date()) }), status, dueDate }, undefined, rules);
+			return card.className.match(/border-l-(emerald|amber|red)-\d+/)?.[1] ?? null;
+		};
+		expect(border(day(7))).toBe("emerald");
+		expect(border(day(6))).toBe("amber");
+		expect(border(day(3))).toBe("amber");
+		expect(border(day(2))).toBe("red");
+		expect(border(day(-1))).toBe("red");
+		expect(border()).toBeNull();
+		expect(border(day(-1), "Done")).toBeNull();
+		expect(border(day(-1), "In Progress", getDefaultTaskSchema())).toBeNull();
 	});
 
 	it("reads dates from the current local day as today", () => {

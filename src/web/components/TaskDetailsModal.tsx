@@ -881,7 +881,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
   const headerMeta = task && headerGroups.length ? <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-gray-600 dark:text-gray-300 ${parentTask ? "pl-[30px]" : ""}`}>
     {headerGroups.map((group, index) => <React.Fragment key={group.join()}>
       {index > 0 ? <span className="h-4 border-l border-gray-300 dark:border-gray-600" aria-hidden="true" /> : null}
-      {group.map((key) => <HeaderField key={key} fieldKey={key} value={schemaFields[key]} overdue={Boolean(task.overdue?.includes(key))} milestones={milestoneEntities} />)}
+      {group.map((key) => <HeaderField key={key} fieldKey={key} value={schemaFields[key]} urgency={registry.urgency(task, key)} milestones={milestoneEntities} />)}
     </React.Fragment>)}
   </div> : null;
 	// While editing, the title pair replaces the read-only title in the header; the label row above the inputs is
@@ -947,7 +947,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
 		<svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
 		<span className="shrink-0 font-mono text-xs text-gray-600 dark:text-gray-300">{parentTask.id.replace(/^TASK-/i, "T-")}</span>
 		<span className="min-w-0 truncate group-enabled:group-hover:text-gray-900 dark:group-enabled:group-hover:text-gray-100"><TaskDisplayTitle task={parentTask} /></span>
-		{header?.parent_fields.map((key) => <span key={key} className="shrink-0"><HeaderField fieldKey={key} value={registry.getField(parentTask, key)} overdue={Boolean(parentTask.overdue?.includes(key))} milestones={milestoneEntities} /></span>)}
+		{header?.parent_fields.map((key) => <span key={key} className="shrink-0"><HeaderField fieldKey={key} value={registry.getField(parentTask, key)} urgency={registry.urgency(parentTask, key)} milestones={milestoneEntities} /></span>)}
 	</button> : undefined}
       subtitle={headerMeta}
       maxWidthClass="max-w-[1800px]"
@@ -1060,7 +1060,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
             availableTasks={localAvailableTasks}
             milestones={milestoneEntities}
             dateFormat={dateFormat}
-            overdueFields={task?.overdue}
+            urgency={task ? (key) => registry.urgency(task, key) : undefined}
           />
           {historySectionId ? <TaskHistory entries={historyEntries} /> : null}
 

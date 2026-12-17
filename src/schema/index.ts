@@ -5,6 +5,7 @@ import { taskFrontmatter } from "../markdown/task-frontmatter.ts";
 import type { Task } from "../types/index.ts";
 import { getDefaultTaskSchema } from "./default-schema.ts";
 import {
+	deadlineDays,
 	FIELD_TYPES,
 	type FieldType,
 	type SchemaField,
@@ -87,6 +88,8 @@ export const FIELD_ATTRIBUTES = new Set([
 	"translation_of",
 	"track_changes",
 	"overdue_when",
+	"safe_days",
+	"warning_days",
 	"scope",
 	"prefixes",
 	"pad",
@@ -367,6 +370,20 @@ function validateFields(value: unknown, users: SchemaUser[], issues: SchemaIssue
 				issues.push({ key: `fields.${key}.overdue_when`, message: "Only date fields can declare overdue_when" });
 			validateCondition(field.overdue_when, `fields.${key}.overdue_when`, fields, users, issues);
 		}
+		for (const name of ["safe_days", "warning_days"] as const) {
+			const days = field[name];
+			if (days === undefined) continue;
+			if (field.type !== "date" || !field.overdue_when)
+				issues.push({
+					key: `fields.${key}.${name}`,
+					message: `Only date fields with overdue_when can declare ${name}`,
+				});
+			else if (typeof days !== "number" || !Number.isInteger(days) || days < 0)
+				issues.push({ key: `fields.${key}.${name}`, message: "Days must be a whole number, 0 or more" });
+		}
+		const { safe, warning } = deadlineDays(field);
+		if (field.overdue_when && typeof safe === "number" && typeof warning === "number" && warning > safe)
+			issues.push({ key: `fields.${key}.warning_days`, message: "warning_days cannot be more than safe_days" });
 		if (field.type === "sequence") {
 			if (field.default !== undefined)
 				issues.push({

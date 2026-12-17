@@ -18,9 +18,8 @@ export interface TaskFilter {
 export const NO_VALUE = "__none";
 /** The deadline filter's key and URL parameter. */
 export const DUE = "due";
-/** Tasks past a date under its overdue rule, or those and the ones due within `DUE_SOON_DAYS` days under the same rule. */
+/** Tasks with a past date under its overdue rule, or with a yellow or red one (see `FieldRegistry.urgency`). */
 export type Deadline = "soon" | "overdue";
-export const DUE_SOON_DAYS = 7;
 // The parameter, overdue=1, that earlier browser versions wrote for the overdue filter; read as due=overdue.
 const OVERDUE = "overdue";
 
@@ -167,8 +166,10 @@ export function taskMatchesFilters(
 ): boolean {
 	return filters.every((filter) => {
 		if (filter.key === DUE) {
-			const days = filter.values[0] === "soon" ? DUE_SOON_DAYS : -1;
-			return Object.keys(registry.schema.fields).some((key) => registry.isDueWithin(task, key, days));
+			const soon = filter.values[0] === "soon";
+			return Object.keys(registry.schema.fields).some((key) =>
+				soon ? (registry.urgency(task, key) ?? "safe") !== "safe" : registry.isOverdue(task, key),
+			);
 		}
 		if (!registry.schema.fields[filter.key]) return true;
 		const hit = hasAnyValue(registry, task, filter, canonicalMilestone);

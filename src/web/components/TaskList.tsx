@@ -242,7 +242,7 @@ const TaskList: React.FC<TaskListProps> = ({
 			const label = value ? getMilestoneLabel(String(value), milestoneEntities) : "—";
 			return <td key={key} className={`${CELL_CLASS} text-xs text-gray-600 dark:text-gray-300`} title={label}>{label}</td>;
 		}
-		return <td key={key} className={`${CELL_CLASS} text-xs text-gray-500 dark:text-gray-400`}><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} userDisplay={userDisplay} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
+		return <td key={key} className={`${CELL_CLASS} text-xs text-gray-500 dark:text-gray-400`}><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} urgency={registry.urgency(task, key)} userDisplay={userDisplay} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
 	};
 	const freezeCell = (cell: React.ReactElement<React.TdHTMLAttributes<HTMLTableCellElement>>, index: number, task: Task) => {
 		if (index >= frozenColumnKeys.length) return cell;

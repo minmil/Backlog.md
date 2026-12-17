@@ -1,7 +1,7 @@
 import type React from "react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type Deadline, DUE, DUE_SOON_DAYS, type TaskFilter } from "../../utils/task-filters.ts";
+import { type Deadline, DUE, type TaskFilter } from "../../utils/task-filters.ts";
 import type { TaskFilterState } from "../hooks/useTaskFilters.ts";
 import SegmentedControl from "./SegmentedControl.tsx";
 import { MENU_SURFACE_CLASS, MenuSearch, matchesQuery, SEARCH_MIN_OPTIONS, useAnchoredMenu } from "./SelectControl.tsx";
@@ -314,7 +314,7 @@ function FilterPanel({ state }: { state: TaskFilterState }) {
 
 const DEADLINES: Array<{ value: Deadline | "all"; label: string; title?: string }> = [
 	{ value: "all", label: "All" },
-	{ value: "soon", label: "Due soon", title: `Overdue or due within ${DUE_SOON_DAYS} days` },
+	{ value: "soon", label: "Due soon", title: "Yellow and red dates, overdue included" },
 	{ value: "overdue", label: "Overdue" },
 ];
 

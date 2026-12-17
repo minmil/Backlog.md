@@ -101,17 +101,20 @@ describe("schema field components", () => {
 		}
 	});
 
-	it("renders overdue dates using the existing validation error text color", () => {
-		const html = renderToStaticMarkup(<SchemaProvider initialSchema={schemaWithField("date")}><FieldValue fieldKey="sample" value="2026-10-24" variant="cell" overdue /></SchemaProvider>);
-		expect(html).toContain("text-red-600 dark:text-red-400");
-		expect(html).toContain("overdue");
+	it("colours dates green, yellow or red by their urgency", () => {
+		const colour = (urgency?: "safe" | "warning" | "urgent") =>
+			renderToStaticMarkup(<SchemaProvider initialSchema={schemaWithField("date")}><FieldValue fieldKey="sample" value="2026-10-24" variant="cell" urgency={urgency} /></SchemaProvider>).match(/text-(emerald|amber|red)-600/)?.[1];
+		expect(colour("safe")).toBe("emerald");
+		expect(colour("warning")).toBe("amber");
+		expect(colour("urgent")).toBe("red");
+		expect(colour()).toBeUndefined();
 	});
 
 	it("counts the days an overdue date has passed", () => {
 		const past = new Date();
 		past.setDate(past.getDate() - 12);
 		const value = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, "0")}-${String(past.getDate()).padStart(2, "0")}`;
-		const html = renderToStaticMarkup(<SchemaProvider initialSchema={schemaWithField("date")}><FieldValue fieldKey="sample" value={value} variant="detail" overdue /></SchemaProvider>);
+		const html = renderToStaticMarkup(<SchemaProvider initialSchema={schemaWithField("date")}><FieldValue fieldKey="sample" value={value} variant="detail" urgency="urgent" /></SchemaProvider>);
 		expect(html).toContain("12d overdue");
 	});
 
