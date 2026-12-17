@@ -214,14 +214,16 @@ const expectBoardFiltersInHeader = (container: HTMLElement) => {
 	expect(Array.from(container.querySelectorAll("button")).some((button) => button.textContent?.includes("New Task"))).toBe(false);
 	expect(toolbar?.parentElement?.className).toContain("space-y-3");
 
-	const boardFilters = toolbar?.querySelector("[aria-label='Task filters']");
+	// The filters sit below the view row, not inside it.
+	const boardFilters = toolbar?.parentElement?.querySelector("[aria-label='Task filters']");
 	expect(boardFilters).toBeTruthy();
+	expect(toolbar?.contains(boardFilters as HTMLElement)).toBe(false);
 
 	for (const ariaLabel of ["Filter tasks by assignee", "Filter tasks by type", "Filter tasks by priority"]) {
 		const select = container.querySelector(`select[aria-label='${ariaLabel}']`) as HTMLSelectElement | null;
 		const trigger = container.querySelector(`button[aria-label='${ariaLabel}']`) as HTMLButtonElement | null;
 		expect(select).toBeTruthy();
-		expect(toolbar?.contains(select)).toBe(true);
+		expect(boardFilters?.contains(select)).toBe(true);
 		expect(trigger?.className).toContain("min-w-[140px]");
 		expect(trigger?.className).toContain("h-10");
 		expect(trigger?.className).toContain("rounded-lg");
@@ -231,7 +233,7 @@ const expectBoardFiltersInHeader = (container: HTMLElement) => {
 
 	expect(container.querySelector("select[aria-label='Filter tasks by label']")).toBeNull();
 	const labelsButton = getBoardLabelsButton(container);
-	expect(toolbar?.contains(labelsButton)).toBe(true);
+	expect(boardFilters?.contains(labelsButton)).toBe(true);
 	expect(labelsButton.className).toContain("min-w-[200px]");
 	expect(labelsButton.className).toContain("rounded-lg");
 	expect(labelsButton.className).toContain("border-gray-300");

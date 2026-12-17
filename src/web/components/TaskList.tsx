@@ -25,6 +25,7 @@ import { PILL_CLASS, taskFieldWidth } from "./task-table-layout.ts";
 import { ColumnResizeHandle, useColumnWidths, useSyncedHorizontalScroll } from "./task-table-controls.tsx";
 import { buildHierarchyRows, countSubtaskProgress, flatHierarchyRows, type HierarchyRow, visibleHierarchyRows } from "../lib/task-hierarchy.ts";
 import { useSubtaskLayout } from "../hooks/useSubtaskLayout.ts";
+import ViewRow, { VIEW_ROW_BUTTON_CLASS } from "./ViewRow.tsx";
 import SubtaskLayoutControl from "./SubtaskLayoutControl.tsx";
 import SubtaskProgress from "./SubtaskProgress.tsx";
 
@@ -681,15 +682,12 @@ const TaskList: React.FC<TaskListProps> = ({
 
 	return (
 		<div className="page-shell transition-colors duration-200">
-			<div className="flex flex-col gap-4 mb-6">
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<div className="flex flex-wrap items-center justify-end gap-3">
-						<div className="text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap text-right min-w-[170px]">Showing {currentCount} of {totalTasks} tasks</div>
-						<SubtaskLayoutControl />
-						{isGrouped && parentRows.length > 0 && <button type="button" onClick={() => setAllFolded(anyFolded)} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 whitespace-nowrap">{anyFolded ? "Unfold all" : "Fold all"}</button>}
-						{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 flex items-center gap-2 whitespace-nowrap" title="Clean up old completed tasks"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
-					</div>
-				</div>
+			<div className="flex flex-col gap-3 mb-5">
+				<ViewRow label="Task list view controls" shown={currentCount} total={totalTasks}>
+					{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className={VIEW_ROW_BUTTON_CLASS} title="Clean up old completed tasks"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
+					{isGrouped && parentRows.length > 0 && <button type="button" onClick={() => setAllFolded(anyFolded)} className={`${VIEW_ROW_BUTTON_CLASS} min-w-[88px]`}>{anyFolded ? "Unfold all" : "Fold all"}</button>}
+					<SubtaskLayoutControl size="sm" />
+				</ViewRow>
 
 				<TaskFilterDock tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} />
 

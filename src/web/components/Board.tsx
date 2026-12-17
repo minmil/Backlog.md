@@ -19,6 +19,7 @@ import { milestoneTerminology } from '../utils/milestone-terminology.ts';
 import type { FieldValue as RegistryFieldValue } from '../../schema/field-registry.ts';
 import { SuccessToast } from './SuccessToast';
 import SubtaskLayoutControl from './SubtaskLayoutControl.tsx';
+import ViewRow from './ViewRow.tsx';
 import { useSubtaskLayout } from '../hooks/useSubtaskLayout.ts';
 import { countSubtaskProgress } from '../lib/task-hierarchy.ts';
 
@@ -675,7 +676,24 @@ const Board: React.FC<BoardProps> = ({
           {updateError}
         </div>
       )}
-      <div className="mb-6 space-y-3">
+      <div className="mb-5 space-y-3">
+        <ViewRow label="Board view controls" shown={filteredTasks.length} total={tasks.length}>
+          <SegmentedControl
+            aria-label="Board grouping"
+            value={laneMode}
+            onChange={onLaneChange}
+            options={[
+              { value: 'none', label: 'All Tasks' },
+              {
+                value: 'milestone',
+                label: milestoneTerms.singular,
+                disabled: !hasTasksWithMilestones,
+                title: !hasTasksWithMilestones ? `No tasks have ${milestoneTerms.pluralLower}. Assign ${milestoneTerms.pluralLower} to tasks first.` : `Group tasks by ${milestoneTerms.singularLower}`,
+              },
+            ]}
+          />
+          <SubtaskLayoutControl size="sm" />
+        </ViewRow>
         {selectedTaskIds.length > 0 && (
           <div
             className="flex flex-wrap items-center gap-3 rounded-lg border border-blue-300 dark:border-blue-600 bg-blue-50 dark:bg-blue-900/30 px-4 py-2 transition-colors duration-200"
@@ -713,25 +731,7 @@ const Board: React.FC<BoardProps> = ({
             </button>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3" role="toolbar" aria-label="Board view controls">
-            <SegmentedControl
-              aria-label="Board grouping"
-              size="md"
-              value={laneMode}
-              onChange={onLaneChange}
-              options={[
-                { value: 'none', label: 'All Tasks' },
-                {
-                  value: 'milestone',
-                  label: milestoneTerms.singular,
-                  disabled: !hasTasksWithMilestones,
-                  title: !hasTasksWithMilestones ? `No tasks have ${milestoneTerms.pluralLower}. Assign ${milestoneTerms.pluralLower} to tasks first.` : `Group tasks by ${milestoneTerms.singularLower}`,
-                },
-              ]}
-            />
-            <SubtaskLayoutControl />
-            {filterDock}
-        </div>
+        {filterDock}
       </div>
 
       {loadError ? (
