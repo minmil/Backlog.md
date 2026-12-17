@@ -16,9 +16,10 @@ import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from 
 import { SuccessToast } from "./SuccessToast";
 import { PILL_CLASS, taskFieldWidth } from "./task-table-layout.ts";
 import { ColumnResizeHandle, useColumnWidths, useSyncedHorizontalScroll } from "./task-table-controls.tsx";
-import { buildHierarchyRows, countSubtaskProgress, flatHierarchyRows, type HierarchyRow, visibleHierarchyRows } from "../lib/task-hierarchy.ts";
+import { buildHierarchyRows, countSubtaskProgress, flatHierarchyRows, type HierarchyRow } from "../lib/task-hierarchy.ts";
 import { useSubtaskLayout } from "../hooks/useSubtaskLayout.ts";
 import ViewRow, { VIEW_ROW_BUTTON_CLASS } from "./ViewRow.tsx";
+import { FoldAllButton, FoldToggle, useSubtaskFolding } from "./SubtaskFolding.tsx";
 import SubtaskLayoutControl from "./SubtaskLayoutControl.tsx";
 import SubtaskProgress from "./SubtaskProgress.tsx";
 
@@ -64,6 +65,9 @@ function sortTasksByIdDescending(list: Task[]): Task[] {
 	return [...list].sort((a, b) => compareTaskIdsDescending(a.id, b.id));
 }
 
+/** Parents open folded, except a context parent: its only reason to show is the matching subtask under it. */
+const openContextParents = (row: HierarchyRow) => row.context;
+
 const TaskList: React.FC<TaskListProps> = ({
 	onEditTask,
 	tasks,
@@ -102,8 +106,6 @@ const TaskList: React.FC<TaskListProps> = ({
 	const [sortColumn, setSortColumn] = useState<TaskSortColumn>("id");
 	const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 	const [subtaskLayout] = useSubtaskLayout();
-	// Parents the user folded (false) or unfolded (true); the rest use the default in isExpanded.
-	const [foldState, setFoldState] = useState<Record<string, boolean>>({});
 	const tableHeaderScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableBodyScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableScrollbarRef = useRef<HTMLDivElement | null>(null);
@@ -258,12 +260,8 @@ const TaskList: React.FC<TaskListProps> = ({
 	const isGrouped = subtaskLayout === "grouped";
 	// Grouped rows follow their parent; a parent outside the filter still shows, as context, above a matching subtask.
 	const hierarchyRows = isGrouped ? buildHierarchyRows(matchingTasks, { compare: compareTasks, ancestors: tasks }) : flatHierarchyRows(matchingTasks);
-	// Parents open folded, except a context parent: its only reason to show is the matching subtask under it.
-	const isExpanded = (row: HierarchyRow) => foldState[row.task.id] ?? row.context;
-	const visibleRows = isGrouped ? visibleHierarchyRows(hierarchyRows, isExpanded) : hierarchyRows;
-	const parentRows = hierarchyRows.filter((row) => row.childIds.length > 0);
-	const anyFolded = parentRows.some((row) => !isExpanded(row));
-	const setAllFolded = (expanded: boolean) => setFoldState(Object.fromEntries(parentRows.map((row) => [row.task.id, expanded])));
+	const folding = useSubtaskFolding(hierarchyRows, openContextParents);
+	const { visibleRows } = folding;
 	const subtaskProgress = useMemo(() => countSubtaskProgress(tasks, statusOptions), [tasks, statusOptions]);
 	// Share a slot sized for the largest visible count. Keep the existing 3rem through 99/99;
 	// each extra digit needs space in both checked and total, using the counter's tabular font.
@@ -299,7 +297,7 @@ const TaskList: React.FC<TaskListProps> = ({
 			<div className="flex flex-col gap-3 mb-5">
 				<ViewRow label="Task list view controls" shown={currentCount} total={totalTasks} filters={taskFilters}>
 					{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className={VIEW_ROW_BUTTON_CLASS} title="Clean up old completed tasks"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
-					{isGrouped && parentRows.length > 0 && <button type="button" onClick={() => setAllFolded(anyFolded)} className={`${VIEW_ROW_BUTTON_CLASS} min-w-[88px]`}>{anyFolded ? "Unfold all" : "Fold all"}</button>}
+					<FoldAllButton folding={folding} />
 					<SubtaskLayoutControl size="sm" />
 				</ViewRow>
 			</div>
@@ -343,7 +341,6 @@ const TaskList: React.FC<TaskListProps> = ({
 								{visibleRows.map((row) => {
 									const { task } = row;
 									const isFromOtherBranch = Boolean(task.branch);
-									const expanded = isExpanded(row);
 									const progress = subtaskProgress.get(task.id);
 
 									return (
@@ -363,20 +360,15 @@ const TaskList: React.FC<TaskListProps> = ({
 												{task.id}
 											</td> : key === "title" ? <td key={key} className={CELL_CLASS}>
 												<div className="flex items-center gap-2 min-w-0" style={isGrouped && row.depth > 0 ? { paddingLeft: `${row.depth * 1.25}rem` } : undefined}>
-													{isGrouped && parentRows.length > 0 && (row.childIds.length > 0 ? (
-														<button
-															type="button"
-															onClick={(event) => {
-																event.stopPropagation();
-																setFoldState((current) => ({ ...current, [task.id]: !expanded }));
-															}}
-															aria-expanded={expanded}
-															aria-label={`${expanded ? "Hide" : "Show"} ${row.childIds.length} ${row.childIds.length === 1 ? "subtask" : "subtasks"} of ${task.id}`}
-															className="-m-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-stone-500 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
-														>
-															<svg className={`h-3.5 w-3.5 transition-transform duration-150 ${expanded ? "rotate-90" : ""}`} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
-														</button>
-													) : <span aria-hidden="true" className="w-4 shrink-0" />)}
+													{folding.canFold && (row.childIds.length > 0 ? (
+														<FoldToggle
+															taskId={task.id}
+															count={row.childIds.length}
+															expanded={folding.isExpanded(row)}
+															onToggle={() => folding.toggle(row)}
+															className="-m-1 h-6 w-6 justify-center"
+														/>
+) : <span aria-hidden="true" className="w-4 shrink-0" />)}
 													{row.parentId && <span className="sr-only">Subtask of {row.parentId}: </span>}
 													{row.context && <span className="sr-only">Outside the current filter: </span>}
 													{progressSlotDigits > 0 && (

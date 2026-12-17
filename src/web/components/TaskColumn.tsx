@@ -13,7 +13,9 @@ import {
   resolveSiblingSlot,
   type SiblingSlot,
   subtreeRange,
+  visibleHierarchyRows,
 } from '../lib/task-hierarchy.ts';
+import { FoldToggle, type SubtaskFolding } from './SubtaskFolding.tsx';
 import { SELECT_MENU_CLASS, SELECT_OPTION_CLASS } from './SelectControl.tsx';
 
 interface TaskColumnProps {
@@ -43,6 +45,8 @@ interface TaskColumnProps {
   onSelectionDragChange?: (active: boolean) => void;
   /** Show each subtask under its parent when both are in this column. */
   grouped?: boolean;
+  /** Lets a grouped column fold a parent's nested cards; the board shares it across its columns. */
+  folding?: Pick<SubtaskFolding, 'isExpanded' | 'toggle'>;
 }
 
 type CreatedDateSortDirection = 'asc' | 'desc';
@@ -99,6 +103,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
   isSelectionDragging,
   onSelectionDragChange,
   grouped = false,
+  folding,
 }) => {
   const [isDragOver, setIsDragOver] = React.useState(false);
   const [draggedTaskId, setDraggedTaskId] = React.useState<string | null>(null);
@@ -111,7 +116,11 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
   // The card moved from the keyboard, with the rows it was moved from: focus returns to it once they change.
   const keyboardMove = React.useRef<{ taskId: string; rows: HierarchyRow[] } | null>(null);
   const cardListRef = React.useRef<HTMLDivElement>(null);
-  const rows = React.useMemo(() => (grouped ? buildHierarchyRows(tasks) : flatHierarchyRows(tasks)), [grouped, tasks]);
+  const allRows = React.useMemo(() => (grouped ? buildHierarchyRows(tasks) : flatHierarchyRows(tasks)), [grouped, tasks]);
+  // The cards on screen. Dropping, keyboard moves and range selection all work on these, so a folded
+  // parent stands in for its hidden cards, which keep their saved order.
+  const isExpanded = grouped ? folding?.isExpanded : undefined;
+  const rows = React.useMemo(() => (isExpanded ? visibleHierarchyRows(allRows, isExpanded) : allRows), [allRows, isExpanded]);
   const columnTaskIds = React.useMemo(() => tasks.map((task) => task.id), [tasks]);
   // A grouped drag carries the parent's nested cards with it, so they share its dragging look.
   const draggedRange = draggedTaskId ? subtreeRange(rows, draggedTaskId) : null;
@@ -380,6 +389,8 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
           const { task } = row;
           const nested = row.depth > 0;
           const lineContinues = (rows[index + 1]?.depth ?? 0) > 0;
+          // A parent's group in this column, nested cards at every depth included: what folding it hides.
+          const group = folding && isExpanded && row.childIds.length > 0 ? subtreeRange(allRows, task.id) : null;
           return (
           <div
             key={task.id}
@@ -476,6 +487,16 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
               availableProjects={availableProjects}
               dateFormat={dateFormat}
             />
+            {folding && isExpanded && group && (
+              <FoldToggle
+                taskId={task.id}
+                count={group.end - group.start - 1}
+                expanded={isExpanded(row)}
+                onToggle={() => folding.toggle(row)}
+                showCount
+                className="-mt-1 ml-2.5 gap-1 px-1 text-xs"
+              />
+            )}
             
             {/* Drop indicator for after this task */}
             {indicator?.index === index && indicator.position === 'after' && (

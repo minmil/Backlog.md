@@ -20,7 +20,8 @@ import SubtaskLayoutControl from './SubtaskLayoutControl.tsx';
 import ViewRow from './ViewRow.tsx';
 import type { TaskFilterState } from '../hooks/useTaskFilters.ts';
 import { useSubtaskLayout } from '../hooks/useSubtaskLayout.ts';
-import { countSubtaskProgress } from '../lib/task-hierarchy.ts';
+import { buildHierarchyRows, countSubtaskProgress, type HierarchyRow } from '../lib/task-hierarchy.ts';
+import { FoldAllButton, useSubtaskFolding } from './SubtaskFolding.tsx';
 
 interface BoardProps {
   onEditTask: (task: Task) => void;
@@ -48,6 +49,8 @@ interface BoardProps {
 }
 
 const NO_FILTERS: TaskFilter[] = [];
+// The board opens with every group unfolded: it is read for the state of every card.
+const openEveryParent = () => true;
 
 const BOARD_FILTER_BUTTON_CLASS =
   'h-10 py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg whitespace-nowrap transition-colors duration-200 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700';
@@ -312,6 +315,22 @@ const Board: React.FC<BoardProps> = ({
   const displayTasksByLane = hasActiveFilters ? filteredTasksByLane : tasksByLane;
   const laneMetadataTasksByLane = hasActiveFilters ? filteredTasksByLane : tasksByLane;
 
+  // Every column's grouped rows, one column after another, so one fold state covers the board.
+  const grouped = subtaskLayout === 'grouped';
+  const boardRows = useMemo(() => {
+    if (!grouped) return [];
+    const rows: HierarchyRow[] = [];
+    for (const statusMap of displayTasksByLane.values()) {
+      for (const columnTasks of statusMap.values()) rows.push(...buildHierarchyRows(columnTasks));
+    }
+    return rows;
+  }, [grouped, displayTasksByLane]);
+  const folding = useSubtaskFolding(boardRows, openEveryParent);
+  const foldedAwayIds = useMemo(() => {
+    const shown = new Set(folding.visibleRows);
+    return boardRows.filter((row) => !shown.has(row)).map((row) => row.task.id);
+  }, [boardRows, folding.visibleRows]);
+
   const getTasksForLane = (laneKey: string, status: string): Task[] => {
     const statusMap = displayTasksByLane.get(laneKey);
     if (!statusMap) {
@@ -429,10 +448,11 @@ const Board: React.FC<BoardProps> = ({
     }));
   };
 
-  // A card hidden by a filter or a collapsed lane is no longer part of what the user sees, so it
-  // must not ride along in a batch move. Pruning here keeps the selection equal to the visible cards.
+  // A card hidden by a filter, a collapsed lane or a folded parent is no longer part of what the user
+  // sees, so it must not ride along in a batch move. Pruning here keeps the selection equal to the visible cards.
   useEffect(() => {
     const visibleIds = new Set(filteredTasks.map((task) => task.id));
+    for (const taskId of foldedAwayIds) visibleIds.delete(taskId);
     if (laneMode === 'milestone') {
       for (const lane of lanes) {
         if (!isLaneCollapsed(lane.key, lane.milestone)) continue;
@@ -449,7 +469,7 @@ const Board: React.FC<BoardProps> = ({
     });
     setSelectionAnchorId((previous) => (previous && visibleIds.has(previous) ? previous : null));
     // biome-ignore lint/correctness/useExhaustiveDependencies: isLaneCollapsed is a plain render-scope helper; its inputs are listed.
-  }, [filteredTasks, laneMode, lanes, displayTasksByLane, collapsedLanes, milestoneFilter]);
+  }, [filteredTasks, foldedAwayIds, laneMode, lanes, displayTasksByLane, collapsedLanes, milestoneFilter]);
 
   // Dynamic layout using flexbox:
   // - Columns are flex items with equal growth (flex-1) to divide space evenly
@@ -481,6 +501,7 @@ const Board: React.FC<BoardProps> = ({
       )}
       <div className="mb-5 space-y-3">
         <ViewRow label="Board view controls" shown={filteredTasks.length} total={tasks.length} filters={taskFilters}>
+          <FoldAllButton folding={folding} />
           <SegmentedControl
             aria-label="Board grouping"
             value={laneMode}
@@ -624,7 +645,8 @@ const Board: React.FC<BoardProps> = ({
                             onDragStart={handleColumnDragStart}
                             onDragEnd={handleColumnDragEnd}
                             onCleanup={status === terminalStatus ? () => setShowCleanupModal(true) : undefined}
-                            grouped={subtaskLayout === 'grouped'}
+                            grouped={grouped}
+                            folding={folding}
                             {...selectionProps}
                           />
                         </div>
@@ -658,7 +680,8 @@ const Board: React.FC<BoardProps> = ({
                   onDragStart={handleColumnDragStart}
                   onDragEnd={handleColumnDragEnd}
                   onCleanup={status === terminalStatus ? () => setShowCleanupModal(true) : undefined}
-                  grouped={subtaskLayout === 'grouped'}
+                  grouped={grouped}
+                  folding={folding}
                   {...selectionProps}
                 />
               </div>
