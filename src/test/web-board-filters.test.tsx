@@ -133,7 +133,6 @@ const renderBoardPage = (
 					archivedMilestones={[]}
 					isLoading={false}
 					onEditTask={() => {}}
-					onNewTask={() => {}}
 					dateFormat={options.dateFormat}
 					onRefreshData={options.onRefreshData}
 					onTasksUpdated={options.onTasksUpdated}
@@ -210,20 +209,10 @@ const expectBoardFiltersInHeader = (container: HTMLElement) => {
 	expect(toolbar).toBeTruthy();
 	expect(toolbar?.textContent).toContain("All Tasks");
 	expect(toolbar?.textContent).toContain("Milestone");
-	const heading = Array.from(container.querySelectorAll("h2")).find(
-		(element) => element.textContent?.trim() === "Kanban Board",
-	);
-	const newTaskButton = Array.from(container.querySelectorAll("button")).find(
-		(button) => button.textContent?.trim() === "+ New Task",
-	);
-	const header = heading?.parentElement?.parentElement;
-	expect(heading).toBeTruthy();
-	expect(newTaskButton).toBeTruthy();
-	expect(heading?.parentElement?.contains(newTaskButton as HTMLButtonElement)).toBe(true);
-	expect(heading?.parentElement?.className).toContain("flex-wrap");
-	expect(header?.className).toContain("space-y-3");
-	expect(toolbar?.parentElement).toBe(header);
-	expect(heading?.parentElement?.contains(toolbar as HTMLElement)).toBe(false);
+	// The page title and the create button live in the top bar, not on the board.
+	expect(container.querySelector("h1, h2")).toBeNull();
+	expect(Array.from(container.querySelectorAll("button")).some((button) => button.textContent?.includes("New Task"))).toBe(false);
+	expect(toolbar?.parentElement?.className).toContain("space-y-3");
 
 	const boardFilters = toolbar?.querySelector("[aria-label='Task filters']");
 	expect(boardFilters).toBeTruthy();

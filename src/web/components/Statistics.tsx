@@ -21,7 +21,6 @@ interface StatisticsProps {
 	tasks?: Task[];
 	isLoading?: boolean;
 	onEditTask?: (task: Task) => void;
-	projectName?: string;
 	dateFormat?: string;
 	milestones?: Milestone[];
 }
@@ -30,7 +29,6 @@ const Statistics: React.FC<StatisticsProps> = ({
 	tasks,
 	isLoading: externalLoading,
 	onEditTask,
-	projectName,
 	dateFormat,
 	milestones,
 }) => {
@@ -275,15 +273,6 @@ const Statistics: React.FC<StatisticsProps> = ({
 
 	return (
 		<div className="max-w-7xl mx-auto p-6 space-y-8">
-			{/* Header */}
-			<div className="text-center">
-				<h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2">
-					{projectName ? `${projectName} Statistics` : 'Project Statistics'}
-				</h1>
-				<p className="text-gray-600 dark:text-gray-400">
-					Overview of your project's task metrics and activity
-				</p>
-			</div>
 			<TaskFilterDock tasks={tasks ?? []} milestones={milestones} />
 
 			{/* Key Metrics Cards */}

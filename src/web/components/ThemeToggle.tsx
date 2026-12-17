@@ -1,13 +1,16 @@
 import React from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 
-const ThemeToggle: React.FC = () => {
+/** Extra attributes, such as a tooltip's, go to the button. */
+const ThemeToggle: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({ className = "p-2", ...props }) => {
 	const { theme, toggleTheme } = useTheme();
 
 		return (
 			<button
+				{...props}
+				type="button"
 				onClick={toggleTheme}
-				className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-stone-500 focus:ring-offset-2 dark:focus:ring-stone-400 dark:focus:ring-offset-gray-900"
+				className={`${className} rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-stone-500 focus:ring-offset-2 dark:focus:ring-stone-400 dark:focus:ring-offset-gray-900`}
 				aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
 				title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
 			>

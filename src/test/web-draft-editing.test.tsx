@@ -70,7 +70,7 @@ async function renderDrafts(onEditTask: (task: Task) => void): Promise<HTMLEleme
 	await act(async () => {
 		activeRoot?.render(
 			<ThemeProvider>
-				<DraftsList onEditTask={onEditTask} onNewDraft={() => {}} />
+				<DraftsList onEditTask={onEditTask} />
 			</ThemeProvider>,
 		);
 		await Promise.resolve();

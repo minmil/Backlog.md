@@ -171,10 +171,9 @@ afterEach(() => {
 });
 
 describe("Web milestones page search", () => {
-	it("uses the configured milestone label for the page and controls", () => {
+	it("uses the configured milestone label for the page controls", () => {
 		const container = renderPage(baseTasks, { milestoneLabel: "Release" });
-		expect(container.querySelector("h1")?.textContent).toBe("Releases");
-		expect(container.textContent).toContain("+ Add release");
+		expect(container.querySelector("h1")).toBeNull();
 		expect(container.querySelector("input[aria-label='Search releases']")).not.toBeNull();
 	});
 	// The browser renders stored timestamps in the viewer's timezone, so pin one.
@@ -182,8 +181,6 @@ describe("Web milestones page search", () => {
 
 	it("renders a keyboard-focusable search input near the header", () => {
 		const container = renderPage();
-		expect(container.textContent).toContain("Milestones");
-
 		const input = getSearchInput(container);
 		expect(input.disabled).toBe(false);
 

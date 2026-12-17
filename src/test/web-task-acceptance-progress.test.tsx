@@ -75,7 +75,6 @@ const rerenderList = (...tasks: Task[]) => {
 					milestoneEntities={[]}
 					archivedMilestones={[]}
 					onEditTask={() => {}}
-					onNewTask={() => {}}
 				/>
 			</MemoryRouter>,
 		);

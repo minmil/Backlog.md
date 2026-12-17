@@ -312,7 +312,6 @@ describe("Web board project filter", () => {
 						archivedMilestones={[]}
 						isLoading={false}
 						onEditTask={() => {}}
-						onNewTask={() => {}}
 						availableProjects={availableProjects}
 					/>
 					</SchemaProvider>

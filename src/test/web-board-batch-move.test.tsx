@@ -71,7 +71,6 @@ const rerenderBoard = (
 		activeRoot?.render(
 			<Board
 				onEditTask={onEditTask}
-				onNewTask={() => {}}
 				tasks={extra.tasks ?? TASKS}
 				statuses={STATUSES}
 				isLoading={false}
@@ -101,7 +100,6 @@ const renderMilestoneBoard = (tasks: Task[] = MILESTONE_TASKS): HTMLElement => {
 		activeRoot?.render(
 			<Board
 				onEditTask={() => {}}
-				onNewTask={() => {}}
 				tasks={tasks}
 				statuses={STATUSES}
 				isLoading={false}

@@ -24,7 +24,6 @@ import { countSubtaskProgress } from '../lib/task-hierarchy.ts';
 
 interface BoardProps {
   onEditTask: (task: Task) => void;
-  onNewTask: () => void;
   highlightTaskId?: string | null;
   tasks: Task[];
   onRefreshData?: () => Promise<void>;
@@ -64,7 +63,6 @@ const BOARD_FILTER_BUTTON_CLASS =
 
 const Board: React.FC<BoardProps> = ({
   onEditTask,
-  onNewTask,
   highlightTaskId,
   tasks,
   onRefreshData,
@@ -678,15 +676,6 @@ const Board: React.FC<BoardProps> = ({
         </div>
       )}
       <div className="mb-6 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 transition-colors duration-200">Kanban Board</h2>
-          <button
-            className="inline-flex items-center px-4 py-2 bg-blue-500 dark:bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-600 dark:hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400 dark:focus:ring-blue-500 dark:focus:ring-offset-gray-800 transition-colors duration-200"
-            onClick={onNewTask}
-          >
-            + New Task
-          </button>
-        </div>
         {selectedTaskIds.length > 0 && (
           <div
             className="flex flex-wrap items-center gap-3 rounded-lg border border-blue-300 dark:border-blue-600 bg-blue-50 dark:bg-blue-900/30 px-4 py-2 transition-colors duration-200"

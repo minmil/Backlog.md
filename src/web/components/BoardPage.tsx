@@ -11,7 +11,6 @@ import { useSharedFilterParams } from './schema/useSharedFilterParams.ts';
 
 interface BoardPageProps {
 	onEditTask: (task: Task) => void;
-	onNewTask: () => void;
 	tasks: Task[];
 	onRefreshData?: () => Promise<void>;
 	onTasksUpdated?: (tasks: Task[], requestTask: Task) => void;
@@ -32,7 +31,6 @@ interface BoardPageProps {
 
 export default function BoardPage({
 	onEditTask,
-	onNewTask,
 	tasks,
 	onRefreshData,
 	onTasksUpdated,
@@ -189,7 +187,6 @@ export default function BoardPage({
 		<div className="page-shell transition-colors duration-200">
 			<Board
 				onEditTask={handleEditTask}
-				onNewTask={onNewTask}
 				highlightTaskId={highlightTaskId}
 				tasks={tasks}
 				onRefreshData={onRefreshData}

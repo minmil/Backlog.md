@@ -87,7 +87,6 @@ describe("All Tasks subtask layout", () => {
 						milestoneEntities={[]}
 						archivedMilestones={[]}
 						onEditTask={() => {}}
-						onNewTask={() => {}}
 					/>
 				</SchemaProvider>
 			</MemoryRouter>,

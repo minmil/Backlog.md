@@ -106,7 +106,6 @@ const renderTaskList = (
 					milestoneEntities={[]}
 					archivedMilestones={[]}
 					onEditTask={() => {}}
-					onNewTask={() => {}}
 				/>
 				</SchemaProvider>
 				</SnapshotModeProvider>

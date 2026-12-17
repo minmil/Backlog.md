@@ -20,6 +20,8 @@ globalThis.localStorage = {
 		return storage.size;
 	},
 } as Storage;
+// A saved theme keeps the theme provider from asking the browser for the system preference.
+storage.set("backlog-theme", "light");
 
 const renderNavigation = (isLoading: boolean, taskCount: number, error?: Error, milestoneLabel?: string): string => {
 	const defaultSchema = getDefaultTaskSchema();
@@ -28,6 +30,7 @@ const renderNavigation = (isLoading: boolean, taskCount: number, error?: Error, 
 		: defaultSchema;
 	return renderToString(
 		<MemoryRouter>
+			<ThemeProvider>
 			<SchemaProvider initialSchema={schema}>
 			<SideNavigation
 				taskCount={taskCount}
@@ -39,6 +42,7 @@ const renderNavigation = (isLoading: boolean, taskCount: number, error?: Error, 
 				onRefreshData={async () => {}}
 			/>
 			</SchemaProvider>
+			</ThemeProvider>
 		</MemoryRouter>,
 	);
 };
@@ -48,7 +52,6 @@ const renderBoard = (isLoading: boolean, error?: Error): string =>
 		<MemoryRouter>
 			<BoardPage
 				onEditTask={() => {}}
-				onNewTask={() => {}}
 				tasks={[]}
 				statuses={["To Do", "Done"]}
 				milestones={[]}
@@ -120,7 +123,7 @@ describe("SideNavigation task loading", () => {
 
 	it("keeps Kanban loading, loaded-empty, and error states distinct", () => {
 		const loading = renderBoard(true);
-		expect(loading).toContain("Kanban Board");
+		expect(loading).toContain('aria-label="Board view controls"');
 		expect(loading).toContain('role="status"');
 		expect(loading).not.toContain("Empty");
 
@@ -138,24 +141,17 @@ describe("SideNavigation task loading", () => {
 
 describe("app layout", () => {
 	it("keeps absolutely positioned content inside the main scroll area", () => {
-		// A saved theme keeps the provider from asking the browser for the system preference.
-		storage.set("backlog-theme", "light");
-		let html = "";
-		try {
-			html = renderToString(
-				<MemoryRouter>
-					<ThemeProvider>
-						<HealthCheckProvider>
-							<SchemaProvider initialSchema={getDefaultTaskSchema()}>
-								<Layout projectName="Project" showSuccessToast={false} onDismissToast={() => {}} tasks={[]} docs={[]} decisions={[]} isLoading={false} onRefreshData={async () => {}} />
-							</SchemaProvider>
-						</HealthCheckProvider>
-					</ThemeProvider>
-				</MemoryRouter>,
-			);
-		} finally {
-			storage.delete("backlog-theme");
-		}
+		const html = renderToString(
+			<MemoryRouter>
+				<ThemeProvider>
+					<HealthCheckProvider>
+						<SchemaProvider initialSchema={getDefaultTaskSchema()}>
+							<Layout projectName="Project" showSuccessToast={false} onDismissToast={() => {}} tasks={[]} docs={[]} decisions={[]} isLoading={false} onRefreshData={async () => {}} onNewTask={() => {}} onNewDraft={() => {}} />
+						</SchemaProvider>
+					</HealthCheckProvider>
+				</ThemeProvider>
+			</MemoryRouter>,
+		);
 		const main = html.match(/<main class="([^"]*)"/)?.[1]?.split(" ") ?? [];
 		// Visually hidden text is absolutely positioned. Unless the scroll area is its containing block, such text far
 		// down a long view lies outside the app and gives the page its own scrollbar.

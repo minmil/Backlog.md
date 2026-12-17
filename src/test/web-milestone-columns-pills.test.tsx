@@ -45,7 +45,7 @@ function render(schema: TaskSchema, view: "milestones" | "tasks", options: {
 		/> : <TaskList
 			tasks={tasks} availableStatuses={schema.fields.status?.values ?? []}
 			availableLabels={[]} availableMilestones={[]} milestoneEntities={[]}
-			archivedMilestones={[]} onEditTask={options.onEditTask ?? (() => {})} onNewTask={() => {}}
+			archivedMilestones={[]} onEditTask={options.onEditTask ?? (() => {})}
 		/>}
 		</DisplayLanguageProvider>
 	</SchemaProvider></MemoryRouter>));

@@ -20,6 +20,8 @@ import { buildDocsTree, type DocsTreeNode } from '../lib/docs-tree';
 import TaskDisplayTitle from './schema/TaskDisplayTitle.tsx';
 import { useSchema } from './schema/SchemaProvider.tsx';
 import { milestoneTerminology } from '../utils/milestone-terminology.ts';
+import ThemeToggle from './ThemeToggle';
+import { useOfflineSave } from '../contexts/OfflineModeContext.tsx';
 
 // Utility functions for ID transformations
 const stripIdPrefix = (id: string): string => {
@@ -119,6 +121,11 @@ const Icons = {
 		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+		</svg>
+	),
+	Download: () => (
+		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" />
 		</svg>
 	),
 	DocumentInfo: () => (
@@ -277,6 +284,7 @@ const SideNavigation = memo(function SideNavigation({
 }: SideNavigationProps) {
 	const { schema } = useSchema();
 	const { plural: milestonePlural } = milestoneTerminology(schema);
+	const saveActions = useOfflineSave();
 	const [isCollapsed, setIsCollapsed] = useState(() => {
 		const saved = localStorage.getItem('sideNavCollapsed');
 		return saved ? JSON.parse(saved) : false;
@@ -984,42 +992,70 @@ const SideNavigation = memo(function SideNavigation({
 				)}
 			</nav>
 			
-			{/* Settings Button - Bottom Left */}
-			<div className={`border-t border-gray-200 dark:border-gray-700 ${isCollapsed ? 'px-2 py-2' : 'px-4 py-4'}`}>
+			{/* App links: Settings and the theme, then the HTML export and the version */}
+			<div className={`border-t border-gray-200 dark:border-gray-700 ${isCollapsed ? 'px-2 py-2 space-y-2' : 'px-4 py-3 space-y-1'}`}>
 				{!isCollapsed ? (
-					<NavLink
-						to="/settings"
-						className={({ isActive }) =>
-							`flex items-center px-3 py-2 rounded-lg transition-colors duration-200 ${
-								isActive
-									? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400 font-medium'
-									: 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
-							}`
-						}
-					>
-						<Icons.DocumentSettings />
-						<span className="ml-3 text-sm font-medium">Settings</span>
-						{version && (
-							<span className="ml-auto text-xs text-gray-500 dark:text-gray-400">Backlog.md - v{version}</span>
-						)}
-					</NavLink>
-				) : (
-					<NavLink
-						to="/settings"
-						data-tooltip-id="sidebar-tooltip"
-						data-tooltip-content="Settings"
-						className={({ isActive }) =>
-							`flex items-center justify-center p-3 rounded-md transition-colors duration-200 ${
-								isActive
-									? 'bg-stone-50 dark:bg-stone-900/30 text-stone-700 dark:text-stone-400'
-									: 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
-							}`
-						}
-					>
-						<div className="w-6 h-6 flex items-center justify-center">
-							<Icons.DocumentSettings />
+					<>
+						<div className="flex items-center gap-1">
+							<NavLink
+								to="/settings"
+								className={({ isActive }) =>
+									`flex flex-1 items-center px-3 py-2 rounded-lg transition-colors duration-200 ${
+										isActive
+											? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400 font-medium'
+											: 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
+									}`
+								}
+							>
+								<Icons.DocumentSettings />
+								<span className="ml-3 text-sm font-medium">Settings</span>
+							</NavLink>
+							<ThemeToggle />
 						</div>
-					</NavLink>
+						<div className="flex items-center gap-2">
+							{!saveActions && (
+								<a href="/api/export/html" download="backlog-snapshot.html" className="flex items-center whitespace-nowrap px-3 py-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 transition-colors duration-200">
+									<Icons.Download />
+									<span className="ml-3 text-sm font-medium">Export HTML</span>
+								</a>
+							)}
+							{version && <span className="ml-auto whitespace-nowrap pr-2 text-xs text-gray-500 dark:text-gray-400">Backlog.md - v{version}</span>}
+						</div>
+					</>
+				) : (
+					<>
+						<NavLink
+							to="/settings"
+							data-tooltip-id="sidebar-tooltip"
+							data-tooltip-content="Settings"
+							className={({ isActive }) =>
+								`flex items-center justify-center p-3 rounded-md transition-colors duration-200 ${
+									isActive
+										? 'bg-stone-50 dark:bg-stone-900/30 text-stone-700 dark:text-stone-400'
+										: 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
+								}`
+							}
+						>
+							<div className="w-6 h-6 flex items-center justify-center">
+								<Icons.DocumentSettings />
+							</div>
+						</NavLink>
+						<ThemeToggle className="flex w-full justify-center p-3.5" data-tooltip-id="sidebar-tooltip" data-tooltip-content="Switch theme" />
+						{!saveActions && (
+							<a
+								href="/api/export/html"
+								download="backlog-snapshot.html"
+								aria-label="Export HTML"
+								data-tooltip-id="sidebar-tooltip"
+								data-tooltip-content="Export HTML"
+								className="flex items-center justify-center p-3 rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 transition-colors duration-200"
+							>
+								<div className="w-6 h-6 flex items-center justify-center">
+									<Icons.Download />
+								</div>
+							</a>
+						)}
+					</>
 				)}
 			</div>
 			

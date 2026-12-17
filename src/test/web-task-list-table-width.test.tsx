@@ -74,7 +74,6 @@ const renderTaskList = (customSchema = getDefaultTaskSchema(), customTasks?: Tas
 					milestoneEntities={[]}
 					archivedMilestones={[]}
 					onEditTask={() => {}}
-					onNewTask={() => {}}
 				/>
 				</SchemaProvider>
 			</MemoryRouter>,
