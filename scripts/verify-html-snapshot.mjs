@@ -95,7 +95,12 @@ try {
 	await waitFor(document, () => Boolean(document.querySelector("[role='dialog'] button[aria-label='Close modal']")));
 	click(dom.window, document.querySelector("[role='dialog'] button[aria-label='Close modal']"));
 	click(dom.window, document.querySelector("a[href='/tasks']"));
-	await waitFor(document, () => document.body.textContent.includes(`Showing ${count} of ${count} tasks`));
+	// The board shows the same count, so wait for the All Tasks row itself.
+	await waitFor(document, () =>
+		document
+			.querySelector("[role='toolbar'][aria-label='Task list view controls']")
+			?.textContent.includes(`Showing ${count} of ${count} tasks`),
+	);
 	const row = [...document.querySelectorAll("tbody tr")].find((item) => item.textContent.includes(`TASK-${count}`));
 	click(dom.window, row);
 	await waitFor(document, () => document.querySelector("[role='dialog'] #modal-title")?.textContent.includes(`Task ${count} 日本語`));

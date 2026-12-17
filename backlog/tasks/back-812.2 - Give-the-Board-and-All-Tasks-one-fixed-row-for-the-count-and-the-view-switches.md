@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-17T01:06:00Z'
-updated_date: '2026-12-17T01:39:00Z'
+updated_date: '2026-12-17T02:04:00Z'
 labels: []
 dependencies: []
 references:
@@ -16,6 +16,7 @@ modified_files:
   - src/web/components/TaskList.tsx
   - src/test/web-board-filters.test.tsx
   - src/test/web-view-row.test.tsx
+  - scripts/verify-html-snapshot.mjs
 parent_task_id: BACK-812
 type: enhancement
 ordinal: 421000
@@ -31,6 +32,8 @@ This task gives both pages the same first row. Its left side is the result count
 The filter dock stays below this row until the Filter button subtask replaces it with pills. Fold all on the board arrives with the board folding subtask; this task leaves its place ready.
 
 Verified 2026-12-17: new view row tests check the order on both pages, Fold all gone in Flat and the selection bar below the row. In the running app Grouped / Flat sat at the same position (right edge 1746px, top 96px at 1772px width) on the Board and on All Tasks, folded, unfolded and in Flat, and the count stayed at 336px. At 1440px width both rows are one 30px line. The row starts 24px below the top bar; the filter dock still follows it until BACK-812.5.
+
+Follow-up: the HTML snapshot check waited for "Showing N of N tasks" to know All Tasks had opened; the board now shows the same count, so the check waits for the All Tasks row (aria-label "Task list view controls"). html-snapshot.test.ts: 5 pass.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
