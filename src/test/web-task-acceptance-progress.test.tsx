@@ -71,7 +71,6 @@ const rerenderList = (...tasks: Task[]) => {
 					tasks={tasks}
 					availableStatuses={STATUSES}
 					availableLabels={[]}
-					availableMilestones={[]}
 					milestoneEntities={[]}
 					archivedMilestones={[]}
 					onEditTask={() => {}}

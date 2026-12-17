@@ -9,6 +9,7 @@ import BoardPage from "../web/components/BoardPage.tsx";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 import TaskList from "../web/components/TaskList.tsx";
 import { SnapshotBackend } from "../web/snapshot-backend.ts";
+import { FilterTopBar, filterControls as ui } from "./filter-controls-driver.tsx";
 
 const task = (id: string, overrides: Partial<Task>): Task => ({
 	id,
@@ -81,7 +82,7 @@ const listTasks = async (query: string) => {
 	const container = await mount(
 		<MemoryRouter initialEntries={[`/tasks?${query}`]}>
 			<SchemaProvider initialSchema={schema}>
-				<TaskList tasks={TASKS} availableStatuses={STATUSES} availableLabels={[]} availableMilestones={["m-1"]} milestoneEntities={ACTIVE} archivedMilestones={ARCHIVED} onEditTask={() => {}} />
+				<TaskList tasks={TASKS} availableStatuses={STATUSES} availableLabels={[]} milestoneEntities={ACTIVE} archivedMilestones={ARCHIVED} onEditTask={() => {}} />
 			</SchemaProvider>
 		</MemoryRouter>,
 	);
@@ -125,13 +126,15 @@ describe("per-view filter lists", () => {
 		const container = await mount(
 			<MemoryRouter initialEntries={["/tasks"]}>
 				<SchemaProvider initialSchema={perView}>
+					<FilterTopBar>
 					<Link to="/board">Board</Link>
 					<Link to="/tasks">All Tasks</Link>
 					<Routes>
 						<Route path="/board" element={<BoardPage tasks={TASKS} statuses={STATUSES} milestones={["m-1"]} availableLabels={[]} milestoneEntities={ACTIVE} archivedMilestones={ARCHIVED} isLoading={false} onEditTask={() => {}} />} />
-						<Route path="/tasks" element={<TaskList tasks={TASKS} availableStatuses={STATUSES} availableLabels={[]} availableMilestones={["m-1"]} milestoneEntities={ACTIVE} archivedMilestones={ARCHIVED} onEditTask={() => {}} />} />
+						<Route path="/tasks" element={<TaskList tasks={TASKS} availableStatuses={STATUSES} availableLabels={[]} milestoneEntities={ACTIVE} archivedMilestones={ARCHIVED} onEditTask={() => {}} />} />
 					</Routes>
 					<LocationSearch />
+					</FilterTopBar>
 				</SchemaProvider>
 			</MemoryRouter>,
 		);
@@ -144,30 +147,33 @@ describe("per-view filter lists", () => {
 		const listIds = () => idsIn(container.querySelector("tbody")?.textContent ?? "");
 		const boardIds = () => idsIn(Array.from(container.querySelectorAll("h4"), (heading) => heading.textContent).join("\n"));
 
-		await click(container.querySelector("button[aria-controls='task-filter-status']"));
-		const done = Array.from(container.querySelectorAll("#task-filter-status label")).find((label) => label.textContent?.trim() === "Done");
-		await click(done?.querySelector("input"));
+		await ui.open();
+		expect(ui.fields()).toEqual(["Status", "Assignee"]);
+		await ui.tick("Done");
+		await ui.close();
 		expect(listIds()).toEqual(["TASK-2"]);
+		expect(ui.pills()).toEqual(["Status: Done"]);
 
 		await click(link("Board"));
-		expect(container.querySelector("button[aria-controls='task-filter-status']")).toBeNull();
 		expect(boardIds()).toEqual(["TASK-1", "TASK-2", "TASK-3", "TASK-4"]);
 		expect(location().getAll("status")).toEqual(["Done"]);
+		expect(ui.pills()).toEqual([]);
+		expect(ui.button()?.getAttribute("aria-label")).toBe("Filter");
 
-		const assignee = container.querySelector<HTMLSelectElement>("select[aria-label='Filter tasks by assignee']");
-		expect(assignee).toBeTruthy();
-		await act(async () => {
-			Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set?.call(assignee, "@bob");
-			assignee?.dispatchEvent(new window.Event("change", { bubbles: true }));
-		});
+		await ui.open();
+		expect(ui.fields()).toEqual(["Assignee"]);
+		await ui.tick("@bob");
+		await ui.close();
 		expect(boardIds()).toEqual(["TASK-3", "TASK-4"]);
+		expect(ui.pills()).toEqual(["Assignee: @bob"]);
 
-		await click(Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Reset filters"));
+		await ui.reset();
 		expect(boardIds()).toEqual(["TASK-1", "TASK-2", "TASK-3", "TASK-4"]);
 		expect(location().getAll("status")).toEqual(["Done"]);
 		expect(location().has("assignee")).toBe(false);
 
 		await click(link("All Tasks"));
 		expect(listIds()).toEqual(["TASK-2"]);
+		expect(ui.pills()).toEqual(["Status: Done"]);
 	});
 });

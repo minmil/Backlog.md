@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Milestone, Task } from "../types/index.ts";
 import type { TaskFilter } from "../utils/task-filters.ts";
+import type { TaskFilterState } from "../web/hooks/useTaskFilters.ts";
 import Board from "../web/components/Board.tsx";
 import { apiClient, type MoveTasksPayload } from "../web/lib/api.ts";
 
@@ -82,7 +83,7 @@ const rerenderBoard = (
 				onLaneChange={() => {}}
 				onTasksUpdated={extra.onTasksUpdated}
 				onRefreshData={extra.onRefreshData}
-				filters={extra.filters}
+				taskFilters={extra.filters ? ({ keys: [], filters: extra.filters, setFilters() {}, setFilter() {}, label: (key: string) => key, options: () => [] } satisfies TaskFilterState) : undefined}
 			/>,
 		);
 	});

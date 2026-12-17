@@ -14,6 +14,7 @@ import {
 	ORDER_FIXTURE_TASKS,
 	taskIds,
 } from "./task-list-order-fixture.ts";
+import { FilterTopBar, filterControls as ui } from "./filter-controls-driver.tsx";
 
 const createTask = (overrides: Partial<Task>): Task => ({
 	id: "task-1",
@@ -97,16 +98,17 @@ const renderTaskList = (
 			<MemoryRouter initialEntries={initialEntries}>
 				<SnapshotModeProvider>
 				<SchemaProvider initialSchema={schema}>
+				<FilterTopBar>
 				<TaskList
 					tasks={renderedTasks}
 					availableStatuses={renderedStatuses}
 					availableLabels={renderedLabels}
-					availableMilestones={[]}
 					availablePriorities={options.availablePriorities}
 					milestoneEntities={[]}
 					archivedMilestones={[]}
 					onEditTask={() => {}}
 				/>
+				</FilterTopBar>
 				</SchemaProvider>
 				</SnapshotModeProvider>
 				<LocationSearch />
@@ -123,14 +125,6 @@ const clickElement = async (element: Element) => {
 	});
 };
 
-const getSelectByFirstOption = (container: HTMLElement, firstOptionText: string): HTMLSelectElement => {
-	const select = Array.from(container.querySelectorAll("select")).find(
-		(element) => element.options[0]?.textContent === firstOptionText,
-	);
-	expect(select).toBeTruthy();
-	return select as HTMLSelectElement;
-};
-
 const waitFor = async (predicate: () => boolean) => {
 	for (let attempt = 0; attempt < 10; attempt += 1) {
 		if (predicate()) {
@@ -142,35 +136,13 @@ const waitFor = async (predicate: () => boolean) => {
 	}
 };
 
-const getLabelsButton = (container: HTMLElement): HTMLButtonElement => {
-	const button = container.querySelector("button[aria-controls='task-filter-labels']");
-	expect(button).toBeTruthy();
-	return button as HTMLButtonElement;
+/** Ticks a value in the Filter panel's field, opening the panel first when it is closed. */
+const tickValue = async (field: string, value: string) => {
+	if (!ui.dialog()) await ui.open();
+	await ui.field(field);
+	await ui.tick(value);
 };
-
-const getStatusButton = (container: HTMLElement): HTMLButtonElement => {
-	const button = container.querySelector("button[aria-controls='task-filter-status']");
-	expect(button).toBeTruthy();
-	return button as HTMLButtonElement;
-};
-
-const selectStatus = async (container: HTMLElement, status: string) => {
-	const menu = container.querySelector("#task-filter-status");
-	if (!menu) {
-		await clickElement(getStatusButton(container));
-	}
-	const statusLabel = Array.from(container.querySelectorAll("#task-filter-status label")).find(
-		(label) => label.textContent?.trim() === status,
-	);
-	const checkbox = statusLabel?.querySelector("input");
-	expect(checkbox).toBeTruthy();
-	await clickElement(checkbox as HTMLInputElement);
-};
-
-const getLabelOptions = (container: HTMLElement): string[] =>
-	Array.from(container.querySelectorAll("#task-filter-labels label span")).map(
-		(element) => element.textContent?.trim() ?? "",
-	);
+const selectStatus = (_container: HTMLElement, status: string) => tickValue("Status", status);
 
 const getZIndexClass = (element: Element): number | null => {
 	const match = element.className.match(/\bz-(\d+)\b/);
@@ -202,7 +174,7 @@ describe("TaskList labels filter menu", () => {
 	});
 
 	it("renders label filter options alphabetically", async () => {
-		const container = renderTaskList(undefined, {
+		renderTaskList(undefined, {
 			availableLabels: ["zeta", "Alpha"],
 			tasks: [
 				createTask({ id: "task-101", labels: ["beta"] }),
@@ -210,9 +182,10 @@ describe("TaskList labels filter menu", () => {
 			],
 		});
 
-		await clickElement(getLabelsButton(container));
+		await ui.open();
+		await ui.field("Labels");
 
-		expect(getLabelOptions(container)).toEqual(["Alpha", "beta", "delta", "zeta"]);
+		expect(ui.values()).toEqual(["Alpha", "beta", "delta", "zeta"]);
 	});
 
 	it("sorts dotted subtask IDs under their parent when sorting by ID", async () => {
@@ -325,40 +298,31 @@ describe("TaskList labels filter menu", () => {
 		expect(getRenderedTaskIds(container)).toEqual(taskIds([5, 1, 6, 4, 3, 2]));
 	});
 
-	it("renders the labels menu above the sticky table header", async () => {
+	it("renders the filter panel above the sticky table header", async () => {
 		const container = renderTaskList();
-		const labelsButton = getLabelsButton(container);
+		await ui.open();
+		await ui.field("Labels");
 
-		await clickElement(labelsButton);
-
-		const labelsMenu = container.querySelector("#task-filter-labels");
+		const panel = ui.dialog();
 		const stickyHeader = container.querySelector("div.sticky");
 
-		expect(labelsMenu).toBeTruthy();
+		expect(panel?.textContent).toContain("bug");
 		expect(stickyHeader).toBeTruthy();
-		expect(labelsMenu?.textContent).toContain("bug");
-		expect(labelsButton.getAttribute("aria-haspopup")).toBeNull();
-		expect(labelsMenu?.getAttribute("role")).toBeNull();
-		expect(getZIndexClass(labelsMenu as Element)).toBeGreaterThan(getZIndexClass(stickyHeader as Element) ?? 0);
+		expect(ui.button()?.getAttribute("aria-haspopup")).toBe("dialog");
+		expect(getZIndexClass(panel as Element)).toBeGreaterThan(getZIndexClass(stickyHeader as Element) ?? 0);
 	});
 
 	it("allows selecting and clearing a label filter", async () => {
 		const container = renderTaskList(["/?label=bug"]);
-		const labelsButton = getLabelsButton(container);
 
-		expect(labelsButton.textContent).toContain("bug");
+		expect(ui.pills()).toEqual(["Labels: bug"]);
 		expect(getRenderedTaskIds(container)).toEqual(["task-101"]);
 
-		await clickElement(labelsButton);
+		await ui.openPill("Labels");
+		await clickElement(document.querySelector("[aria-label='Clear the Labels filter']") as Element);
 
-		const clearButton = Array.from(container.querySelectorAll("button")).find((button) =>
-			button.textContent?.includes("Clear label filter"),
-		);
-		expect(clearButton).toBeTruthy();
-		await clickElement(clearButton as HTMLButtonElement);
-
-		expect(labelsButton.textContent).toContain("All");
-		expect(container.querySelector("#task-filter-labels")).toBeNull();
+		expect(ui.pills()).toEqual([]);
+		expect(ui.dialog()).toBeNull();
 		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 	});
 
@@ -380,7 +344,7 @@ describe("TaskList labels filter menu", () => {
 		expect(fetchCalls).toEqual([]);
 		expect(getRenderedTaskIds(container)).toEqual(["task-201"]);
 		expect(new URLSearchParams(getLocationSearch(container)).getAll("status")).toEqual(["In Progress"]);
-		expect(getStatusButton(container).textContent).toContain("In Progress");
+		expect(ui.pills()).toEqual(["Status: In Progress"]);
 	});
 
 	it("selects multiple statuses and keeps each status in the URL", async () => {
@@ -397,7 +361,7 @@ describe("TaskList labels filter menu", () => {
 
 		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 		expect(new URLSearchParams(getLocationSearch(container)).getAll("status")).toEqual(["To Do", "In Progress"]);
-		expect(getStatusButton(container).textContent).toContain("2 selected");
+		expect(ui.pills()).toEqual(["Status: To Do, In Progress"]);
 		expect(container.textContent).not.toContain("Done hidden");
 	});
 
@@ -410,10 +374,10 @@ describe("TaskList labels filter menu", () => {
 		});
 
 		expect(getRenderedTaskIds(container)).toEqual(["task-101"]);
-		expect(getStatusButton(container).textContent).toContain("Done");
+		expect(ui.pills()).toEqual(["Status: Done"]);
 
 		await selectStatus(container, "Done");
-		await waitFor(() => getStatusButton(container).textContent?.includes("All") === true);
+		expect(ui.pills()).toEqual([]);
 		expect(new URLSearchParams(getLocationSearch(container)).getAll("status")).toEqual([]);
 		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 	});
@@ -435,7 +399,7 @@ describe("TaskList labels filter menu", () => {
 		await clickElement(clearFiltersButton as HTMLButtonElement);
 
 		expect(new URLSearchParams(getLocationSearch(container)).getAll("status")).toEqual([]);
-		expect(getStatusButton(container).textContent).toContain("All");
+		expect(ui.pills()).toEqual([]);
 		expect(getRenderedTaskIds(container)).toEqual(["task-103", "task-102", "task-101"]);
 	});
 
@@ -449,24 +413,23 @@ describe("TaskList labels filter menu", () => {
 		});
 		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 
+		expect(ui.pills()).toEqual(["Status: not Done"]);
+
 		await selectStatus(container, "To Do");
 
 		const params = new URLSearchParams(getLocationSearch(container));
-		expect(params.getAll("status")).toEqual(["To Do"]);
-		expect(params.getAll("not.status")).toEqual(["Done"]);
+		expect(params.getAll("not.status")).toEqual(["To Do", "Done"]);
 		expect(params.has("excludeStatus")).toBe(false);
-		expect(getRenderedTaskIds(container)).toEqual(["task-101"]);
+		expect(ui.pills()).toEqual(["Status: not To Do, Done"]);
+		expect(getRenderedTaskIds(container)).toEqual(["task-102"]);
 	});
 
 	it("offers one status control, with the default statuses when none are configured", async () => {
-		const container = renderTaskList(undefined, { availableStatuses: [] });
+		renderTaskList(undefined, { availableStatuses: [] });
 
-		expect(container.querySelector("button[aria-controls='task-filter-exclude_status']")).toBeNull();
-		await clickElement(getStatusButton(container));
-		const menu = container.querySelector("#task-filter-status");
-		expect(menu?.textContent).toContain("To Do");
-		expect(menu?.textContent).toContain("In Progress");
-		expect(menu?.textContent).toContain("Done");
+		await ui.open();
+		expect(ui.fields().filter((field) => field.startsWith("Status"))).toEqual(["Status"]);
+		expect(ui.values()).toEqual(["To Do", "In Progress", "Done"]);
 	});
 
 	it("reads mixed-case configured priority URL values", async () => {
@@ -478,14 +441,14 @@ describe("TaskList labels filter menu", () => {
 			availablePriorities: ["Very High", "High", "Medium", "Low"],
 		});
 
-		expect(getSelectByFirstOption(container, "All priorities").value).toBe("very high");
+		expect(ui.pills()).toEqual(["Priority: very high"]);
 		expect(getRenderedTaskIds(container)).toEqual(["task-301"]);
 	});
 
 	it("ignores a priority the schema does not declare", async () => {
 		const container = renderTaskList(["/?priority=urgent"]);
 
-		expect(getSelectByFirstOption(container, "All priorities").value).toBe("");
+		expect(ui.pills()).toEqual([]);
 		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 	});
 

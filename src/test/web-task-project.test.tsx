@@ -10,6 +10,7 @@ import BoardPage from "../web/components/BoardPage.tsx";
 import TaskCard from "../web/components/TaskCard.tsx";
 import { TaskDetailsModal } from "../web/components/TaskDetailsModal.tsx";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
+import { FilterTopBar, filterControls as ui } from "./filter-controls-driver.tsx";
 import { ThemeProvider } from "../web/contexts/ThemeContext.tsx";
 import { apiClient, type SchemaTaskWrite } from "../web/lib/api.ts";
 import { setNativeInputValue } from "./react-dom-input.ts";
@@ -303,6 +304,7 @@ describe("Web board project filter", () => {
 			activeRoot?.render(
 				<BrowserRouter>
 					<SchemaProvider initialSchema={schema}>
+					<FilterTopBar>
 					<BoardPage
 						tasks={tasks}
 						statuses={["To Do", "In Progress", "Done"]}
@@ -314,6 +316,7 @@ describe("Web board project filter", () => {
 						onEditTask={() => {}}
 						availableProjects={availableProjects}
 					/>
+					</FilterTopBar>
 					</SchemaProvider>
 				</BrowserRouter>,
 			);
@@ -321,25 +324,19 @@ describe("Web board project filter", () => {
 		return container;
 	};
 
-	it("omits the project filter select when no projects are configured", () => {
-		const container = renderBoardPage(undefined, undefined);
-		expect(container.querySelector("select[aria-label='Filter tasks by project']")).toBeNull();
+	it("omits the project filter when no projects are configured", async () => {
+		renderBoardPage(undefined, undefined);
+		await ui.open();
+		expect(ui.fields()).not.toContain("Project");
 	});
 
 	it("filters board cards by project and updates the URL", async () => {
 		const container = renderBoardPage(undefined, ["Web", "API"]);
 
-		const projectSelect = container.querySelector(
-			"select[aria-label='Filter tasks by project']",
-		) as HTMLSelectElement | null;
-		expect(projectSelect).toBeTruthy();
-		expect(Array.from(projectSelect?.options ?? []).map((option) => option.textContent)).toEqual([
-			"All projects",
-			"Web",
-			"API",
-		]);
-
-		await setSelectValue(projectSelect as HTMLSelectElement, "Web");
+		await ui.open();
+		await ui.field("Project");
+		expect(ui.values()).toEqual(["Web", "API"]);
+		await ui.tick("Web");
 		expect(new URLSearchParams(window.location.search).get("project")).toBe("Web");
 		const text = container.textContent ?? "";
 		expect(text).toContain("Web task");
@@ -350,10 +347,7 @@ describe("Web board project filter", () => {
 	it("ignores unsupported project URL values", async () => {
 		const container = renderBoardPage("http://localhost/board?project=mobile", ["Web", "API"]);
 
-		const projectSelect = container.querySelector(
-			"select[aria-label='Filter tasks by project']",
-		) as HTMLSelectElement | null;
-		expect(projectSelect?.value).toBe("");
+		expect(ui.pills()).toEqual([]);
 		const text = container.textContent ?? "";
 		expect(text).toContain("Web task");
 		expect(text).toContain("API task");

@@ -18,6 +18,7 @@ import { milestoneTerminology } from '../utils/milestone-terminology.ts';
 import { SuccessToast } from './SuccessToast';
 import SubtaskLayoutControl from './SubtaskLayoutControl.tsx';
 import ViewRow from './ViewRow.tsx';
+import type { TaskFilterState } from '../hooks/useTaskFilters.ts';
 import { useSubtaskLayout } from '../hooks/useSubtaskLayout.ts';
 import { countSubtaskProgress } from '../lib/task-hierarchy.ts';
 
@@ -37,12 +38,11 @@ interface BoardProps {
   archivedMilestones: Milestone[];
   laneMode: LaneMode;
   onLaneChange: (mode: LaneMode) => void;
-  /** The task filters in force; an empty list shows every task. */
-  filters?: TaskFilter[];
+  /** The board's task filters; without them every task shows. */
+  taskFilters?: TaskFilterState;
   availablePriorities?: string[];
   availableTypes?: string[];
   availableProjects?: string[];
-  filterDock?: React.ReactNode;
   hideEmptyColumns?: boolean;
   dateFormat?: string;
 }
@@ -66,11 +66,10 @@ const Board: React.FC<BoardProps> = ({
   archivedMilestones,
   laneMode,
   onLaneChange,
-  filters = NO_FILTERS,
+  taskFilters,
   availablePriorities,
   availableTypes,
   availableProjects,
-  filterDock,
   hideEmptyColumns = false,
   dateFormat,
 }) => {
@@ -100,6 +99,7 @@ const Board: React.FC<BoardProps> = ({
     () => collectArchivedMilestoneKeys(archivedMilestones, milestoneEntities),
     [archivedMilestones, milestoneEntities]
   );
+  const filters = taskFilters?.filters ?? NO_FILTERS;
   const canonicalizeMilestone = useMemo(() => milestoneCanonicalizer(milestoneEntities, archivedMilestones), [milestoneEntities, archivedMilestones]);
   // The milestones an "is" milestone filter keeps; their lanes open and the others start collapsed. "" is no milestone.
   const milestoneFilter = useMemo(() => {
@@ -480,7 +480,7 @@ const Board: React.FC<BoardProps> = ({
         </div>
       )}
       <div className="mb-5 space-y-3">
-        <ViewRow label="Board view controls" shown={filteredTasks.length} total={tasks.length}>
+        <ViewRow label="Board view controls" shown={filteredTasks.length} total={tasks.length} filters={taskFilters}>
           <SegmentedControl
             aria-label="Board grouping"
             value={laneMode}
@@ -534,7 +534,6 @@ const Board: React.FC<BoardProps> = ({
             </button>
           </div>
         )}
-        {filterDock}
       </div>
 
       {loadError ? (

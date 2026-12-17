@@ -1,12 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Milestone, Task } from "../../types";
 import { DEFAULT_STATUSES } from "../../constants/index.ts";
-import { collectAvailableLabels } from "../../utils/label-filter.ts";
 import { compareTaskIds, compareTaskIdsDescending } from "../../utils/task-sorting.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
-import { getMilestoneLabel, milestoneCanonicalizer, milestoneKey } from "../utils/milestones";
+import { getMilestoneLabel, milestoneCanonicalizer } from "../utils/milestones";
 import { formatPriorityLabel } from "../../utils/priority-config.ts";
-import TaskFilterDock from "./schema/TaskFilterDock.tsx";
 import { useTaskFilters } from "../hooks/useTaskFilters.ts";
 import { taskMatchesFilters } from "../../utils/task-filters.ts";
 import FieldValue from "./schema/FieldValue.tsx";
@@ -29,7 +27,6 @@ interface TaskListProps {
 	tasks: Task[];
 	availableStatuses: string[];
 	availableLabels: string[];
-	availableMilestones: string[];
 	availablePriorities?: string[];
 	milestoneEntities: Milestone[];
 	archivedMilestones: Milestone[];
@@ -72,7 +69,6 @@ const TaskList: React.FC<TaskListProps> = ({
 	tasks,
 	availableStatuses,
 	availableLabels,
-	availableMilestones,
 	availablePriorities,
 	milestoneEntities,
 	archivedMilestones,
@@ -113,20 +109,12 @@ const TaskList: React.FC<TaskListProps> = ({
 	const tableScrollbarRef = useRef<HTMLDivElement | null>(null);
 	const [scrollbarBox, setScrollbarBox] = useState({ left: 0, width: 0 });
 	const canonicalizeMilestone = useMemo(() => milestoneCanonicalizer(milestoneEntities ?? [], archivedMilestones ?? []), [milestoneEntities, archivedMilestones]);
-	const { filters } = useTaskFilters("task_list", tasks, availableLabels);
+	const taskFilters = useTaskFilters("task_list", tasks, availableLabels, milestoneEntities);
+	const { filters } = taskFilters;
 	const hasActiveFilters = filters.length > 0;
 	const isFilteringTerminalStatus = filters.some((filter) => filter.key === "status" && !filter.not && filter.values.some((status) => isTerminalStatus(status, statusOptions)));
 
 	const sortedBaseTasks = useMemo(() => sortTasksByIdDescending(tasks), [tasks]);
-	const mergedAvailableLabels = useMemo(
-		() => collectAvailableLabels(tasks, availableLabels),
-		[tasks, availableLabels],
-	);
-	// Each filterable milestone, with its title and due date when it has a file; the filter value stays the listed key.
-	const filterMilestones = useMemo(() => Array.from(new Set(availableMilestones.map((m) => m.trim()).filter(Boolean))).map((key): Milestone => {
-		const entity = milestoneEntities.find((milestone) => milestoneKey(milestone.id) === milestoneKey(key));
-		return entity ? { ...entity, id: key } : { id: key, title: getMilestoneLabel(key, milestoneEntities), description: "", rawContent: "" };
-	}), [availableMilestones, milestoneEntities]);
 	const totalTasks = sortedBaseTasks.length;
 
 	const handleCleanupSuccess = async (message: string) => {
@@ -309,13 +297,11 @@ const TaskList: React.FC<TaskListProps> = ({
 	return (
 		<div className="page-shell transition-colors duration-200">
 			<div className="flex flex-col gap-3 mb-5">
-				<ViewRow label="Task list view controls" shown={currentCount} total={totalTasks}>
+				<ViewRow label="Task list view controls" shown={currentCount} total={totalTasks} filters={taskFilters}>
 					{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className={VIEW_ROW_BUTTON_CLASS} title="Clean up old completed tasks"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
 					{isGrouped && parentRows.length > 0 && <button type="button" onClick={() => setAllFolded(anyFolded)} className={`${VIEW_ROW_BUTTON_CLASS} min-w-[88px]`}>{anyFolded ? "Unfold all" : "Fold all"}</button>}
 					<SubtaskLayoutControl size="sm" />
 				</ViewRow>
-
-				<TaskFilterDock view="task_list" tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} />
 			</div>
 
 			{currentCount === 0 ? (

@@ -82,14 +82,14 @@ describe("web display language", () => {
 	});
 
 	it("sorts list titles using displayed Japanese values", () => {
-		const element = mount(<TaskList tasks={tasks.slice(0, 2)} availableStatuses={["To Do"]} availableLabels={[]} availableMilestones={[]} milestoneEntities={[]} archivedMilestones={[]} onEditTask={() => {}} />, "/tasks?lang=ja");
+		const element = mount(<TaskList tasks={tasks.slice(0, 2)} availableStatuses={["To Do"]} availableLabels={[]} milestoneEntities={[]} archivedMilestones={[]} onEditTask={() => {}} />, "/tasks?lang=ja");
 		const titleHeader = [...element.querySelectorAll("thead button")].find((button) => button.textContent?.includes("Title")) as HTMLButtonElement;
 		act(() => titleHeader.click());
 		expect([...element.querySelectorAll("tbody tr button")].map((button) => button.textContent).filter((value) => value === "アイ" || value === "ゼータ")).toEqual(["アイ", "ゼータ"]);
 	});
 
 	it("switches board, list, and modal titles together", () => {
-		const element = mount(<><LanguageToggle /><TaskCard task={tasks[0]!} onUpdate={() => {}} onEdit={() => {}} /><TaskList tasks={tasks.slice(0, 1)} availableStatuses={["To Do"]} availableLabels={[]} availableMilestones={[]} milestoneEntities={[]} archivedMilestones={[]} onEditTask={() => {}} /><TaskDetailsModal task={tasks[0]!} isOpen onClose={() => {}} /></>, "/tasks?lang=en");
+		const element = mount(<><LanguageToggle /><TaskCard task={tasks[0]!} onUpdate={() => {}} onEdit={() => {}} /><TaskList tasks={tasks.slice(0, 1)} availableStatuses={["To Do"]} availableLabels={[]} milestoneEntities={[]} archivedMilestones={[]} onEditTask={() => {}} /><TaskDetailsModal task={tasks[0]!} isOpen onClose={() => {}} /></>, "/tasks?lang=en");
 		expect(element.querySelector("h4")?.textContent).toBe("Alpha");
 		act(() => (element.querySelector('[aria-label="Display language"] button[aria-pressed="false"]') as HTMLButtonElement).click());
 		expect(element.querySelector("h4")?.textContent).toBe("ゼータ");

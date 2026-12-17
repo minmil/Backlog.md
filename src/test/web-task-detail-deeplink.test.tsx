@@ -1151,8 +1151,8 @@ describe("task detail routes", () => {
 		expect(container.textContent).toContain(customerTask.title);
 		expect(container.textContent).not.toContain(tasks[0]?.title ?? "");
 		expect(new URLSearchParams(window.location.search).get("type")).toBe("Customer Request");
-		const typeSelect = container.querySelector("select[aria-label='Filter tasks by type']") as HTMLSelectElement;
-		expect(Array.from(typeSelect.options).map((option) => option.value)).toContain("Customer Request");
+		const pills = Array.from(container.querySelectorAll("[aria-label='Filters in use'] > span"), (pill) => pill.textContent);
+		expect(pills).toEqual(["Type: Customer Request"]);
 	});
 
 	it("keeps a filtered board query when a sidebar search result opens and closes", async () => {

@@ -3,7 +3,6 @@ import { JSDOM } from "jsdom";
 import type React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import LabelFilterDropdown from "../web/components/LabelFilterDropdown.tsx";
 import SelectControl from "../web/components/SelectControl.tsx";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
@@ -107,18 +106,4 @@ describe("shared dropdown search", () => {
 		await view.unmount();
 	});
 
-	it("gives a long multiple-choice filter the same search box", async () => {
-		const view = await render(<LabelFilterDropdown availableLabels={clients} selectedLabels={[]} onChange={() => {}} menuId="clients-menu" label="Clients" />);
-		await act(async () => { view.container.querySelector<HTMLButtonElement>("button[aria-controls='clients-menu']")?.click(); });
-		const search = view.container.querySelector<HTMLInputElement>("#clients-menu input[type='text']");
-		expect(search).toBeTruthy();
-		await type(search as HTMLInputElement, "acme");
-		expect([...view.container.querySelectorAll("#clients-menu label span")].map((label) => label.textContent)).toEqual(["Acme Bank", "Acme Securities"]);
-		await view.unmount();
-
-		const short = await render(<LabelFilterDropdown availableLabels={clients.slice(0, 3)} selectedLabels={[]} onChange={() => {}} menuId="short-menu" />);
-		await act(async () => { short.container.querySelector<HTMLButtonElement>("button[aria-controls='short-menu']")?.click(); });
-		expect(short.container.querySelector("#short-menu input[type='text']")).toBeNull();
-		await short.unmount();
-	});
 });

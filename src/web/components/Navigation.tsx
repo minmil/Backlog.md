@@ -10,6 +10,8 @@ import { usePicker } from './SelectControl.tsx';
 
 interface NavigationProps {
     projectName: string;
+    /** Receives the place where a view puts its Filter button. */
+    filterSlotRef?: (element: HTMLDivElement | null) => void;
     loadingMessage?: string | null;
     onNewTask: () => void;
     onNewDraft: () => void;
@@ -58,7 +60,7 @@ function CreateMenu({ onNewTask, onNewDraft }: Pick<NavigationProps, 'onNewTask'
     );
 }
 
-const Navigation: React.FC<NavigationProps> = ({projectName, loadingMessage, onNewTask, onNewDraft}) => {
+const Navigation: React.FC<NavigationProps> = ({projectName, filterSlotRef, loadingMessage, onNewTask, onNewDraft}) => {
     const saveActions = useOfflineSave();
     const { schema } = useSchema();
     const { pathname } = useLocation();
@@ -101,6 +103,7 @@ const Navigation: React.FC<NavigationProps> = ({projectName, loadingMessage, onN
                 </div>
                 <div className="flex shrink-0 items-center gap-1 sm:gap-3">
                     <BranchIndexingIndicator message={loadingMessage} />
+                    <div ref={filterSlotRef} className="flex items-center gap-1 empty:hidden sm:gap-3" />
                     {saveActions ? <>
                         <button
                             type="button"

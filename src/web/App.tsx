@@ -986,7 +986,6 @@ function AppContent() {
       tasks={tasks}
       availableStatuses={statuses}
       availableLabels={availableLabels}
-      availableMilestones={milestones}
       availablePriorities={config?.priorities}
       milestoneEntities={milestoneEntities}
       archivedMilestones={archivedMilestones}

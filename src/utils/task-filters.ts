@@ -58,18 +58,21 @@ export function filterParamNames(schema: TaskSchema, view?: FilterView): string[
 	);
 }
 
-/** The values a filter on this field can pick from: the declared ones, or else those found on the tasks. */
+/** The values a filter on this field can pick from: the declared ones, yes and no, or else those found on the tasks. */
 export function filterChoices(registry: FieldRegistry, tasks: readonly Task[], key: string): string[] {
-	const declared = registry.schema.fields[key]?.values;
-	if (declared?.length) return declared;
+	const field = registry.schema.fields[key];
+	if (!field) return [];
+	if (field.values?.length) return field.values;
+	if (field.type === "bool") return ["true", "false"];
 	const found = new Map<string, string>();
 	for (const task of tasks) {
 		const value = registry.getField(task, key);
-		for (const item of Array.isArray(value) ? value : typeof value === "string" ? [value] : []) {
-			if (item && !found.has(item.toLowerCase())) found.set(item.toLowerCase(), item);
+		for (const item of Array.isArray(value) ? value : [value]) {
+			const text = typeof item === "number" ? String(item) : typeof item === "string" ? item : "";
+			if (text && !found.has(text.toLowerCase())) found.set(text.toLowerCase(), text);
 		}
 	}
-	return [...found.values()].sort((a, b) => a.localeCompare(b));
+	return [...found.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
 /**

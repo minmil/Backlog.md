@@ -3,20 +3,22 @@ import { apiClient } from '../lib/api';
 import type { TaskStatistics } from '../../core/statistics';
 import type { Milestone, Task } from '../../types';
 import { formatPriorityLabel } from '../../utils/priority-config';
-import { filterParamNames } from '../../utils/task-filters';
+import { writeTaskFilters } from '../../utils/task-filters';
+import { useTaskFilters } from '../hooks/useTaskFilters.ts';
 import { isTerminalStatus } from '../../utils/terminal-status';
 import LoadingSpinner from './LoadingSpinner';
 import StoredDate from './StoredDate';
 import { useSchema } from './schema/SchemaProvider.tsx';
 import TaskDisplayTitle from './schema/TaskDisplayTitle.tsx';
-import TaskFilterDock from './schema/TaskFilterDock.tsx';
-import { useSharedFilterParams } from './schema/useSharedFilterParams.ts';
+import ViewRow from './ViewRow.tsx';
 
 interface StatisticsData extends Omit<TaskStatistics, 'statusCounts' | 'priorityCounts' | 'outcomeCounts'> {
 	statusCounts: Record<string, number>;
 	outcomeCounts: Record<string, number>;
 	priorityCounts: Record<string, number>;
 }
+
+const NO_TASKS: Task[] = [];
 
 interface StatisticsProps {
 	tasks?: Task[];
@@ -34,12 +36,12 @@ const Statistics: React.FC<StatisticsProps> = ({
 	milestones,
 }) => {
 	const { schema } = useSchema();
-	const [filterParams] = useSharedFilterParams();
+	const taskFilters = useTaskFilters('statistics', tasks ?? NO_TASKS, undefined, milestones);
 	// The server reads the filters from the same parameters as the board and All Tasks.
-	const filterQuery = useMemo(() => {
-		const names = filterParamNames(schema, 'statistics');
-		return new URLSearchParams([...filterParams].filter(([name]) => names.includes(name))).toString();
-	}, [filterParams, schema]);
+	const filterQuery = useMemo(
+		() => writeTaskFilters(new URLSearchParams(), schema, 'statistics', taskFilters.filters).toString(),
+		[schema, taskFilters.filters],
+	);
 	const [statistics, setStatistics] = useState<StatisticsData | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -114,8 +116,19 @@ const Statistics: React.FC<StatisticsProps> = ({
 		};
 	}, [filterQuery]);
 
-	if (loading || externalLoading) {
-		return (
+	// The filters stay on the page while it loads, so their panel stays open as each change refetches.
+	const page = (content: React.ReactNode) => (
+		<div className="max-w-7xl mx-auto p-6 space-y-8">
+			<div className="space-y-3 empty:hidden">
+				<ViewRow label="Statistics filters" filters={taskFilters} />
+			</div>
+			{content}
+		</div>
+	);
+
+	// A refetch for changed filters keeps the current figures until the new ones arrive.
+	if ((loading && !statistics) || externalLoading) {
+		return page(
 			<div className="flex flex-col justify-center items-center h-64 space-y-4">
 				<LoadingSpinner size="lg" text="" />
 				<div className="text-center">
@@ -131,7 +144,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 	}
 
 	if (error) {
-		return (
+		return page(
 			<div className="p-8 text-center">
 				<div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6">
 					<p className="text-red-600 dark:text-red-400 font-medium">Error loading statistics</p>
@@ -142,7 +155,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 	}
 
 	if (!statistics) {
-		return (
+		return page(
 			<div className="p-8 text-center">
 				<p className="text-gray-500 dark:text-gray-400">No statistics available</p>
 			</div>
@@ -263,10 +276,8 @@ const Statistics: React.FC<StatisticsProps> = ({
 		},
 	].filter(({ count }) => count > 0);
 
-	return (
-		<div className="max-w-7xl mx-auto p-6 space-y-8">
-			<TaskFilterDock view="statistics" tasks={tasks ?? []} milestones={milestones} />
-
+	return page(
+		<>
 			{/* Key Metrics Cards */}
 			<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
 				{/* Total Tasks */}
@@ -550,8 +561,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 					</div>
 				)}
 			</div>
-
-		</div>
+		</>
 	);
 };
 

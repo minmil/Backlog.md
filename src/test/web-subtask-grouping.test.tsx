@@ -83,7 +83,6 @@ describe("All Tasks subtask layout", () => {
 						tasks={tasks}
 						availableStatuses={["To Do", "In Progress", "Done"]}
 						availableLabels={[]}
-						availableMilestones={["M1"]}
 						milestoneEntities={[]}
 						archivedMilestones={[]}
 						onEditTask={() => {}}

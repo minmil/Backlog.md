@@ -45,13 +45,13 @@ const mount = async (element: React.ReactElement): Promise<HTMLElement> => {
 	return container;
 };
 
-/** The row's two sides: the left text, and the name of each control on the right, in order. */
+/** The row's two sides: the text of each part on the left, and the name of each control on the right, in order. */
 const rowParts = (container: HTMLElement, label: string) => {
 	const row = container.querySelector(`[role="toolbar"][aria-label="${label}"]`) as HTMLElement;
 	expect(row).toBeTruthy();
 	const [left, right] = Array.from(row.children) as HTMLElement[];
 	return {
-		left: left?.textContent,
+		left: Array.from(left?.children ?? [], (part) => part.textContent),
 		right: Array.from(right?.children ?? []).map((control) => control.getAttribute("aria-label") ?? control.textContent),
 	};
 };
@@ -67,7 +67,7 @@ describe("view row", () => {
 		mount(
 			<MemoryRouter initialEntries={[url]}>
 				<SchemaProvider initialSchema={getDefaultTaskSchema()}>
-					<TaskList tasks={TASKS} availableStatuses={["To Do", "Done"]} availableLabels={[]} availableMilestones={["M1"]} milestoneEntities={[]} archivedMilestones={[]} onEditTask={() => {}} />
+					<TaskList tasks={TASKS} availableStatuses={["To Do", "Done"]} availableLabels={[]} milestoneEntities={[]} archivedMilestones={[]} onEditTask={() => {}} />
 				</SchemaProvider>
 			</MemoryRouter>,
 		);
@@ -75,7 +75,7 @@ describe("view row", () => {
 	it("puts the count left and Clean Up, Fold all and Grouped / Flat right on All Tasks, with Fold all gone in Flat", async () => {
 		const container = await renderList("/tasks?status=Done");
 		await act(async () => {});
-		expect(rowParts(container, "Task list view controls")).toEqual({ left: "Showing 2 of 3 tasks", right: ["Clean Up", "Fold all", "Subtask layout"] });
+		expect(rowParts(container, "Task list view controls")).toEqual({ left: ["Showing 2 of 3 tasks", "Reset filters"], right: ["Clean Up", "Fold all", "Subtask layout"] });
 
 		await click(container, "Flat");
 		expect(rowParts(container, "Task list view controls").right).toEqual(["Clean Up", "Subtask layout"]);
@@ -90,7 +90,7 @@ describe("view row", () => {
 				</SchemaProvider>
 			</MemoryRouter>,
 		);
-		expect(rowParts(container, "Board view controls")).toEqual({ left: "Showing 3 of 3 tasks", right: ["Board grouping", "Subtask layout"] });
+		expect(rowParts(container, "Board view controls")).toEqual({ left: ["Showing 3 of 3 tasks"], right: ["Board grouping", "Subtask layout"] });
 
 		const card = container.querySelector('[data-task-id="TASK-2"]') as HTMLElement;
 		await act(async () => card.dispatchEvent(new window.MouseEvent("click", { bubbles: true, metaKey: true })));

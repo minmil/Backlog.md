@@ -6,9 +6,11 @@ import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import type { Task } from "../types/index.ts";
 import type { FilterView } from "../utils/task-filters.ts";
-import TaskFilterDock from "../web/components/schema/TaskFilterDock.tsx";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 import { useSharedFilterParams } from "../web/components/schema/useSharedFilterParams.ts";
+import ViewRow from "../web/components/ViewRow.tsx";
+import { useTaskFilters } from "../web/hooks/useTaskFilters.ts";
+import { FilterTopBar, filterControls as ui } from "./filter-controls-driver.tsx";
 
 const tasks: Task[] = [
 	{ id: "T-1", title: "First", status: "To Do", assignee: [], labels: [], dependencies: [], createdDate: "2026-01-01" },
@@ -18,7 +20,7 @@ let root: Root | null = null;
 
 function FilteredView({ name, view }: { name: string; view: FilterView }) {
 	const [params] = useSharedFilterParams();
-	return <main><h1>{name}</h1><TaskFilterDock view={view} tasks={tasks} /><output data-testid="visible-tasks">{tasks.filter((task) => !params.has("status") || params.getAll("status").includes(task.status)).map((task) => task.title).join(", ")}</output></main>;
+	return <main><h1>{name}</h1><ViewRow label={name} filters={useTaskFilters(view, tasks)} /><output data-testid="visible-tasks">{tasks.filter((task) => !params.has("status") || params.getAll("status").includes(task.status)).map((task) => task.title).join(", ")}</output></main>;
 }
 
 function PlainView() {
@@ -43,18 +45,19 @@ it("keeps one configured filter through task views and leaves Releases unfiltere
 	const container = document.getElementById("root")!;
 	root = createRoot(container);
 	await act(async () => {
-		root?.render(<MemoryRouter initialEntries={["/board?lang=en"]}><SchemaProvider initialSchema={schema}>
+		root?.render(<MemoryRouter initialEntries={["/board?lang=en"]}><SchemaProvider initialSchema={schema}><FilterTopBar>
 			<nav><Link to="/board?lang=en">Board</Link><Link to="/tasks?lang=en">All Tasks</Link><Link to="/statistics?lang=en">Statistics</Link><Link to="/milestones?lang=en">Releases</Link></nav>
 			<Routes><Route path="/board" element={<FilteredView name="Board" view="board" />} /><Route path="/tasks" element={<FilteredView name="All Tasks" view="task_list" />} /><Route path="/statistics" element={<FilteredView name="Statistics" view="statistics" />} /><Route path="/milestones" element={<PlainView />} /></Routes>
-		</SchemaProvider></MemoryRouter>);
+		</FilterTopBar></SchemaProvider></MemoryRouter>);
 	});
 	const click = async (selector: string) => {
 		const element = document.querySelector<HTMLElement>(selector);
 		expect(element).toBeTruthy();
 		await act(async () => { element?.click(); });
 	};
-	await click('button[aria-controls="task-filter-status"]');
-	await click('#task-filter-status label:nth-of-type(2) input');
+	await ui.open();
+	await ui.tick("In Progress");
+	await ui.close();
 	expect(container.querySelector('[data-testid="visible-tasks"]')?.textContent).toBe("Second");
 	for (const name of ["All Tasks", "Statistics"]) {
 		await click(`a[href="/${name === "All Tasks" ? "tasks" : "statistics"}?lang=en"]`);
@@ -62,7 +65,7 @@ it("keeps one configured filter through task views and leaves Releases unfiltere
 		expect(container.querySelector('[data-testid="visible-tasks"]')?.textContent).toBe("Second");
 	}
 	await click('a[href="/milestones?lang=en"]');
-	expect(container.querySelector('[aria-label="Task filters"]')).toBeNull();
+	expect(ui.button()).toBeNull();
 	expect(container.querySelector('[data-testid="release-query"]')?.textContent).toBe("?lang=en");
 	await click('a[href="/board?lang=en"]');
 	expect(container.querySelector('[data-testid="visible-tasks"]')?.textContent).toBe("Second");
