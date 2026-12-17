@@ -68,7 +68,7 @@ Backlog depends on these fields. Each one must be declared, with `core: true` an
 | `onStatusChange` | `text` | | A shell command run when this task's status changes. Usually hidden. |
 | `branch` | `text` | yes | The Git branch, computed and never stored. Keep it hidden. |
 
-On a core field you may change `label`, `description`, `values`, `default`, `required`, `hidden`, `lang`, `track_changes`, and, on `due_date`, `overdue_when`. You may not change its key or type. Custom fields cannot use `core` or `managed`.
+On a core field you may change `label`, `description`, `values`, `default`, `required`, `hidden`, `lang`, `track_changes`, and, on `due_date`, `overdue_when`, `safe_days`, and `warning_days`. You may not change its key or type. Custom fields cannot use `core` or `managed`.
 
 #### Field types
 
@@ -78,7 +78,7 @@ On a core field you may change `label`, `description`, `values`, `default`, `req
 | `text` | One line of text | |
 | `bool` | `true` or `false` | |
 | `number` | A number | |
-| `date` | `YYYY-MM-DD` | Can be overdue; see `overdue_when`. |
+| `date` | `YYYY-MM-DD` | Can be overdue and coloured; see `overdue_when`. |
 | `datetime` | `YYYY-MM-DD HH:mm` in UTC | Used by the managed created and updated dates. |
 | `enum` | One of `values` | Input ignores case; the declared spelling is stored. Values sort in declared order. |
 | `multi-enum` | A list drawn from `values` | |
@@ -106,7 +106,9 @@ Only fields of these types can be filters: `enum`, `multi-enum`, `bool`, `date`,
 | `default` | every field except `sequence` | The value a new task gets when none is given. It must be valid for the type: a handle for `user`, a list for `user-list` and `multi-enum`, and `YYYY-MM-DD` for `date`. A required field cannot default to empty text. |
 | `values` | `enum`, `multi-enum`, `labels` | The allowed values, in order, unique ignoring case. Required and not empty for enums, except `project`. |
 | `track_changes` | every field | Records every change to the value in the history section. |
-| `overdue_when` | `date` | A condition (see Conditions). A past date shows as overdue while the task matches it; `backlog task list --overdue <field>` lists those tasks. Without it, a date is never overdue. |
+| `overdue_when` | `date` | A condition (see Conditions). While the task matches it, the date is coloured by the days left (see `safe_days`) and a past date shows as overdue; `backlog task list --overdue <field>` lists those tasks. Without it, a date is never overdue or coloured. |
+| `safe_days` | `date` with `overdue_when` | With at least this many days left, the date reads green; with fewer, yellow. Default 7. Board cards take the colour of `due_date` as their left border. |
+| `warning_days` | `date` with `overdue_when` | With fewer than this many days left, and once past, the date reads red. Default 3; 0 keeps red for overdue dates. It cannot be more than `safe_days`. |
 | `lang` | every field | A language tag such as `en`, `ja`, or `fr`. See Translations. |
 | `translation_of` | every field | The key of the field this one translates. |
 | `outcomes` | `status` | See Status outcomes. |
@@ -191,9 +193,11 @@ Browser task-detail edits save immediately. History keeps one net change for eac
 
 Each setting below lists field keys. Every listed field must be declared and not hidden, and may appear only once in a list. Filters only accept the filterable types.
 
-`task_filters` is one ordered list for the filter dock on Kanban, All Tasks, and Statistics. Selections carry between those views and survive a browser reload. Releases, drafts, task details, and document and decision views do not apply these filters. The dock always shows a Reset filters button. In addition to declared filterable fields, `exclude_status` adds an exclusion selector and `overdue` adds a checkbox when at least one date field defines `overdue_when`.
+Kanban, All Tasks, and Statistics offer as filters every field that is not hidden and has values to pick, in the order of `fields`: `enum`, `multi-enum`, `bool`, `user`, `user-list`, and `milestone-ref` fields, and `labels`. Kanban leaves out `status`, which is already its columns. A field with no values to pick, neither declared nor on any task, is not offered. To choose and order a view's filters, give it a `filters` list under `board`, `task_list`, or `statistics`. An older `task_filters` list does the same for every view without a list of its own.
 
-For an older schema without `task_filters`, the browser combines `board.filters`, `task_list.filters`, and `statistics.filters` in that order, removing duplicates. Move those entries into `ui.task_filters` when updating the schema; do not keep both forms.
+A filter keeps the tasks whose field is one of the chosen values, or with is not, none of them; it can also choose tasks where the field is empty. Selections carry between the views that offer the same field and survive a browser reload. A selection on a field a view does not offer is ignored there and kept for the views that offer it. Reset filters clears the current view's filters only. Releases, drafts, task details, and document and decision views do not apply these filters. When at least one date field defines `overdue_when`, each view also shows All / Due soon / Overdue beside its Filter button: Overdue keeps the tasks with a past date whose `overdue_when` applies, and Due soon keeps the tasks with a yellow or red date, overdue ones included. It needs no list entry; an older `overdue` entry is still accepted and adds nothing. An older `exclude_status` entry is still accepted and adds nothing: the status filter's is not covers it.
+
+The page address carries the filters, one parameter per value: `status=To%20Do&status=Done` for is, `not.status=Done` for is not, and `__none` for an empty field, as in `milestone=__none`. The deadline choice is `due=soon` or `due=overdue`; an older `overdue=1` reads as `due=overdue`. A field whose key is one of the page's own parameters, `lang`, `lane`, `highlight`, `due`, or `overdue`, is written as `field.<key>`, as in `field.lang=fr`.
 
 #### `board`
 
@@ -202,6 +206,7 @@ For an older schema without `task_filters`, the browser combines `board.filters`
 | `card_fields` | yes | Fields on each card. Cards group pills, lists, and footer values, and keep the listed order within each group. The task ID and title are always shown, so do not list `id` or `title`. |
 | `card_id_field` | no | A visible `sequence` field shown beside the task ID. |
 | `user_display` | no | `name` (default) or `initials`: how cards show people. |
+| `filters` | no | The board's filters, in order, in place of the default. |
 
 #### `task_list`
 
@@ -212,8 +217,15 @@ The All Tasks table.
 | `frozen_columns` | no | Leading columns that stay in place while the table scrolls sideways. With this set, the table shows exactly the listed columns. |
 | `columns` | yes | The other columns, in order. A field goes in `frozen_columns` or `columns`, never both. Without `frozen_columns`, `id` and `title` are added at the front if neither is listed. |
 | `user_display` | no | `name` (default) or `initials`. |
+| `filters` | no | The All Tasks filters, in order, in place of the default. |
 
 People can resize columns in the browser; widths are kept per browser, not in the schema.
+
+#### `statistics`
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `filters` | no | The Statistics filters, in order, in place of the default. |
 
 #### `milestone_tasks`
 
@@ -302,10 +314,10 @@ sections:
   history: {kind: history, title: History}
 
 ui:
-  task_filters: [status, exclude_status, project, type, assignee, priority, client_facing, overdue]
   board:
     card_id_field: client_ref
     card_fields: [type, project, priority, due_date, assignee]
+    filters: [project, type, assignee, priority, client_facing]
   task_list:
     frozen_columns: [id, title]
     columns: [client_ref, status, project, type, priority, assignee, due_date, estimate_hours, go_live, outcome]

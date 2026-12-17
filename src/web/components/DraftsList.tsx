@@ -6,11 +6,10 @@ import TaskDisplayTitle from './schema/TaskDisplayTitle.tsx';
 
 interface DraftsListProps {
   onEditTask: (task: Task) => void;
-  onNewDraft: () => void;
   dateFormat?: string;
 }
 
-const DraftsList: React.FC<DraftsListProps> = ({ onEditTask, onNewDraft, dateFormat }) => {
+const DraftsList: React.FC<DraftsListProps> = ({ onEditTask, dateFormat }) => {
   const [drafts, setDrafts] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -107,20 +106,9 @@ const DraftsList: React.FC<DraftsListProps> = ({ onEditTask, onNewDraft, dateFor
 
   return (
     <div className="page-shell transition-colors duration-200">
-      <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Draft Tasks</h1>
-          <div className="flex items-center space-x-4">
-            <div className="text-sm text-gray-600 dark:text-gray-300">
-              {drafts.length} draft{drafts.length !== 1 ? 's' : ''}
-            </div>
-	            <button 
-	              className="inline-flex items-center px-4 py-2 bg-blue-500 text-white text-sm font-medium rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400 dark:focus:ring-offset-gray-900 transition-colors duration-200" 
-	              onClick={onNewDraft}
-	            >
-	              + New Draft
-            </button>
-          </div>
-        </div>
+      <div className="mb-6 text-sm text-gray-600 dark:text-gray-300">
+        {drafts.length} draft{drafts.length !== 1 ? 's' : ''}
+      </div>
 
         {drafts.length === 0 ? (
           <div className="text-center py-12">

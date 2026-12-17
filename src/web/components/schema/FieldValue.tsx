@@ -1,7 +1,7 @@
 import type React from "react";
 import type { FieldValue as RegistryFieldValue } from "../../../schema/field-registry.ts";
 import { getMilestoneLabel } from "../../../core/milestones.ts";
-import type { UserDisplay } from "../../../schema/types.ts";
+import type { Urgency, UserDisplay } from "../../../schema/types.ts";
 import type { Milestone } from "../../../types/index.ts";
 import StoredDate from "../StoredDate.tsx";
 import { daysFromToday } from "../../utils/date-display.ts";
@@ -17,18 +17,25 @@ interface Props {
 	value: RegistryFieldValue | null | undefined;
 	variant: "card" | "cell" | "detail";
 	dateFormat?: string;
-	overdue?: boolean;
+	/** Green, yellow or red for a date under its overdue rule. */
+	urgency?: Urgency;
 	milestones?: Milestone[];
 	/** How cards and table cells show users; the detail view always shows names. */
 	userDisplay?: UserDisplay;
 }
+
+export const URGENCY_TEXT: Record<Urgency, string> = {
+	safe: "text-emerald-600 dark:text-emerald-400",
+	warning: "text-amber-600 dark:text-amber-400",
+	urgent: "text-red-600 dark:text-red-400",
+};
 
 export default function FieldValue({
 	fieldKey,
 	value,
 	variant,
 	dateFormat,
-	overdue = false,
+	urgency,
 	milestones,
 	userDisplay = "name",
 }: Props): React.ReactElement | null {
@@ -45,15 +52,15 @@ export default function FieldValue({
 		return <span aria-label={value ? "Yes" : "No"}>{value ? "✓" : "–"}</span>;
 	}
 	if (definition.type === "date" || definition.type === "datetime") {
-		const late = overdue ? -(daysFromToday(String(value)) ?? 0) : 0;
+		const late = urgency === "urgent" ? -(daysFromToday(String(value)) ?? 0) : 0;
 		return (
-			<span className={overdue ? "text-red-600 dark:text-red-400" : undefined}>
+			<span className={urgency ? URGENCY_TEXT[urgency] : undefined}>
 				<StoredDate
 					value={String(value)}
 					compact={variant !== "detail" && fieldKey !== "due_date"}
 					dateFormat={dateFormat}
 				/>
-				{overdue ? <span className="ml-1 text-xs">{late > 0 ? `${late}d ` : ""}overdue</span> : null}
+				{late > 0 ? <span className="ml-1 text-xs">{late}d overdue</span> : null}
 			</span>
 		);
 	}

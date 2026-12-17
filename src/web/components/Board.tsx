@@ -2,12 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type Milestone, type Task } from '../../types';
 import { apiClient, type ReorderTaskPayload } from '../lib/api';
 import { buildLanes, DEFAULT_LANE_KEY, groupTasksByLaneAndStatus, type LaneMode, sortTasksForStatus } from '../lib/lanes';
-import { labelsToLower } from '../../utils/label-filter';
-import { collectArchivedMilestoneKeys, milestoneKey } from '../utils/milestones';
+import { collectArchivedMilestoneKeys, milestoneCanonicalizer, milestoneKey } from '../utils/milestones';
 import { getTerminalStatus } from '../../utils/terminal-status';
-import { normalizePriorityValue } from '../../utils/priority-config';
-import { getProjectValues, matchesProjectFilter } from '../../utils/project-config';
-import { getTaskTypeValues, matchesTaskTypeFilter } from '../../utils/task-type-config';
+import { getProjectValues } from '../../utils/project-config';
+import { getTaskTypeValues } from '../../utils/task-type-config';
+import { NO_VALUE, type TaskFilter, taskMatchesFilters } from '../../utils/task-filters';
 import { resolveTaskById } from '../../utils/task-id';
 import TaskColumn from './TaskColumn';
 import { BoardLoadingSkeleton } from './BoardLoadingSkeleton';
@@ -16,15 +15,16 @@ import SelectControl from './SelectControl.tsx';
 import SegmentedControl from './SegmentedControl.tsx';
 import { useSchema } from './schema/SchemaProvider.tsx';
 import { milestoneTerminology } from '../utils/milestone-terminology.ts';
-import type { FieldValue as RegistryFieldValue } from '../../schema/field-registry.ts';
 import { SuccessToast } from './SuccessToast';
 import SubtaskLayoutControl from './SubtaskLayoutControl.tsx';
+import ViewRow from './ViewRow.tsx';
+import type { TaskFilterState } from '../hooks/useTaskFilters.ts';
 import { useSubtaskLayout } from '../hooks/useSubtaskLayout.ts';
-import { countSubtaskProgress } from '../lib/task-hierarchy.ts';
+import { buildHierarchyRows, countSubtaskProgress, type HierarchyRow } from '../lib/task-hierarchy.ts';
+import { FoldAllButton, useSubtaskFolding } from './SubtaskFolding.tsx';
 
 interface BoardProps {
   onEditTask: (task: Task) => void;
-  onNewTask: () => void;
   highlightTaskId?: string | null;
   tasks: Task[];
   onRefreshData?: () => Promise<void>;
@@ -39,32 +39,24 @@ interface BoardProps {
   archivedMilestones: Milestone[];
   laneMode: LaneMode;
   onLaneChange: (mode: LaneMode) => void;
-  milestoneFilter?: string | null;
-  filterAssignee?: string;
-  filterLabels?: string[];
-  filterPriority?: string;
+  /** The board's task filters; without them every task shows. */
+  taskFilters?: TaskFilterState;
   availablePriorities?: string[];
-  filterType?: string;
   availableTypes?: string[];
-  filterProject?: string;
   availableProjects?: string[];
-  onFiltersChange?: (filters: { assignee: string; labels: string[]; priority: string; taskType: string; project: string }) => void;
-  schemaFilters?: Record<string, RegistryFieldValue | null>;
-  filterExcludedStatuses?: string[];
-  filterOverdue?: boolean;
-  onSchemaFilterChange?: (key: string, value: RegistryFieldValue | null) => void;
-  onSchemaFiltersClear?: () => void;
-  filterDock?: React.ReactNode;
   hideEmptyColumns?: boolean;
   dateFormat?: string;
 }
+
+const NO_FILTERS: TaskFilter[] = [];
+// The board opens with every group unfolded: it is read for the state of every card.
+const openEveryParent = () => true;
 
 const BOARD_FILTER_BUTTON_CLASS =
   'h-10 py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg whitespace-nowrap transition-colors duration-200 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700';
 
 const Board: React.FC<BoardProps> = ({
   onEditTask,
-  onNewTask,
   highlightTaskId,
   tasks,
   onRefreshData,
@@ -77,19 +69,10 @@ const Board: React.FC<BoardProps> = ({
   archivedMilestones,
   laneMode,
   onLaneChange,
-  milestoneFilter,
-  filterAssignee = '',
-  filterLabels = [],
-  filterPriority = '',
+  taskFilters,
   availablePriorities,
-  filterType = '',
   availableTypes,
-  filterProject = '',
   availableProjects,
-  schemaFilters,
-  filterExcludedStatuses = [],
-  filterOverdue = false,
-  filterDock,
   hideEmptyColumns = false,
   dateFormat,
 }) => {
@@ -119,196 +102,18 @@ const Board: React.FC<BoardProps> = ({
     () => collectArchivedMilestoneKeys(archivedMilestones, milestoneEntities),
     [archivedMilestones, milestoneEntities]
   );
-  const milestoneAliasToCanonical = useMemo(() => {
-    const aliasMap = new Map<string, string>();
-    const activeTitleCounts = new Map<string, number>();
-    const collectIdAliasKeys = (value: string): string[] => {
-      const normalized = value.trim();
-      const normalizedKey = normalized.toLowerCase();
-      if (!normalizedKey) return [];
-      const keys = new Set<string>([normalizedKey]);
-      if (/^\d+$/.test(normalized)) {
-        const numericAlias = String(Number.parseInt(normalized, 10));
-        keys.add(numericAlias);
-        keys.add(`m-${numericAlias}`);
-        return Array.from(keys);
-      }
-      const idMatch = normalized.match(/^m-(\d+)$/i);
-      if (idMatch?.[1]) {
-        const numericAlias = String(Number.parseInt(idMatch[1], 10));
-        keys.add(`m-${numericAlias}`);
-        keys.add(numericAlias);
-      }
-      return Array.from(keys);
-    };
-    const reservedIdKeys = new Set<string>();
-    for (const milestone of [...milestoneEntities, ...archivedMilestones]) {
-      for (const key of collectIdAliasKeys(milestone.id)) {
-        reservedIdKeys.add(key);
-      }
-    }
-    const setAlias = (aliasKey: string, id: string, allowOverwrite: boolean) => {
-      const existing = aliasMap.get(aliasKey);
-      if (!existing) {
-        aliasMap.set(aliasKey, id);
-        return;
-      }
-      if (!allowOverwrite) {
-        return;
-      }
-      const existingKey = existing.toLowerCase();
-      const nextKey = id.toLowerCase();
-      const preferredRawId = /^\d+$/.test(aliasKey) ? `m-${aliasKey}` : /^m-\d+$/.test(aliasKey) ? aliasKey : null;
-      if (preferredRawId) {
-        const existingIsPreferred = existingKey === preferredRawId;
-        const nextIsPreferred = nextKey === preferredRawId;
-        if (existingIsPreferred && !nextIsPreferred) {
-          return;
-        }
-        if (nextIsPreferred && !existingIsPreferred) {
-          aliasMap.set(aliasKey, id);
-        }
-        return;
-      }
-      aliasMap.set(aliasKey, id);
-    };
-    const addIdAliases = (id: string, options?: { allowOverwrite?: boolean }) => {
-      const allowOverwrite = options?.allowOverwrite ?? true;
-      const idKey = id.toLowerCase();
-      setAlias(idKey, id, allowOverwrite);
-      const idMatch = id.match(/^m-(\d+)$/i);
-      if (!idMatch?.[1]) return;
-      const numericAlias = String(Number.parseInt(idMatch[1], 10));
-      const canonicalId = `m-${numericAlias}`;
-      setAlias(canonicalId, id, allowOverwrite);
-      setAlias(numericAlias, id, allowOverwrite);
-    };
-    for (const milestone of milestoneEntities) {
-      const title = milestone.title.trim();
-      if (!title) continue;
-      const titleKey = title.toLowerCase();
-      activeTitleCounts.set(titleKey, (activeTitleCounts.get(titleKey) ?? 0) + 1);
-    }
-    const activeTitleKeys = new Set(activeTitleCounts.keys());
-    for (const milestone of milestoneEntities) {
-      const id = milestone.id.trim();
-      const title = milestone.title.trim();
-      if (!id) continue;
-      addIdAliases(id);
-      if (title) {
-        const titleKey = title.toLowerCase();
-        if (!reservedIdKeys.has(titleKey) && activeTitleCounts.get(titleKey) === 1) {
-          if (!aliasMap.has(titleKey)) {
-            aliasMap.set(titleKey, id);
-          }
-        }
-      }
-    }
-    const archivedTitleCounts = new Map<string, number>();
-    for (const milestone of archivedMilestones) {
-      const title = milestone.title.trim();
-      if (!title) continue;
-      const titleKey = title.toLowerCase();
-      if (activeTitleKeys.has(titleKey)) {
-        continue;
-      }
-      archivedTitleCounts.set(titleKey, (archivedTitleCounts.get(titleKey) ?? 0) + 1);
-    }
-    for (const milestone of archivedMilestones) {
-      const id = milestone.id.trim();
-      const title = milestone.title.trim();
-      if (!id) continue;
-      addIdAliases(id, { allowOverwrite: false });
-      if (title) {
-        const titleKey = title.toLowerCase();
-        if (!activeTitleKeys.has(titleKey) && !reservedIdKeys.has(titleKey) && archivedTitleCounts.get(titleKey) === 1) {
-          if (!aliasMap.has(titleKey)) {
-            aliasMap.set(titleKey, id);
-          }
-        }
-      }
-    }
-    return aliasMap;
-  }, [milestoneEntities, archivedMilestones]);
-  const canonicalizeMilestone = (value?: string | null): string => {
-    const normalized = (value ?? "").trim();
-    if (!normalized) return "";
-    const key = normalized.toLowerCase();
-    const direct = milestoneAliasToCanonical.get(key);
-    if (direct) {
-      return direct;
-    }
-    const idMatch = normalized.match(/^m-(\d+)$/i);
-    if (idMatch?.[1]) {
-      const numericAlias = String(Number.parseInt(idMatch[1], 10));
-      return milestoneAliasToCanonical.get(`m-${numericAlias}`) ?? milestoneAliasToCanonical.get(numericAlias) ?? normalized;
-    }
-    if (/^\d+$/.test(normalized)) {
-      const numericAlias = String(Number.parseInt(normalized, 10));
-      return milestoneAliasToCanonical.get(`m-${numericAlias}`) ?? milestoneAliasToCanonical.get(numericAlias) ?? normalized;
-    }
-    return normalized;
-  };
-  const canonicalMilestoneFilter = canonicalizeMilestone(milestoneFilter);
-
-  // Collect unique assignees and labels from all tasks for filter dropdowns
-  const normalizedFilterLabels = useMemo(
-    () => filterLabels.map(label => label.trim()).filter(label => label.length > 0),
-    [filterLabels]
+  const filters = taskFilters?.filters ?? NO_FILTERS;
+  const canonicalizeMilestone = useMemo(() => milestoneCanonicalizer(milestoneEntities, archivedMilestones), [milestoneEntities, archivedMilestones]);
+  // The milestones an "is" milestone filter keeps; their lanes open and the others start collapsed. "" is no milestone.
+  const milestoneFilter = useMemo(() => {
+    const values = filters.find((filter) => filter.key === 'milestone' && !filter.not)?.values;
+    return values ? new Set(values.map((value) => (value === NO_VALUE ? '' : canonicalizeMilestone(value)))) : null;
+  }, [filters, canonicalizeMilestone]);
+  const hasActiveFilters = filters.length > 0;
+  const filteredTasks = useMemo(
+    () => (hasActiveFilters ? tasks.filter((task) => taskMatchesFilters(registry, task, filters, canonicalizeMilestone)) : tasks),
+    [tasks, filters, hasActiveFilters, registry, canonicalizeMilestone],
   );
-
-  const hasActiveFilters = schemaFilters ? filterOverdue || filterExcludedStatuses.length > 0 || Object.values(schemaFilters).some((value) => value !== null && value !== '' && (!Array.isArray(value) || value.length > 0)) :
-    filterAssignee !== '' ||
-    normalizedFilterLabels.length > 0 ||
-    filterPriority !== '' ||
-    filterType !== '' ||
-    filterProject !== '';
-
-  // Filter tasks by milestone when milestoneFilter is set, then apply assignee/label/priority filters
-  const filteredTasks = useMemo(() => {
-    let result = tasks;
-    if (milestoneFilter) {
-		result = result.filter(task => milestoneFilter === '__none' ? !task.milestone : canonicalizeMilestone(task.milestone) === canonicalMilestoneFilter);
-    }
-    if (schemaFilters) {
-      for (const [key, wanted] of Object.entries(schemaFilters)) {
-        if (key === 'milestone') continue; // The canonicalized milestone filter above handles aliases and no milestone.
-        if (wanted === null || wanted === '' || (Array.isArray(wanted) && wanted.length === 0)) continue;
-        result = result.filter((task) => {
-          const supplied = (task as Task & { fields?: Record<string, RegistryFieldValue> }).fields;
-          const actual = supplied?.[key] ?? registry.getField(task, key);
-          if (key === 'milestone' && wanted === '__none') return !actual;
-          if (wanted === '__unassigned__') return !Array.isArray(actual) || actual.length === 0;
-          if (Array.isArray(wanted)) return wanted.some((item) => Array.isArray(actual) ? actual.some((entry) => entry.toLowerCase() === item.toLowerCase()) : String(actual ?? '').toLowerCase() === item.toLowerCase());
-          if (Array.isArray(actual)) return actual.some((item) => item.toLowerCase() === String(wanted).toLowerCase());
-          return String(actual ?? '').toLowerCase() === String(wanted).toLowerCase();
-        });
-      }
-		if (filterExcludedStatuses.length) result = result.filter((task) => !filterExcludedStatuses.some((status) => status.toLowerCase() === task.status.toLowerCase()));
-		if (filterOverdue) result = result.filter((task) => registry.overdueFields(task).length > 0);
-      return result;
-    }
-    if (filterAssignee === '__unassigned__') {
-      result = result.filter(task => !task.assignee || task.assignee.length === 0 || task.assignee.every(a => !a.trim()));
-    } else if (filterAssignee) {
-      result = result.filter(task => task.assignee.some(a => a.trim() === filterAssignee));
-    }
-    if (normalizedFilterLabels.length > 0) {
-      const selectedLabels = new Set(labelsToLower(normalizedFilterLabels));
-      result = result.filter(task => labelsToLower(task.labels).some(label => selectedLabels.has(label)));
-    }
-    if (filterPriority) {
-      const normalizedFilterPriority = normalizePriorityValue(filterPriority);
-      result = result.filter(task => normalizePriorityValue(task.priority) === normalizedFilterPriority);
-    }
-    if (filterType) {
-      result = result.filter(task => matchesTaskTypeFilter(task.type, filterType));
-    }
-    if (filterProject) {
-      result = result.filter(task => matchesProjectFilter(task.project, filterProject));
-    }
-    return result;
-  }, [tasks, milestoneFilter, canonicalMilestoneFilter, milestoneAliasToCanonical, filterAssignee, normalizedFilterLabels, filterPriority, filterType, filterProject, schemaFilters, filterExcludedStatuses, filterOverdue, registry]);
 
   // Handle highlighting a task (opening its edit popup)
   useEffect(() => {
@@ -484,7 +289,7 @@ const Board: React.FC<BoardProps> = ({
       const key = milestoneKey(canonicalizeMilestone(task.milestone));
       return key.length > 0 && !archivedKeys.has(key);
     });
-  }, [tasks, archivedMilestoneIds, milestoneAliasToCanonical]);
+  }, [tasks, archivedMilestoneIds, canonicalizeMilestone]);
 
   // Use all tasks for lane grouping (for counts and visibility)
   const tasksByLane = useMemo(
@@ -507,8 +312,24 @@ const Board: React.FC<BoardProps> = ({
     [laneMode, lanes, statuses, filteredTasks, archivedMilestoneIds, milestoneEntities, archivedMilestones]
   );
 
-  const displayTasksByLane = (milestoneFilter || hasActiveFilters) ? filteredTasksByLane : tasksByLane;
+  const displayTasksByLane = hasActiveFilters ? filteredTasksByLane : tasksByLane;
   const laneMetadataTasksByLane = hasActiveFilters ? filteredTasksByLane : tasksByLane;
+
+  // Every column's grouped rows, one column after another, so one fold state covers the board.
+  const grouped = subtaskLayout === 'grouped';
+  const boardRows = useMemo(() => {
+    if (!grouped) return [];
+    const rows: HierarchyRow[] = [];
+    for (const statusMap of displayTasksByLane.values()) {
+      for (const columnTasks of statusMap.values()) rows.push(...buildHierarchyRows(columnTasks));
+    }
+    return rows;
+  }, [grouped, displayTasksByLane]);
+  const folding = useSubtaskFolding(boardRows, openEveryParent);
+  const foldedAwayIds = useMemo(() => {
+    const shown = new Set(folding.visibleRows);
+    return boardRows.filter((row) => !shown.has(row)).map((row) => row.task.id);
+  }, [boardRows, folding.visibleRows]);
 
   const getTasksForLane = (laneKey: string, status: string): Task[] => {
     const statusMap = displayTasksByLane.get(laneKey);
@@ -607,7 +428,7 @@ const Board: React.FC<BoardProps> = ({
       return collapsedLanes[laneKey];
     }
     // When filtering by milestone, collapse all other lanes by default
-    if (milestoneFilter && canonicalizeMilestone(laneMilestone) !== canonicalMilestoneFilter) {
+    if (milestoneFilter && !milestoneFilter.has(canonicalizeMilestone(laneMilestone))) {
       return true;
     }
     return false;
@@ -627,10 +448,11 @@ const Board: React.FC<BoardProps> = ({
     }));
   };
 
-  // A card hidden by a filter or a collapsed lane is no longer part of what the user sees, so it
-  // must not ride along in a batch move. Pruning here keeps the selection equal to the visible cards.
+  // A card hidden by a filter, a collapsed lane or a folded parent is no longer part of what the user
+  // sees, so it must not ride along in a batch move. Pruning here keeps the selection equal to the visible cards.
   useEffect(() => {
     const visibleIds = new Set(filteredTasks.map((task) => task.id));
+    for (const taskId of foldedAwayIds) visibleIds.delete(taskId);
     if (laneMode === 'milestone') {
       for (const lane of lanes) {
         if (!isLaneCollapsed(lane.key, lane.milestone)) continue;
@@ -647,7 +469,7 @@ const Board: React.FC<BoardProps> = ({
     });
     setSelectionAnchorId((previous) => (previous && visibleIds.has(previous) ? previous : null));
     // biome-ignore lint/correctness/useExhaustiveDependencies: isLaneCollapsed is a plain render-scope helper; its inputs are listed.
-  }, [filteredTasks, laneMode, lanes, displayTasksByLane, collapsedLanes, milestoneFilter, canonicalMilestoneFilter]);
+  }, [filteredTasks, foldedAwayIds, laneMode, lanes, displayTasksByLane, collapsedLanes, milestoneFilter]);
 
   // Dynamic layout using flexbox:
   // - Columns are flex items with equal growth (flex-1) to divide space evenly
@@ -677,16 +499,25 @@ const Board: React.FC<BoardProps> = ({
           {updateError}
         </div>
       )}
-      <div className="mb-6 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 transition-colors duration-200">Kanban Board</h2>
-          <button
-            className="inline-flex items-center px-4 py-2 bg-blue-500 dark:bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-600 dark:hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400 dark:focus:ring-blue-500 dark:focus:ring-offset-gray-800 transition-colors duration-200"
-            onClick={onNewTask}
-          >
-            + New Task
-          </button>
-        </div>
+      <div className="mb-5 space-y-3">
+        <ViewRow label="Board view controls" shown={filteredTasks.length} total={tasks.length} filters={taskFilters}>
+          <FoldAllButton folding={folding} />
+          <SegmentedControl
+            aria-label="Board grouping"
+            value={laneMode}
+            onChange={onLaneChange}
+            options={[
+              { value: 'none', label: 'All Tasks' },
+              {
+                value: 'milestone',
+                label: milestoneTerms.singular,
+                disabled: !hasTasksWithMilestones,
+                title: !hasTasksWithMilestones ? `No tasks have ${milestoneTerms.pluralLower}. Assign ${milestoneTerms.pluralLower} to tasks first.` : `Group tasks by ${milestoneTerms.singularLower}`,
+              },
+            ]}
+          />
+          <SubtaskLayoutControl size="sm" />
+        </ViewRow>
         {selectedTaskIds.length > 0 && (
           <div
             className="flex flex-wrap items-center gap-3 rounded-lg border border-blue-300 dark:border-blue-600 bg-blue-50 dark:bg-blue-900/30 px-4 py-2 transition-colors duration-200"
@@ -724,25 +555,6 @@ const Board: React.FC<BoardProps> = ({
             </button>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3" role="toolbar" aria-label="Board view controls">
-            <SegmentedControl
-              aria-label="Board grouping"
-              size="md"
-              value={laneMode}
-              onChange={onLaneChange}
-              options={[
-                { value: 'none', label: 'All Tasks' },
-                {
-                  value: 'milestone',
-                  label: milestoneTerms.singular,
-                  disabled: !hasTasksWithMilestones,
-                  title: !hasTasksWithMilestones ? `No tasks have ${milestoneTerms.pluralLower}. Assign ${milestoneTerms.pluralLower} to tasks first.` : `Group tasks by ${milestoneTerms.singularLower}`,
-                },
-              ]}
-            />
-            <SubtaskLayoutControl />
-            {filterDock}
-        </div>
       </div>
 
       {loadError ? (
@@ -833,7 +645,8 @@ const Board: React.FC<BoardProps> = ({
                             onDragStart={handleColumnDragStart}
                             onDragEnd={handleColumnDragEnd}
                             onCleanup={status === terminalStatus ? () => setShowCleanupModal(true) : undefined}
-                            grouped={subtaskLayout === 'grouped'}
+                            grouped={grouped}
+                            folding={folding}
                             {...selectionProps}
                           />
                         </div>
@@ -867,7 +680,8 @@ const Board: React.FC<BoardProps> = ({
                   onDragStart={handleColumnDragStart}
                   onDragEnd={handleColumnDragEnd}
                   onCleanup={status === terminalStatus ? () => setShowCleanupModal(true) : undefined}
-                  grouped={subtaskLayout === 'grouped'}
+                  grouped={grouped}
+                  folding={folding}
                   {...selectionProps}
                 />
               </div>

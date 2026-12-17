@@ -8,6 +8,7 @@ export {
 	collectArchivedMilestoneKeys,
 	collectMilestoneIds,
 	getMilestoneLabel,
+	milestoneCanonicalizer,
 	milestoneKey,
 	normalizeMilestoneName,
 	validateMilestoneName,

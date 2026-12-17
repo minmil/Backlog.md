@@ -164,39 +164,61 @@ describe("task schema", () => {
 	});
 
 	test("filters reject non-filterable types", () => {
-		expect(getDefaultTaskSchema().ui.task_filters).toEqual([
-			"status",
-			"exclude_status",
-			"assignee",
-			"labels",
-			"type",
-			"priority",
-			"milestone",
-		]);
-		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [title,"))).toThrow(
-			/cannot be filtered/,
-		);
-		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [missing,"))).toThrow(
-			/Unknown field missing/,
-		);
-		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [status, status,"))).toThrow(
-			/must not repeat/,
-		);
-		expect(() => parseTaskSchema(altered("exclude_status,", "overdue,"))).toThrow(/Overdue requires a date field/);
+		const withTaskFilters = (list: string) =>
+			getDefaultTaskSchemaText().replace("\nui:\n", `\nui:\n  task_filters: [${list}]\n`);
+		expect(getDefaultTaskSchema().ui.task_filters).toBeUndefined();
+		expect(parseTaskSchema(withTaskFilters("status, assignee")).ui.task_filters).toEqual(["status", "assignee"]);
+		expect(() => parseTaskSchema(withTaskFilters("title"))).toThrow(/cannot be filtered/);
+		expect(() => parseTaskSchema(withTaskFilters("missing"))).toThrow(/Unknown field missing/);
+		expect(() => parseTaskSchema(withTaskFilters("status, status"))).toThrow(/must not repeat/);
+		expect(() => parseTaskSchema(withTaskFilters("status, overdue"))).toThrow(/Overdue requires a date field/);
+		// An older schema may still list exclude_status; the status filter's "is not" stands in for it.
+		expect(parseTaskSchema(withTaskFilters("status, exclude_status")).ui.task_filters).toContain("exclude_status");
 	});
 
-	test("combines older per-view filter lists when the shared list is absent", () => {
-		const legacy = getDefaultTaskSchemaText()
-			.replace("  task_filters: [status, exclude_status, assignee, labels, type, priority, milestone]\n", "")
-			.replace(
-				"    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]",
-				"    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]\n    filters: [assignee, type]",
-			)
-			.replace(
-				"    columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]",
-				"    columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]\n    filters: [status, assignee]",
-			);
-		expect(parseTaskSchema(legacy).ui.task_filters).toEqual(["assignee", "type", "status"]);
+	test("keeps each view's own filter list next to the shared one and checks each under its own path", () => {
+		const withViews = (task: string, list: string, statistics = "") =>
+			getDefaultTaskSchemaText()
+				.replace(
+					"    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]",
+					"    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]\n    filters: [assignee, type]",
+				)
+				.replace(
+					"    columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]",
+					`    columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]\n    filters: [${list}]`,
+				)
+				.replace("\nui:\n", `\nui:\n${task}`)
+				.concat(statistics);
+		const both = parseTaskSchema(
+			withViews("  task_filters: [status, assignee, labels, type, priority, milestone]\n", "status, assignee"),
+		);
+		expect(both.ui.task_filters).toEqual(["status", "assignee", "labels", "type", "priority", "milestone"]);
+		expect(both.ui.board.filters).toEqual(["assignee", "type"]);
+		expect(both.ui.task_list.filters).toEqual(["status", "assignee"]);
+		expect(both.ui.statistics).toBeUndefined();
+
+		const viewsOnly = parseTaskSchema(withViews("", "status, exclude_status", "  statistics:\n    filters: []\n"));
+		expect(viewsOnly.ui.task_filters).toBeUndefined();
+		expect(viewsOnly.ui.task_list.filters).toEqual(["status", "exclude_status"]);
+		expect(viewsOnly.ui.statistics?.filters).toEqual([]);
+
+		expect(() => parseTaskSchema(withViews("", "status, missing"))).toThrow(
+			/ui\.task_list\.filters: Unknown field missing/,
+		);
+		expect(() => parseTaskSchema(withViews("", "title"))).toThrow(
+			/ui\.task_list\.filters: Field title \(text\) cannot be filtered/,
+		);
+		expect(() => parseTaskSchema(withViews("", "modified_files"))).toThrow(
+			/ui\.task_list\.filters: Hidden field modified_files/,
+		);
+		expect(() => parseTaskSchema(withViews("", "overdue"))).toThrow(
+			/ui\.task_list\.filters: Overdue requires a date field/,
+		);
+		const overdue = withViews("", "overdue").replace(
+			"due_date: {type: date, core: true, label: Due}",
+			"due_date: {type: date, core: true, label: Due, overdue_when: {status: [To Do]}}",
+		);
+		expect(parseTaskSchema(overdue).ui.task_list.filters).toEqual(["overdue"]);
 	});
 
 	test("translations require declared compatible sources", () => {

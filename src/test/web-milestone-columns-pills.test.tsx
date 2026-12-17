@@ -44,8 +44,8 @@ function render(schema: TaskSchema, view: "milestones" | "tasks", options: {
 			archivedMilestones={[]} onEditTask={options.onEditTask ?? (() => {})} onRefreshData={options.onRefreshData}
 		/> : <TaskList
 			tasks={tasks} availableStatuses={schema.fields.status?.values ?? []}
-			availableLabels={[]} availableMilestones={[]} milestoneEntities={[]}
-			archivedMilestones={[]} onEditTask={options.onEditTask ?? (() => {})} onNewTask={() => {}}
+			availableLabels={[]} milestoneEntities={[]}
+			archivedMilestones={[]} onEditTask={options.onEditTask ?? (() => {})}
 		/>}
 		</DisplayLanguageProvider>
 	</SchemaProvider></MemoryRouter>));
@@ -180,8 +180,9 @@ describe("schema milestone columns and pills", () => {
 		schema.fields.client = { type: "text", label: "Client", lang: "en" };
 		schema.fields.client_ja = { type: "text", label: "Client", lang: "ja", translation_of: "client" };
 		schema.ui.milestone_tasks.columns = ["status", "title", "client", "due_date"];
+		schema.fields.due_date = { ...schema.fields.due_date!, overdue_when: { status: ["Done"] } };
 		const completed = { ...task("task-3", "m-1"), status: "Done", dueDate: "2026-01-01",
-			overdue: ["due_date"], fieldValues: { client: "Acme", client_ja: "顧客" } };
+			fieldValues: { client: "Acme", client_ja: "顧客" } };
 		const container = render(schema, "milestones", { tasks: [task("task-2", "m-1"), completed], url: "/milestones?lang=ja" });
 		const row = Array.from(container.querySelectorAll("[draggable]")).find((element) => element.textContent?.includes("task-3")) as HTMLElement;
 		expect(row.textContent).toContain("顧客");

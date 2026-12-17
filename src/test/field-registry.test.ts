@@ -220,6 +220,53 @@ describe("field registry", () => {
 		]);
 	});
 
+	test("dates under their overdue rule read safe, warning, then urgent by the days left", () => {
+		const today = new Date(2026, 9, 25, 12);
+		const urgency = (due: string, extra = "", status = "To Do") => {
+			const fields = new FieldRegistry(
+				parseTaskSchema(
+					getDefaultTaskSchemaText().replace(
+						"due_date: {type: date, core: true, label: Due}",
+						`due_date: {type: date, core: true, label: Due, overdue_when: {status: [To Do, In Progress]}${extra}}`,
+					),
+				),
+			);
+			return fields.urgency(fields.setField({ ...task(), status }, "due_date", due), "due_date", today);
+		};
+		expect(urgency("2026-11-01")).toBe("safe");
+		expect(urgency("2026-10-31")).toBe("warning");
+		expect(urgency("2026-10-28")).toBe("warning");
+		expect(urgency("2026-10-27")).toBe("urgent");
+		expect(urgency("2026-10-20")).toBe("urgent");
+		expect(urgency("2026-10-20", "", "Done")).toBeUndefined();
+		expect(urgency("2026-10-28", ", safe_days: 3, warning_days: 0")).toBe("safe");
+		expect(urgency("2026-10-27", ", safe_days: 3, warning_days: 0")).toBe("warning");
+		expect(urgency("2026-10-25", ", safe_days: 3, warning_days: 0")).toBe("warning");
+		expect(urgency("2026-10-24", ", safe_days: 3, warning_days: 0")).toBe("urgent");
+		const plain = new FieldRegistry(parseTaskSchema(getDefaultTaskSchemaText()));
+		expect(plain.urgency(task(), "due_date", today)).toBeUndefined();
+	});
+
+	test("schema accepts day thresholds only on dates with an overdue rule, in order", () => {
+		const withDays = (
+			days: string,
+			field = "due_date: {type: date, core: true, label: Due, overdue_when: {status: [To Do, In Progress]}",
+		) =>
+			parseTaskSchema(
+				getDefaultTaskSchemaText().replace("due_date: {type: date, core: true, label: Due}", `${field}${days}}`),
+			);
+		expect(withDays(", safe_days: 14, warning_days: 0").fields.due_date).toMatchObject({
+			safe_days: 14,
+			warning_days: 0,
+		});
+		expect(() => withDays(", safe_days: 5", "due_date: {type: date, core: true, label: Due")).toThrow(
+			/Only date fields with overdue_when can declare safe_days/,
+		);
+		expect(() => withDays(", warning_days: -1")).toThrow(/Days must be a whole number/);
+		expect(() => withDays(", safe_days: 2.5")).toThrow(/Days must be a whole number/);
+		expect(() => withDays(", warning_days: 8")).toThrow(/warning_days cannot be more than safe_days/);
+	});
+
 	test("schema rejects invalid overdue rules", () => {
 		const source = getDefaultTaskSchemaText();
 		const withRule = (definition: string) =>

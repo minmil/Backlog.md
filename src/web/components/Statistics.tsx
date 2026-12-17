@@ -1,15 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../lib/api';
 import type { TaskStatistics } from '../../core/statistics';
 import type { Milestone, Task } from '../../types';
 import { formatPriorityLabel } from '../../utils/priority-config';
+import { writeTaskFilters } from '../../utils/task-filters';
+import { useTaskFilters } from '../hooks/useTaskFilters.ts';
 import { isTerminalStatus } from '../../utils/terminal-status';
 import LoadingSpinner from './LoadingSpinner';
 import StoredDate from './StoredDate';
 import { useSchema } from './schema/SchemaProvider.tsx';
 import TaskDisplayTitle from './schema/TaskDisplayTitle.tsx';
-import TaskFilterDock from './schema/TaskFilterDock.tsx';
-import { useSharedFilterParams } from './schema/useSharedFilterParams.ts';
+import ViewRow from './ViewRow.tsx';
 
 interface StatisticsData extends Omit<TaskStatistics, 'statusCounts' | 'priorityCounts' | 'outcomeCounts'> {
 	statusCounts: Record<string, number>;
@@ -17,11 +18,12 @@ interface StatisticsData extends Omit<TaskStatistics, 'statusCounts' | 'priority
 	priorityCounts: Record<string, number>;
 }
 
+const NO_TASKS: Task[] = [];
+
 interface StatisticsProps {
 	tasks?: Task[];
 	isLoading?: boolean;
 	onEditTask?: (task: Task) => void;
-	projectName?: string;
 	dateFormat?: string;
 	milestones?: Milestone[];
 }
@@ -30,25 +32,16 @@ const Statistics: React.FC<StatisticsProps> = ({
 	tasks,
 	isLoading: externalLoading,
 	onEditTask,
-	projectName,
 	dateFormat,
 	milestones,
 }) => {
 	const { schema } = useSchema();
-	const [filterParams] = useSharedFilterParams();
-	const filterKeys = schema.ui.task_filters;
-	const where = filterKeys.flatMap((key) => {
-		if (key === 'overdue') return [];
-		const values = key === 'status' ? filterParams.getAll('status') : key === 'exclude_status' ? [...filterParams.getAll('excludeStatus'), ...filterParams.getAll('excludeStatuses')] : key === 'labels' ? [...filterParams.getAll('label'), ...filterParams.getAll('labels')] : [filterParams.get(key)];
-		const selected = values.flatMap((value) => value?.split(',') ?? []).filter(Boolean);
-		if (!selected.length) return [];
-		if (key === 'exclude_status') return [`status!=${selected.join('|')}`];
-		if (key === 'assignee' && selected.includes('__unassigned__')) return ['assignee='];
-		if (key === 'milestone' && selected.includes('__none')) return ['milestone='];
-		return [`${key}=${selected.join('|')}`];
-	});
-	const overdueOnly = filterKeys.includes('overdue') && filterParams.get('overdue') === '1';
-	const whereKey = JSON.stringify({ where, overdueOnly });
+	const taskFilters = useTaskFilters('statistics', tasks ?? NO_TASKS, undefined, milestones);
+	// The server reads the filters from the same parameters as the board and All Tasks.
+	const filterQuery = useMemo(
+		() => writeTaskFilters(new URLSearchParams(), schema, 'statistics', taskFilters.filters).toString(),
+		[schema, taskFilters.filters],
+	);
 	const [statistics, setStatistics] = useState<StatisticsData | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -91,8 +84,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 				}, 800); // 800ms so users can actually read each message
 
 				// Fetch data (this happens in parallel with message cycling)
-				const filters = JSON.parse(whereKey) as { where: string[]; overdueOnly: boolean };
-				const data = await apiClient.fetchStatistics(filters.where, filters.overdueOnly);
+				const data = await apiClient.fetchStatistics(new URLSearchParams(filterQuery));
 				
 				// Stop the message cycling once data arrives
 				if (messageInterval) {
@@ -122,10 +114,21 @@ const Statistics: React.FC<StatisticsProps> = ({
 				clearInterval(messageInterval);
 			}
 		};
-	}, [whereKey]);
+	}, [filterQuery]);
 
-	if (loading || externalLoading) {
-		return (
+	// The filters stay on the page while it loads, so their panel stays open as each change refetches.
+	const page = (content: React.ReactNode) => (
+		<div className="max-w-7xl mx-auto p-6 space-y-8">
+			<div className="space-y-3 empty:hidden">
+				<ViewRow label="Statistics filters" filters={taskFilters} />
+			</div>
+			{content}
+		</div>
+	);
+
+	// A refetch for changed filters keeps the current figures until the new ones arrive.
+	if ((loading && !statistics) || externalLoading) {
+		return page(
 			<div className="flex flex-col justify-center items-center h-64 space-y-4">
 				<LoadingSpinner size="lg" text="" />
 				<div className="text-center">
@@ -141,7 +144,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 	}
 
 	if (error) {
-		return (
+		return page(
 			<div className="p-8 text-center">
 				<div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6">
 					<p className="text-red-600 dark:text-red-400 font-medium">Error loading statistics</p>
@@ -152,7 +155,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 	}
 
 	if (!statistics) {
-		return (
+		return page(
 			<div className="p-8 text-center">
 				<p className="text-gray-500 dark:text-gray-400">No statistics available</p>
 			</div>
@@ -273,19 +276,8 @@ const Statistics: React.FC<StatisticsProps> = ({
 		},
 	].filter(({ count }) => count > 0);
 
-	return (
-		<div className="max-w-7xl mx-auto p-6 space-y-8">
-			{/* Header */}
-			<div className="text-center">
-				<h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2">
-					{projectName ? `${projectName} Statistics` : 'Project Statistics'}
-				</h1>
-				<p className="text-gray-600 dark:text-gray-400">
-					Overview of your project's task metrics and activity
-				</p>
-			</div>
-			<TaskFilterDock tasks={tasks ?? []} milestones={milestones} />
-
+	return page(
+		<>
 			{/* Key Metrics Cards */}
 			<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
 				{/* Total Tasks */}
@@ -569,8 +561,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 					</div>
 				)}
 			</div>
-
-		</div>
+		</>
 	);
 };
 

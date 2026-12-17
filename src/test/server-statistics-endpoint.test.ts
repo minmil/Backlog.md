@@ -48,9 +48,8 @@ type StatisticsResponse = {
 	projectHealth: { blockedTasks: Task[] };
 };
 
-async function requestStatistics(where: string[] = []): Promise<StatisticsResponse> {
-	const url = new URL(`http://127.0.0.1:${serverPort}/api/statistics`);
-	for (const condition of where) url.searchParams.append("where", condition);
+async function requestStatistics(filters = ""): Promise<StatisticsResponse> {
+	const url = new URL(`http://127.0.0.1:${serverPort}/api/statistics?${filters}`);
 	const response = await fetch(url);
 	expect(response.status).toBe(200);
 	return (await response.json()) as StatisticsResponse;
@@ -134,11 +133,15 @@ describe("BacklogServer statistics endpoint", () => {
 		await safeCleanup(testDir);
 	});
 
-	it("filters every statistics metric by schema fields including project and assignee", async () => {
+	it("filters every statistics metric by the schema's task filters, including project and assignee", async () => {
 		await server?.stop();
 		server = null;
 		await updateTestTaskSchema(filesystem, (schema) => {
-			if (schema.fields.project) schema.fields.project.values = ["Alpha", "Beta"];
+			if (schema.fields.project) {
+				schema.fields.project.values = ["Alpha", "Beta"];
+				schema.fields.project.hidden = false;
+			}
+			schema.ui.task_filters = ["project", "assignee"];
 			schema.users = [
 				{ handle: "@alice", name: "Alice", default: true },
 				{ handle: "@bob", name: "Bob" },
@@ -155,12 +158,14 @@ describe("BacklogServer statistics endpoint", () => {
 			}),
 		);
 		await startStatisticsServer();
-		const projectStats = await requestStatistics(["project=Alpha"]);
+		const projectStats = await requestStatistics("project=Alpha");
 		expect(projectStats.totalTasks).toBe(1);
 		expect(projectStats.projectHealth.blockedTasks.map((task) => task.id)).toContain("TASK-4");
-		expect((await requestStatistics(["assignee=@bob"])).totalTasks).toBe(1);
-		expect((await requestStatistics(["assignee="])).totalTasks).toBe(2);
-		expect((await requestStatistics(["project=Alpha", "assignee=@bob"])).totalTasks).toBe(0);
+		expect((await requestStatistics("assignee=@bob")).totalTasks).toBe(1);
+		expect((await requestStatistics("assignee=__none")).totalTasks).toBe(2);
+		expect((await requestStatistics("assignee=__none&assignee=@bob")).totalTasks).toBe(3);
+		expect((await requestStatistics("not.assignee=@bob")).totalTasks).toBe(3);
+		expect((await requestStatistics("project=Alpha&assignee=@bob")).totalTasks).toBe(0);
 	});
 
 	it("reuses branch state while reconciling cached working-copy tasks across statistics requests", async () => {

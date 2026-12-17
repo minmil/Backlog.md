@@ -962,7 +962,6 @@ function AppContent() {
   const boardPage = (
     <BoardPage
       onEditTask={handleEditTask}
-      onNewTask={handleNewTask}
       tasks={kanbanTasks}
       onRefreshData={refreshData}
 	  onTasksUpdated={applyReorderedTasks}
@@ -984,18 +983,15 @@ function AppContent() {
   const taskListPage = (
     <TaskList
       onEditTask={handleEditTask}
-      onNewTask={handleNewTask}
       tasks={tasks}
       availableStatuses={statuses}
       availableLabels={availableLabels}
-      availableMilestones={milestones}
       availablePriorities={config?.priorities}
       milestoneEntities={milestoneEntities}
       archivedMilestones={archivedMilestones}
       onRefreshData={refreshData}
       dateFormat={config?.dateFormat}
-      isLoading={isLoading}
-    />
+          />
   );
 
   return (
@@ -1017,6 +1013,8 @@ function AppContent() {
                 error={loadError}
                 onRefreshData={refreshData}
                 duplicateRepairPlan={duplicateRepairPlan}
+                onNewTask={handleNewTask}
+                onNewDraft={handleNewDraft}
               />
             }
           >
@@ -1064,14 +1062,14 @@ function AppContent() {
               />
             }
           />
-            <Route path="drafts" element={<DraftsList onEditTask={openDraftModal} onNewDraft={handleNewDraft} dateFormat={config?.dateFormat} />} />
+            <Route path="drafts" element={<DraftsList onEditTask={openDraftModal} dateFormat={config?.dateFormat} />} />
             <Route path="documentation" element={<DocumentationDetail docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
             <Route path="documentation/:id" element={<DocumentationDetail docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
             <Route path="documentation/:id/:title" element={<DocumentationDetail docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
             <Route path="decisions" element={<DecisionDetail decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
             <Route path="decisions/:id" element={<DecisionDetail decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
             <Route path="decisions/:id/:title" element={<DecisionDetail decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
-            <Route path="statistics" element={<Statistics tasks={tasks} isLoading={isLoading} onEditTask={handleEditTask} projectName={projectName} dateFormat={config?.dateFormat} milestones={milestoneEntities} />} />
+            <Route path="statistics" element={<Statistics tasks={tasks} isLoading={isLoading} onEditTask={handleEditTask} dateFormat={config?.dateFormat} milestones={milestoneEntities} />} />
             <Route path="settings" element={<Settings />} />
           </Route>
       </Routes>

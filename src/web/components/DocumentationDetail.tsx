@@ -12,6 +12,7 @@ import { sanitizeUrlTitle } from '../utils/urlHelpers';
 import StoredDate from './StoredDate';
 import { documentIdKey } from '../../utils/document-id';
 import { ArchiveButton, ArchivedLabel, ArchiveRefusal, useRecordArchive } from './RecordArchive';
+import CloseIcon from './CloseIcon.tsx';
 
 // Custom MDEditor wrapper for proper height handling
 const MarkdownEditor = memo(function MarkdownEditor({
@@ -472,10 +473,7 @@ export default function DocumentationDetail({docs, onRefreshData, dateFormat}: D
                                 onClick={() => setSaveError(null)}
                                 className="ml-auto text-red-700 hover:text-red-900"
                             >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                                          d="M6 18L18 6M6 6l12 12"/>
-                                </svg>
+                                <CloseIcon />
                             </button>
                         </div>
                     </div>

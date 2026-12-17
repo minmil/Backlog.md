@@ -14,7 +14,7 @@ type Props = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "className"> & 
 export const SELECT_TRIGGER_CLASS = "h-10 appearance-none rounded-lg border border-gray-300 bg-white py-2 pl-3 pr-10 text-left text-sm text-gray-900 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-stone-500 disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:focus:ring-stone-400";
 /** Quiet inline trigger, shared by ghost selects and other compact pickers that sit in a row of text. */
 export const GHOST_TRIGGER_CLASS = "inline-flex h-[30px] items-center gap-1 rounded-md px-2.5 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-100";
-const MENU_SURFACE_CLASS = "z-50 rounded-xl border border-gray-200 bg-white shadow-xl ring-1 ring-black/5 dark:border-gray-600 dark:bg-gray-800 dark:ring-white/5";
+export const MENU_SURFACE_CLASS = "z-50 rounded-xl border border-gray-200 bg-white shadow-xl ring-1 ring-black/5 dark:border-gray-600 dark:bg-gray-800 dark:ring-white/5";
 export const SELECT_MENU_CLASS = `${MENU_SURFACE_CLASS} max-h-64 overflow-y-auto p-1.5`;
 /** A menu with a search box above its scrolling list. */
 export const SEARCH_MENU_CLASS = `${MENU_SURFACE_CLASS} flex flex-col overflow-hidden`;
@@ -39,37 +39,39 @@ export function MenuSearch({ inputRef, ...props }: React.InputHTMLAttributes<HTM
 
 /**
  * Places a menu rendered in a portal under its trigger, or above it when there is no room below, keeps it there while
- * the page scrolls or resizes, and closes it on a press outside both.
+ * the page scrolls or resizes, and closes it on a press outside both. The caller runs `place` as it opens the menu, so
+ * the menu's first render is already in position: unplaced, it would sit in the page flow at the end of the body,
+ * where focusing it scrolls the page. `align: "end"` lines the menu's right edge up with the trigger's.
  */
-function useAnchoredMenu(
+export function useAnchoredMenu(
 	open: boolean,
 	setOpen: (open: boolean) => void,
 	triggerRef: React.RefObject<HTMLElement | null>,
 	menuRef: React.RefObject<HTMLElement | null>,
-	{ minWidth, height }: { minWidth: number; height: number },
-): React.CSSProperties {
+	{ minWidth, height, align = "start" }: { minWidth: number; height: number; align?: "start" | "end" },
+): { style: React.CSSProperties; place: () => void } {
 	const [style, setStyle] = useState<React.CSSProperties>({});
+	const place = () => {
+		const rect = triggerRef.current?.getBoundingClientRect();
+		if (!rect) return;
+		const below = window.innerHeight - rect.bottom >= height || rect.top < height;
+		const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 16);
+		const left = align === "end" ? rect.right - width : rect.left;
+		setStyle({ position: "fixed", left: Math.max(8, Math.min(left, window.innerWidth - width - 8)), top: below ? rect.bottom + 6 : undefined, bottom: below ? undefined : window.innerHeight - rect.top + 6, width });
+	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: refs and sizes are fixed while a menu is open
 	useEffect(() => {
 		if (!open) return;
-		const position = () => {
-			const rect = triggerRef.current?.getBoundingClientRect();
-			if (!rect) return;
-			const below = window.innerHeight - rect.bottom >= height || rect.top < height;
-			const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 16);
-			setStyle({ position: "fixed", left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: below ? rect.bottom + 6 : undefined, bottom: below ? undefined : window.innerHeight - rect.top + 6, width });
-		};
 		const closeOutside = (event: MouseEvent) => {
 			const target = event.target as Node;
 			if (!triggerRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
 		};
-		position();
-		window.addEventListener("resize", position);
-		window.addEventListener("scroll", position, true);
+		window.addEventListener("resize", place);
+		window.addEventListener("scroll", place, true);
 		document.addEventListener("mousedown", closeOutside);
-		return () => { window.removeEventListener("resize", position); window.removeEventListener("scroll", position, true); document.removeEventListener("mousedown", closeOutside); };
+		return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); document.removeEventListener("mousedown", closeOutside); };
 	}, [open]);
-	return style;
+	return { style, place };
 }
 
 export interface PickerRow {
@@ -112,11 +114,12 @@ export function usePicker({ label, groups, search, placeholder = "Search", minWi
 	const shown = (open && query ? groups(query) : full).filter((group) => group.rows.length > 0);
 	const rows = shown.flatMap((group) => group.rows);
 	const optionId = (index: number) => `${listId}-${index}`;
-	const menuStyle = useAnchoredMenu(open, setOpen, triggerRef, menuRef, { minWidth, height: searchable ? 340 : 270 });
+	const { style: menuStyle, place } = useAnchoredMenu(open, setOpen, triggerRef, menuRef, { minWidth, height: searchable ? 340 : 270 });
 
 	const openMenu = (initialQuery = "") => {
 		setQuery(initialQuery);
 		setActive(initialQuery ? 0 : Math.max(0, full.flatMap((group) => group.rows).findIndex((row) => row.selected)));
+		place();
 		setOpen(true);
 	};
 	const close = () => {
@@ -156,7 +159,7 @@ export function usePicker({ label, groups, search, placeholder = "Search", minWi
 
 	useEffect(() => {
 		if (!open || !searchable) return;
-		inputRef.current?.focus();
+		inputRef.current?.focus({ preventScroll: true });
 		// A dialog's focus trap sends Tab from outside it to its first field; return to the trigger first so Tab moves on from here.
 		const onTab = (event: KeyboardEvent) => {
 			if (event.key !== "Tab" || !menuRef.current?.contains(document.activeElement)) return;

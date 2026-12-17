@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient, readMovedFailureState } from '../lib/api';
+import CloseIcon from './CloseIcon.tsx';
 
 /**
  * The Archive button of the document page and the decision page, and what it does. It extends the
@@ -146,9 +147,7 @@ export function ArchiveRefusal({ message, onDismiss }: { message: string; onDism
 					aria-label="Dismiss"
 					className="text-red-700 hover:text-red-900 dark:text-red-200 dark:hover:text-red-100 focus:outline-none focus:ring-2 focus:ring-red-400 rounded"
 				>
-					<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-						<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-					</svg>
+					<CloseIcon />
 				</button>
 			</div>
 		</div>

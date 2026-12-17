@@ -1,7 +1,7 @@
 # Task fields and body sections are configured here. Edit this file to suit your project.
 # Every option is described by `backlog instructions task-schema`; check changes with `backlog schema validate`.
-# Example: project.values: [Website, API], then set project.hidden: false and add
-# project to ui.board.card_fields and ui.task_filters to show it on the board and filter dock.
+# Example: project.values: [Website, API], then set project.hidden: false to offer it as a filter,
+# and add project to ui.board.card_fields to show it on the cards.
 users: []
 
 fields:
@@ -16,6 +16,8 @@ fields:
   reporter: {type: user, core: true, label: Reporter}
   created_date: {type: datetime, core: true, managed: true, required: true, label: Created}
   updated_date: {type: datetime, core: true, managed: true, label: Updated}
+  # With overdue_when: {status: [To Do, In Progress]}, a date reads green, yellow under safe_days days left (default 7),
+  # and red under warning_days (default 3) and once past. Board cards take due_date's colour as their left border.
   due_date: {type: date, core: true, label: Due}
   labels: {type: string-list, core: true, label: Labels, values: []}
   milestone: {type: milestone-ref, core: true, label: Milestone}
@@ -40,8 +42,8 @@ sections:
   history: {kind: history, title: History}
 
 ui:
-  # One filter dock is shared by Kanban, All Tasks, and Statistics.
-  task_filters: [status, exclude_status, assignee, labels, type, priority, milestone]
+  # Kanban, All Tasks, and Statistics offer every visible field with values to pick as a filter.
+  # Optional: give board, task_list, or statistics a `filters: [...]` list to choose and order them.
   board:
     card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]
     # card_id_field: client_ref  # Optional: show one declared, visible sequence beside the task ID.

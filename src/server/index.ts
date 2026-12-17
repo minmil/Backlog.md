@@ -5,6 +5,7 @@ import { DEFAULT_STATUSES } from "../constants/index.ts";
 import { CONTENT_RECORD_WORDS, Core, formatCleanupResult, RecordRefusedError } from "../core/backlog.ts";
 import type { ContentStore } from "../core/content-store.ts";
 import { initializeProject } from "../core/init.ts";
+import { milestoneCanonicalizer } from "../core/milestones.ts";
 import type { SearchService } from "../core/search-service.ts";
 import { getTaskStatistics } from "../core/statistics.ts";
 import { taskDetailFromSnapshot } from "../core/task-detail.ts";
@@ -34,6 +35,7 @@ import { isAmbiguousIdError } from "../utils/entity-id.ts";
 import { resolveMilestoneInputForStorage } from "../utils/milestone-storage.ts";
 import { DRAFT_PREFIX, extractAnyPrefix, getTaskPrefixError } from "../utils/prefix-config.ts";
 import { formatValidStatuses, getCanonicalStatuses, getValidStatuses } from "../utils/status.ts";
+import { filterChoices, readTaskFilters, taskMatchesFilters } from "../utils/task-filters.ts";
 import { isValidTaskId } from "../utils/task-id.ts";
 import { isAmbiguousTaskIdError, LOCAL_TASK_LOOKUP_HINT, taskNotFoundMessage } from "../utils/task-path.ts";
 import { getVersion } from "../utils/version.ts";
@@ -2386,26 +2388,18 @@ export class BacklogServer {
 			const statuses = schema.fields.status?.values ?? Array.from(DEFAULT_STATUSES);
 			const tasks = corpus.identityIndex?.getTasks(true) ?? corpus.activeTasks;
 			const priorities = schema.fields.priority?.values ?? [];
-			const expressions = new URL(req.url).searchParams.getAll("where");
-			const overdueOnly = new URL(req.url).searchParams.get("overdue") === "1";
 			const registry = new FieldRegistry(schema);
-			let filteredTasks = tasks;
-			let filteredDrafts = drafts;
-			if (expressions.length) {
-				try {
-					const conditions = expressions.map((expression) => registry.parseCondition(expression));
-					filteredTasks = tasks.filter((task) => conditions.every((condition) => registry.matches(task, condition)));
-					filteredDrafts = drafts.filter((draft) =>
-						conditions.every((condition) => registry.matches(draft, condition)),
-					);
-				} catch (error) {
-					return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
-				}
-			}
-			if (overdueOnly) {
-				filteredTasks = filteredTasks.filter((task) => registry.overdueFields(task).length > 0);
-				filteredDrafts = filteredDrafts.filter((draft) => registry.overdueFields(draft).length > 0);
-			}
+			const [milestones, archivedMilestones] = await Promise.all([
+				this.core.filesystem.listMilestones(),
+				this.core.filesystem.listArchivedMilestones(),
+			]);
+			const canonicalMilestone = milestoneCanonicalizer(milestones, archivedMilestones);
+			const filters = readTaskFilters(new URL(req.url).searchParams, schema, "statistics", (key) =>
+				filterChoices(registry, tasks, key),
+			);
+			const matches = (task: Task) => taskMatchesFilters(registry, task, filters, canonicalMilestone);
+			const filteredTasks = tasks.filter(matches);
+			const filteredDrafts = drafts.filter(matches);
 
 			// Calculate statistics using the exact same function as CLI
 			const statistics = getTaskStatistics(

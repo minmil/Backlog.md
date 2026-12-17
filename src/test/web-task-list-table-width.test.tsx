@@ -7,6 +7,7 @@ import type { Task } from "../types/index.ts";
 import TaskList from "../web/components/TaskList.tsx";
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
+import { FilterTopBar, filterControls as ui } from "./filter-controls-driver.tsx";
 import { pinTimeZone } from "./pin-timezone.ts";
 
 // jsdom performs no layout, so these tests cannot show that the rendered table fits a
@@ -57,6 +58,7 @@ const renderTaskList = (customSchema = getDefaultTaskSchema(), customTasks?: Tas
 		activeRoot?.render(
 			<MemoryRouter initialEntries={[initialEntry]}>
 				<SchemaProvider initialSchema={customSchema}>
+				<FilterTopBar>
 				<TaskList
 					tasks={customTasks ?? [
 						createTask({
@@ -70,12 +72,11 @@ const renderTaskList = (customSchema = getDefaultTaskSchema(), customTasks?: Tas
 					]}
 					availableStatuses={["To Do", "In Progress", "Done"]}
 					availableLabels={["ui"]}
-					availableMilestones={[]}
 					milestoneEntities={[]}
 					archivedMilestones={[]}
 					onEditTask={() => {}}
-					onNewTask={() => {}}
 				/>
+				</FilterTopBar>
 				</SchemaProvider>
 			</MemoryRouter>,
 		);
@@ -260,7 +261,7 @@ describe("TaskList table width budget", () => {
 		expect(Array.from(container.querySelectorAll("tbody tr td")).map((cell) => cell.textContent?.trim())).toEqual(["To Do", "3", expect.stringContaining("Fit the task table"), "task-101"]);
 	});
 
-	it("sorts and filters configured custom fields", () => {
+	it("sorts and filters configured custom fields", async () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.effort = { type: "number", label: "Effort" };
 		schema.fields.phase = { type: "enum", label: "Phase", values: ["Ready", "Review"] };
@@ -273,12 +274,9 @@ describe("TaskList table width budget", () => {
 		const effortHeader = Array.from(container.querySelectorAll("th button")).find((button) => button.textContent?.includes("Effort"));
 		act(() => effortHeader?.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
 		expect(Array.from(container.querySelectorAll("tbody tr td:first-child")).map((cell) => cell.textContent)).toEqual(["task-2", "task-1"]);
-		const phaseFilter = container.querySelector("select[aria-label='Filter tasks by phase']") as HTMLSelectElement;
-		expect(phaseFilter).toBeTruthy();
-		act(() => {
-			phaseFilter.value = "Review";
-			phaseFilter.dispatchEvent(new window.Event("change", { bubbles: true }));
-		});
+		await ui.open();
+		expect(ui.fields()).toEqual(["Phase"]);
+		await ui.tick("Review");
 		expect(Array.from(container.querySelectorAll("tbody tr td:first-child")).map((cell) => cell.textContent)).toEqual(["task-1"]);
 	});
 });

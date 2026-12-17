@@ -18,16 +18,3 @@ export default function SubtaskProgress({ progress }: { progress: { completed: n
 		</span>
 	);
 }
-
-/** The parent ID a subtask shows when it is not nested under its parent. */
-export function ParentTaskMarker({ parentId, label = parentId }: { parentId: string; label?: string }) {
-	return (
-		<span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-mono text-[10px] text-gray-500 dark:text-gray-400" title={`Subtask of ${parentId}`}>
-			<svg className="h-3 w-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-				<path d="M9 10.5H5.5a2 2 0 0 1-2-2V2M1.5 4l2-2 2 2" />
-			</svg>
-			<span className="sr-only">Subtask of </span>
-			{label}
-		</span>
-	);
-}

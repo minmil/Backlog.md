@@ -95,7 +95,25 @@ try {
 	await waitFor(document, () => Boolean(document.querySelector("[role='dialog'] button[aria-label='Close modal']")));
 	click(dom.window, document.querySelector("[role='dialog'] button[aria-label='Close modal']"));
 	click(dom.window, document.querySelector("a[href='/tasks']"));
-	await waitFor(document, () => document.body.textContent.includes(`Showing ${count} of ${count} tasks`));
+	// The board shows the same count, so wait for the All Tasks row itself.
+	await waitFor(document, () =>
+		document
+			.querySelector("[role='toolbar'][aria-label='Task list view controls']")
+			?.textContent.includes(`Showing ${count} of ${count} tasks`),
+	);
+	// Filters work offline: the Filter panel narrows All Tasks at once, and Reset brings every task back.
+	const listRow = () => document.querySelector("[role='toolbar'][aria-label='Task list view controls']")?.textContent ?? "";
+	const inProgress = Math.floor(count / 3);
+	click(dom.window, button(document, "Filter"));
+	await waitFor(document, () => Boolean(document.querySelector("[role='dialog'][aria-label='Filters'] [role='checkbox']")));
+	click(dom.window, [...document.querySelectorAll("[role='dialog'] [role='checkbox']")].find((item) => item.textContent === "In Progress"));
+	await waitFor(document, () => listRow().includes(`Showing ${inProgress} of ${count} tasks`));
+	click(dom.window, [...document.querySelectorAll("[role='dialog'] button[aria-pressed]")].find((item) => item.textContent === "is not"));
+	await waitFor(document, () => listRow().includes(`Showing ${count - inProgress} of ${count} tasks`));
+	document.activeElement.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+	await waitFor(document, () => !document.querySelector("[role='dialog'][aria-label='Filters']"));
+	click(dom.window, button(document, "Reset filters"));
+	await waitFor(document, () => listRow().includes(`Showing ${count} of ${count} tasks`));
 	const row = [...document.querySelectorAll("tbody tr")].find((item) => item.textContent.includes(`TASK-${count}`));
 	click(dom.window, row);
 	await waitFor(document, () => document.querySelector("[role='dialog'] #modal-title")?.textContent.includes(`Task ${count} 日本語`));

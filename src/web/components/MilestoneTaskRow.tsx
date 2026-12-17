@@ -37,7 +37,7 @@ const MilestoneTaskRow: React.FC<MilestoneTaskRowProps> = ({
 	task, isDone, columns, gridTemplateColumns, minWidth, dateFormat, statusColor, priorityColor,
 	onEditTask, onDragStart, onDragEnd,
 }) => {
-	const { schema } = useSchema();
+	const { schema, registry } = useSchema();
 	const { fieldValue, resolve, showFallback } = useTaskDisplay();
 	return <div
 		draggable
@@ -60,7 +60,7 @@ const MilestoneTaskRow: React.FC<MilestoneTaskRowProps> = ({
 				{key === "status" ? <span className={`${PILL_CLASS} ${statusColor(String(value ?? ""))}`}>{value}</span>
 					: key === "priority" ? value ? <span className={`${PILL_CLASS} ${priorityColor(String(value))}`}>{formatPriorityLabel(String(value), schema.fields.priority?.values)}</span> : <span className="text-xs text-gray-300 dark:text-gray-600">—</span>
 					: schema.fields[key]?.type === "enum" && value ? <EnumBadge fieldKey={key} value={String(value)} options={schema.fields[key]?.values} />
-					: <><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} userDisplay={schema.ui.milestone_tasks.user_display} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</>}
+					: <><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} urgency={registry.urgency(task, key)} userDisplay={schema.ui.milestone_tasks.user_display} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</>}
 			</div>;
 		})}
 	</div>;

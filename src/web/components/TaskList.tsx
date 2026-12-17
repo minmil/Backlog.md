@@ -1,19 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { apiClient } from "../lib/api";
-import type {
-	Milestone,
-	Task,
-	TaskSearchResult,
-} from "../../types";
+import type { Milestone, Task } from "../../types";
 import { DEFAULT_STATUSES } from "../../constants/index.ts";
-import { collectAvailableLabels } from "../../utils/label-filter.ts";
 import { compareTaskIds, compareTaskIdsDescending } from "../../utils/task-sorting.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
-import { collectArchivedMilestoneKeys, getMilestoneLabel, milestoneKey } from "../utils/milestones";
-import { formatPriorityLabel, resolvePriorityValue } from "../../utils/priority-config.ts";
-import type { FieldValue as RegistryFieldValue } from "../../schema/field-registry.ts";
-import TaskFilterDock from "./schema/TaskFilterDock.tsx";
-import { useSharedFilterParams } from "./schema/useSharedFilterParams.ts";
+import { getMilestoneLabel, milestoneCanonicalizer } from "../utils/milestones";
+import { formatPriorityLabel } from "../../utils/priority-config.ts";
+import { useTaskFilters } from "../hooks/useTaskFilters.ts";
+import { taskMatchesFilters } from "../../utils/task-filters.ts";
 import FieldValue from "./schema/FieldValue.tsx";
 import { useSchema } from "./schema/SchemaProvider.tsx";
 import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
@@ -23,24 +16,23 @@ import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from 
 import { SuccessToast } from "./SuccessToast";
 import { PILL_CLASS, taskFieldWidth } from "./task-table-layout.ts";
 import { ColumnResizeHandle, useColumnWidths, useSyncedHorizontalScroll } from "./task-table-controls.tsx";
-import { buildHierarchyRows, countSubtaskProgress, flatHierarchyRows, type HierarchyRow, visibleHierarchyRows } from "../lib/task-hierarchy.ts";
+import { buildHierarchyRows, countSubtaskProgress, flatHierarchyRows, type HierarchyRow } from "../lib/task-hierarchy.ts";
 import { useSubtaskLayout } from "../hooks/useSubtaskLayout.ts";
+import ViewRow, { VIEW_ROW_BUTTON_CLASS } from "./ViewRow.tsx";
+import { FoldAllButton, FoldToggle, useSubtaskFolding } from "./SubtaskFolding.tsx";
 import SubtaskLayoutControl from "./SubtaskLayoutControl.tsx";
-import SubtaskProgress, { ParentTaskMarker } from "./SubtaskProgress.tsx";
+import SubtaskProgress from "./SubtaskProgress.tsx";
 
 interface TaskListProps {
 	onEditTask: (task: Task) => void;
-	onNewTask: () => void;
 	tasks: Task[];
 	availableStatuses: string[];
 	availableLabels: string[];
-	availableMilestones: string[];
 	availablePriorities?: string[];
 	milestoneEntities: Milestone[];
 	archivedMilestones: Milestone[];
 	onRefreshData?: () => Promise<void>;
 	dateFormat?: string;
-	isLoading?: boolean;
 }
 
 type TaskSortColumn = string;
@@ -54,6 +46,16 @@ const FROZEN_TASK_TITLE_WIDTH_REM = 22;
 /** Every body cell clips to its column, so a narrowed column ends its content with "…" instead of running under the next one. */
 const CELL_CLASS = "overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2.5";
 const FROZEN_EDGE_CLASS = "shadow-[inset_-1px_0_0_var(--color-gray-200)] dark:shadow-[inset_-1px_0_0_var(--color-gray-600)]";
+/**
+ * Row colours by nesting depth in Grouped mode: a task, its subtask, anything deeper. Each step moves one tone away
+ * from the task row, lighter on the dark theme and greyer on the light one. The row sets the colours and its frozen
+ * cells read them, since those cells sit above the ones scrolling under them and need the same opaque background.
+ */
+const ROW_TONES = [
+	"[--row-bg:var(--color-white)] [--row-hover:var(--color-gray-50)] dark:[--row-bg:var(--color-gray-800)] dark:[--row-hover:var(--color-gray-700)]",
+	"[--row-bg:var(--color-gray-100)] [--row-hover:var(--color-gray-200)] dark:[--row-bg:color-mix(in_oklab,var(--color-gray-800)_65%,var(--color-gray-700))] dark:[--row-hover:var(--color-gray-700)]",
+	"[--row-bg:color-mix(in_oklab,var(--color-gray-100)_50%,var(--color-gray-200))] [--row-hover:color-mix(in_oklab,var(--color-gray-200)_60%,var(--color-gray-300))] dark:[--row-bg:color-mix(in_oklab,var(--color-gray-800)_30%,var(--color-gray-700))] dark:[--row-hover:color-mix(in_oklab,var(--color-gray-700)_70%,var(--color-gray-600))]",
+];
 
 function compareTaskIdsAscending(a: Task, b: Task): number {
 	return compareTaskIds(a.id, b.id);
@@ -63,53 +65,19 @@ function sortTasksByIdDescending(list: Task[]): Task[] {
 	return [...list].sort((a, b) => compareTaskIdsDescending(a.id, b.id));
 }
 
-function getStatusFilters(searchParams: URLSearchParams): string[] {
-	return searchParams
-		.getAll("status")
-		.flatMap((status) => status.split(","))
-		.map((status) => status.trim())
-		.filter((status) => status.length > 0);
-}
-
-function normalizeStatusFilters(statuses: string[], availableStatuses: string[]): string[] {
-	const canonicalStatuses = new Map(
-		availableStatuses
-			.map((status) => status.trim())
-			.filter((status) => status.length > 0)
-			.map((status) => [status.toLowerCase(), status] as const),
-	);
-	const seen = new Set<string>();
-
-	return statuses.reduce<string[]>((normalized, status) => {
-		const trimmed = status.trim();
-		if (!trimmed) return normalized;
-		const canonical = canonicalStatuses.get(trimmed.toLowerCase()) ?? trimmed;
-		const key = canonical.toLowerCase();
-		if (!seen.has(key)) {
-			seen.add(key);
-			normalized.push(canonical);
-		}
-		return normalized;
-	}, []);
-}
-
-function areEqualStringArrays(left: string[], right: string[]): boolean {
-	return left.length === right.length && left.every((value, index) => value === right[index]);
-}
+/** Parents open folded, except a context parent: its only reason to show is the matching subtask under it. */
+const openContextParents = (row: HierarchyRow) => row.context;
 
 const TaskList: React.FC<TaskListProps> = ({
 	onEditTask,
-	onNewTask,
 	tasks,
 	availableStatuses,
 	availableLabels,
-	availableMilestones,
 	availablePriorities,
 	milestoneEntities,
 	archivedMilestones,
 	onRefreshData,
 	dateFormat,
-	isLoading = false,
 }) => {
 	const { schema, registry } = useSchema();
 	const { resolve: resolveDisplayField, title: displayTitle, showFallback, fieldValue, lang: displayLang } = useTaskDisplay();
@@ -118,8 +86,6 @@ const TaskList: React.FC<TaskListProps> = ({
 	const columnKeys = frozenColumnKeys.length > 0 || configuredColumnKeys.includes("id") || configuredColumnKeys.includes("title")
 		? configuredColumnKeys
 		: ["id", "title", ...configuredColumnKeys];
-	const filterKeys = schema.ui.task_filters.filter((key) => key === "exclude_status" || key === "overdue" || (schema.fields[key] && !schema.fields[key]?.hidden));
-	const customFilterKeys = filterKeys.filter((key) => !["status", "exclude_status", "priority", "milestone", "labels", "overdue"].includes(key));
 	const userDisplay = schema.ui.task_list.user_display;
 	const { widths: resizedWidths, setWidth: setColumnWidth, resetWidth: resetColumnWidth } = useColumnWidths("backlog.taskList.columnWidths");
 	const columnWidths = columnKeys.map((key, index) => resizedWidths[key] ? `${resizedWidths[key]}px` : key === "id" ? "6rem" : key === "title" ? index < frozenColumnKeys.length ? `${FROZEN_TASK_TITLE_WIDTH_REM}rem` : null : taskFieldWidth(key, schema, userDisplay));
@@ -130,361 +96,28 @@ const TaskList: React.FC<TaskListProps> = ({
 	const tableMinWidth = columnWidths.every((width) => width === null || width.endsWith("rem"))
 		? `${columnWidths.reduce((total, width) => total + (width === null ? TASK_TITLE_MIN_WIDTH_REM : Number.parseFloat(width)), 0)}rem`
 		: `calc(${columnWidths.map((width) => width ?? `${TASK_TITLE_MIN_WIDTH_REM}rem`).join(" + ")})`;
-	const [searchParams, setSearchParams] = useSharedFilterParams();
-	const hasFilter = (key: string) => filterKeys.includes(key);
 	const priorityOrder = availablePriorities?.length ? availablePriorities : (schema.fields.priority?.values ?? []);
 	const statusOptions = useMemo(
 		() => (availableStatuses.length > 0 ? availableStatuses : schema.fields.status?.values ?? [...DEFAULT_STATUSES]),
 		[availableStatuses, schema],
 	);
-	const [statusFilter, setStatusFilter] = useState<string[]>(() =>
-		hasFilter("status") ? normalizeStatusFilters(getStatusFilters(searchParams), statusOptions) : [],
-	);
-	const initialExcludeStatusParams = useMemo(() => {
-		const statuses = [...searchParams.getAll("excludeStatus")];
-		const statusesCsv = searchParams.get("excludeStatuses");
-		if (statusesCsv) statuses.push(...statusesCsv.split(","));
-		return statuses.map((status) => status.trim()).filter((status) => status.length > 0);
-	}, []);
-	const [excludedStatusFilter, setExcludedStatusFilter] = useState<string[]>(hasFilter("exclude_status") ? initialExcludeStatusParams : []);
-	const [priorityFilter, setPriorityFilter] = useState<string>(() =>
-		isLoading || !hasFilter("priority") ? "" : (resolvePriorityValue(searchParams.get("priority"), priorityOrder) ?? ""),
-	);
-	const [milestoneFilter, setMilestoneFilter] = useState(() => hasFilter("milestone") ? searchParams.get("milestone") ?? "" : "");
-	const initialLabelParams = useMemo(() => {
-		return [...searchParams.getAll("label"), ...searchParams.getAll("labels")]
-			.flatMap((label) => label.split(","))
-			.map((label) => label.trim())
-			.filter(Boolean);
-	}, []);
-	const [labelFilter, setLabelFilter] = useState<string[]>(hasFilter("labels") ? initialLabelParams : []);
-	const [displayTasks, setDisplayTasks] = useState<Task[]>(() => sortTasksByIdDescending(tasks));
-	const [error, setError] = useState<string | null>(null);
 	const [showCleanupModal, setShowCleanupModal] = useState(false);
 	const [cleanupSuccessMessage, setCleanupSuccessMessage] = useState<string | null>(null);
 	const [sortColumn, setSortColumn] = useState<TaskSortColumn>("id");
 	const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 	const [subtaskLayout] = useSubtaskLayout();
-	// Parents the user folded (false) or unfolded (true); the rest use the default in isExpanded.
-	const [foldState, setFoldState] = useState<Record<string, boolean>>({});
 	const tableHeaderScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableBodyScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableScrollbarRef = useRef<HTMLDivElement | null>(null);
 	const [scrollbarBox, setScrollbarBox] = useState({ left: 0, width: 0 });
-	const isFilteringTerminalStatus = statusFilter.some((status) => isTerminalStatus(status, statusOptions));
-	const milestoneAliasToCanonical = useMemo(() => {
-		const aliasMap = new Map<string, string>();
-		const collectIdAliasKeys = (value: string): string[] => {
-			const normalized = value.trim();
-			const normalizedKey = normalized.toLowerCase();
-			if (!normalizedKey) return [];
-			const keys = new Set<string>([normalizedKey]);
-			if (/^\d+$/.test(normalized)) {
-				const numericAlias = String(Number.parseInt(normalized, 10));
-				keys.add(numericAlias);
-				keys.add(`m-${numericAlias}`);
-				return Array.from(keys);
-			}
-			const idMatch = normalized.match(/^m-(\d+)$/i);
-			if (idMatch?.[1]) {
-				const numericAlias = String(Number.parseInt(idMatch[1], 10));
-				keys.add(`m-${numericAlias}`);
-				keys.add(numericAlias);
-			}
-			return Array.from(keys);
-		};
-		const reservedIdKeys = new Set<string>();
-		for (const milestone of [...(milestoneEntities ?? []), ...(archivedMilestones ?? [])]) {
-			for (const key of collectIdAliasKeys(milestone.id)) {
-				reservedIdKeys.add(key);
-			}
-		}
-		const setAlias = (aliasKey: string, id: string, allowOverwrite: boolean) => {
-			const existing = aliasMap.get(aliasKey);
-			if (!existing) {
-				aliasMap.set(aliasKey, id);
-				return;
-			}
-			if (!allowOverwrite) {
-				return;
-			}
-			const existingKey = existing.toLowerCase();
-			const nextKey = id.toLowerCase();
-			const preferredRawId = /^\d+$/.test(aliasKey) ? `m-${aliasKey}` : /^m-\d+$/.test(aliasKey) ? aliasKey : null;
-			if (preferredRawId) {
-				const existingIsPreferred = existingKey === preferredRawId;
-				const nextIsPreferred = nextKey === preferredRawId;
-				if (existingIsPreferred && !nextIsPreferred) {
-					return;
-				}
-				if (nextIsPreferred && !existingIsPreferred) {
-					aliasMap.set(aliasKey, id);
-				}
-				return;
-			}
-			aliasMap.set(aliasKey, id);
-		};
-		const addIdAliases = (id: string, allowOverwrite = true) => {
-			const idKey = id.toLowerCase();
-			setAlias(idKey, id, allowOverwrite);
-			const idMatch = id.match(/^m-(\d+)$/i);
-			if (!idMatch?.[1]) return;
-			const numericAlias = String(Number.parseInt(idMatch[1], 10));
-			const canonicalId = `m-${numericAlias}`;
-			setAlias(canonicalId, id, allowOverwrite);
-			setAlias(numericAlias, id, allowOverwrite);
-		};
-		const activeTitleCounts = new Map<string, number>();
-		for (const milestone of milestoneEntities ?? []) {
-			const title = milestone.title.trim();
-			if (!title) continue;
-			const titleKey = title.toLowerCase();
-			activeTitleCounts.set(titleKey, (activeTitleCounts.get(titleKey) ?? 0) + 1);
-		};
-		const activeTitleKeys = new Set(activeTitleCounts.keys());
-		for (const milestone of milestoneEntities ?? []) {
-			const id = milestone.id.trim();
-			const title = milestone.title.trim();
-			if (!id) continue;
-			addIdAliases(id, true);
-			if (title && !reservedIdKeys.has(title.toLowerCase()) && activeTitleCounts.get(title.toLowerCase()) === 1) {
-				const titleKey = title.toLowerCase();
-				if (!aliasMap.has(titleKey)) {
-					aliasMap.set(titleKey, id);
-				}
-			}
-		}
-		const archivedTitleCounts = new Map<string, number>();
-		for (const milestone of archivedMilestones ?? []) {
-			const title = milestone.title.trim();
-			if (!title) continue;
-			const titleKey = title.toLowerCase();
-			if (activeTitleKeys.has(titleKey)) continue;
-			archivedTitleCounts.set(titleKey, (archivedTitleCounts.get(titleKey) ?? 0) + 1);
-		}
-		for (const milestone of archivedMilestones ?? []) {
-			const id = milestone.id.trim();
-			const title = milestone.title.trim();
-			if (!id) continue;
-			addIdAliases(id, false);
-			const titleKey = title.toLowerCase();
-			if (
-				title &&
-				!activeTitleKeys.has(titleKey) &&
-				!reservedIdKeys.has(titleKey) &&
-				archivedTitleCounts.get(titleKey) === 1
-			) {
-				if (!aliasMap.has(titleKey)) {
-					aliasMap.set(titleKey, id);
-				}
-			}
-		}
-		return aliasMap;
-	}, [milestoneEntities, archivedMilestones]);
-	const archivedMilestoneKeys = useMemo(
-		() => new Set(collectArchivedMilestoneKeys(archivedMilestones, milestoneEntities).map((value) => milestoneKey(value))),
-		[archivedMilestones, milestoneEntities],
-	);
-	const canonicalizeMilestone = (value?: string | null): string => {
-		const normalized = (value ?? "").trim();
-		if (!normalized) return "";
-		const key = normalized.toLowerCase();
-		const direct = milestoneAliasToCanonical.get(key);
-		if (direct) {
-			return direct;
-		}
-		const idMatch = normalized.match(/^m-(\d+)$/i);
-		if (idMatch?.[1]) {
-			const numericAlias = String(Number.parseInt(idMatch[1], 10));
-			return milestoneAliasToCanonical.get(`m-${numericAlias}`) ?? milestoneAliasToCanonical.get(numericAlias) ?? normalized;
-		}
-		if (/^\d+$/.test(normalized)) {
-			const numericAlias = String(Number.parseInt(normalized, 10));
-			return milestoneAliasToCanonical.get(`m-${numericAlias}`) ?? milestoneAliasToCanonical.get(numericAlias) ?? normalized;
-		}
-		return normalized;
-	};
+	const canonicalizeMilestone = useMemo(() => milestoneCanonicalizer(milestoneEntities ?? [], archivedMilestones ?? []), [milestoneEntities, archivedMilestones]);
+	const taskFilters = useTaskFilters("task_list", tasks, availableLabels, milestoneEntities);
+	const { filters } = taskFilters;
+	const hasActiveFilters = filters.length > 0;
+	const isFilteringTerminalStatus = filters.some((filter) => filter.key === "status" && !filter.not && filter.values.some((status) => isTerminalStatus(status, statusOptions)));
 
 	const sortedBaseTasks = useMemo(() => sortTasksByIdDescending(tasks), [tasks]);
-	const mergedAvailableLabels = useMemo(
-		() => collectAvailableLabels(tasks, availableLabels),
-		[tasks, availableLabels],
-	);
-	// Each filterable milestone, with its title and due date when it has a file; the filter value stays the listed key.
-	const filterMilestones = useMemo(() => Array.from(new Set(availableMilestones.map((m) => m.trim()).filter(Boolean))).map((key): Milestone => {
-		const entity = milestoneEntities.find((milestone) => milestoneKey(milestone.id) === milestoneKey(key));
-		return entity ? { ...entity, id: key } : { id: key, title: getMilestoneLabel(key, milestoneEntities), description: "", rawContent: "" };
-	}), [availableMilestones, milestoneEntities]);
-	const customFilters = Object.fromEntries(customFilterKeys.map((key) => {
-		const raw = searchParams.get(key);
-		const definition = schema.fields[key];
-		if (!raw) return [key, null];
-		if (definition?.type === "multi-enum" || definition?.type === "string-list" || definition?.type === "user-list") return [key, raw.split(",").map((value) => value.trim()).filter(Boolean)];
-		if (definition?.type === "enum") return [key, definition.values?.find((value) => value.toLowerCase() === raw.toLowerCase()) ?? null];
-		if (definition?.type === "number") return [key, Number(raw)];
-		if (definition?.type === "bool") return [key, raw === "true" ? true : raw === "false" ? false : null];
-		return [key, raw];
-	})) as Record<string, RegistryFieldValue | null>;
-	const overdueEnabled = hasFilter("overdue") && Object.values(schema.fields).some((field) => field.type === "date" && field.overdue_when !== undefined);
-	const overdueOnly = overdueEnabled && searchParams.get("overdue") === "1";
-	const hasActiveFilters = Boolean(
-		statusFilter.length > 0 ||
-			overdueOnly ||
-			excludedStatusFilter.length > 0 ||
-			priorityFilter ||
-			labelFilter.length > 0 ||
-			milestoneFilter || Object.values(customFilters).some((value) => value !== null && value !== "" && (!Array.isArray(value) || value.length > 0)),
-	);
 	const totalTasks = sortedBaseTasks.length;
-
-	useEffect(() => {
-		const paramStatuses = hasFilter("status") ? normalizeStatusFilters(getStatusFilters(searchParams), statusOptions) : [];
-		const paramExcludedStatuses = [...searchParams.getAll("excludeStatus")];
-		const excludedStatusesCsv = searchParams.get("excludeStatuses");
-		if (excludedStatusesCsv) {
-			paramExcludedStatuses.push(...excludedStatusesCsv.split(","));
-		}
-		const normalizedExcludedStatuses = (hasFilter("exclude_status") ? paramExcludedStatuses : [])
-			.map((status) => status.trim())
-			.filter((status) => status.length > 0);
-		const rawParamPriority = searchParams.get("priority") ?? "";
-		const paramPriority = hasFilter("priority") ? resolvePriorityValue(rawParamPriority, priorityOrder) ?? "" : "";
-		const paramMilestone = hasFilter("milestone") ? searchParams.get("milestone") ?? "" : "";
-		const normalizedLabels = (hasFilter("labels") ? [...searchParams.getAll("label"), ...searchParams.getAll("labels")] : [])
-			.flatMap((label) => label.split(","))
-			.map((label) => label.trim())
-			.filter(Boolean);
-
-		if (!areEqualStringArrays(paramStatuses, statusFilter)) {
-			setStatusFilter(paramStatuses);
-		}
-		if (!areEqualStringArrays(normalizedExcludedStatuses, excludedStatusFilter)) {
-			setExcludedStatusFilter(normalizedExcludedStatuses);
-		}
-		if (!isLoading && rawParamPriority !== paramPriority) {
-			setSearchParams(
-				(params) => {
-					if (paramPriority) {
-						params.set("priority", paramPriority);
-					} else {
-						params.delete("priority");
-					}
-					return params;
-				},
-				{ replace: true },
-			);
-		}
-		if (!isLoading && paramPriority !== priorityFilter) {
-			setPriorityFilter(paramPriority);
-		}
-		if (paramMilestone !== milestoneFilter) {
-			setMilestoneFilter(paramMilestone);
-		}
-		if (!areEqualStringArrays(normalizedLabels, labelFilter)) {
-			setLabelFilter(normalizedLabels);
-		}
-	}, [isLoading, priorityOrder, searchParams, setSearchParams, statusOptions]);
-	useEffect(() => {
-		if (isLoading) return;
-		const corrections = customFilterKeys.flatMap((key) => {
-			const field = schema.fields[key];
-			if (field?.type !== "enum") return [];
-			const raw = searchParams.get(key);
-			if (!raw) return [];
-			const canonical = field.values?.find((value) => value.toLowerCase() === raw.toLowerCase());
-			return canonical === raw ? [] : [{ key, canonical }];
-		});
-		if (!corrections.length) return;
-		setSearchParams((params) => {
-			for (const { key, canonical } of corrections) {
-				if (canonical) params.set(key, canonical);
-				else params.delete(key);
-			}
-			return params;
-		}, { replace: true });
-	}, [isLoading, schema, searchParams, setSearchParams]);
-
-	useEffect(() => {
-		if (!hasActiveFilters) {
-			setDisplayTasks(sortedBaseTasks);
-			setError(null);
-		}
-	}, [hasActiveFilters, sortedBaseTasks]);
-
-	useEffect(() => {
-		const filterByMilestone = (list: Task[]): Task[] => {
-			const normalized = canonicalizeMilestone(milestoneFilter);
-			if (!normalized) return list;
-			return list.filter((task) => {
-				const canonicalTaskMilestone = canonicalizeMilestone(task.milestone);
-				const taskKey = milestoneKey(canonicalTaskMilestone);
-				const normalizedTaskMilestone = taskKey && archivedMilestoneKeys.has(taskKey) ? "" : canonicalTaskMilestone;
-				if (normalized === "__none") {
-					return !normalizedTaskMilestone;
-				}
-				return normalizedTaskMilestone === normalized;
-			});
-		};
-
-		const shouldUseApi =
-			statusFilter.length > 0 ||
-			excludedStatusFilter.length > 0 ||
-			Boolean(priorityFilter) ||
-			labelFilter.length > 0;
-
-		if (!hasActiveFilters) {
-			return;
-		}
-
-		let cancelled = false;
-		setError(null);
-
-		const fetchFilteredTasks = async () => {
-			// If only milestone filter is active, filter locally to avoid an extra request
-			if (!shouldUseApi) {
-				setDisplayTasks(filterByMilestone(sortedBaseTasks));
-				return;
-			}
-			try {
-				const results = await apiClient.search({
-					types: ["task"],
-					status: statusFilter.length > 0 ? statusFilter : undefined,
-					excludeStatus: excludedStatusFilter.length > 0 ? excludedStatusFilter : undefined,
-					priority: priorityFilter || undefined,
-					labels: labelFilter.length > 0 ? labelFilter : undefined,
-				});
-				if (cancelled) {
-					return;
-				}
-				const taskResults = results.filter((result): result is TaskSearchResult => result.type === "task");
-				const filtered = filterByMilestone(taskResults.map((result) => result.task));
-				setDisplayTasks(sortTasksByIdDescending(filtered));
-			} catch (err) {
-				console.error("Failed to apply task filters:", err);
-				if (!cancelled) {
-					setDisplayTasks([]);
-					setError("Unable to fetch tasks for the selected filters.");
-				}
-			}
-		};
-
-		fetchFilteredTasks();
-
-		return () => {
-			cancelled = true;
-		};
-	}, [
-		hasActiveFilters,
-		excludedStatusFilter,
-		priorityFilter,
-		statusFilter,
-		labelFilter,
-		tasks,
-		milestoneFilter,
-		sortedBaseTasks,
-		milestoneAliasToCanonical,
-		archivedMilestoneKeys,
-	]);
 
 	const handleCleanupSuccess = async (message: string) => {
 		setShowCleanupModal(false);
@@ -597,7 +230,7 @@ const TaskList: React.FC<TaskListProps> = ({
 		if (sortColumn === "ordinal") return compareTaskIdsAscending(a, b);
 		return compareTaskIdsDescending(a.id, b.id);
 	}, [priorityOrder, registry, sortColumn, sortDirection, displayLang]);
-	const sortedDisplayTasks = useMemo(() => [...displayTasks].sort(compareTasks), [displayTasks, compareTasks]);
+	const sortedDisplayTasks = useMemo(() => [...sortedBaseTasks].sort(compareTasks), [sortedBaseTasks, compareTasks]);
 	const renderFieldCell = (task: Task, key: string) => {
 		const value = fieldValue(task, key);
 		const display = resolveDisplayField(task, key);
@@ -609,38 +242,26 @@ const TaskList: React.FC<TaskListProps> = ({
 			const label = value ? getMilestoneLabel(String(value), milestoneEntities) : "—";
 			return <td key={key} className={`${CELL_CLASS} text-xs text-gray-600 dark:text-gray-300`} title={label}>{label}</td>;
 		}
-		return <td key={key} className={`${CELL_CLASS} text-xs text-gray-500 dark:text-gray-400`}><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} overdue={task.overdue?.includes(key)} userDisplay={userDisplay} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
+		return <td key={key} className={`${CELL_CLASS} text-xs text-gray-500 dark:text-gray-400`}><FieldValue fieldKey={key} value={value} variant="cell" dateFormat={dateFormat} urgency={registry.urgency(task, key)} userDisplay={userDisplay} />{showFallback(display.fallback) && <FallbackLanguageCode lang={display.lang} />}</td>;
 	};
 	const freezeCell = (cell: React.ReactElement<React.TdHTMLAttributes<HTMLTableCellElement>>, index: number, task: Task) => {
 		if (index >= frozenColumnKeys.length) return cell;
 		const background = task.branch
 			? "bg-amber-50/50 group-hover:bg-amber-100/70 dark:bg-amber-900/10 dark:group-hover:bg-amber-900/20"
-			: "bg-white group-hover:bg-gray-50 dark:bg-gray-800 dark:group-hover:bg-gray-700";
+			: "bg-(--row-bg) group-hover:bg-(--row-hover)";
 		return React.cloneElement(cell, {
 			className: `${cell.props.className ?? ""} lg:sticky z-[2] ${background} ${index === frozenColumnKeys.length - 1 ? FROZEN_EDGE_CLASS : ""}`,
 			style: { ...cell.props.style, left: frozenOffsets[index] },
 		});
 	};
-	const matchingTasks = sortedDisplayTasks.filter((task) => (!overdueOnly || registry.overdueFields(task).length > 0) && customFilterKeys.every((key) => {
-		const wanted = customFilters[key];
-		if (wanted === null || wanted === undefined || wanted === "" || (Array.isArray(wanted) && !wanted.length)) return true;
-		const actual = fieldValue(task, key);
-		if (wanted === "__unassigned__") return !Array.isArray(actual) || actual.length === 0;
-		if (Array.isArray(wanted)) return Array.isArray(actual) && wanted.some((item) => actual.some((entry) => entry.toLowerCase() === item.toLowerCase()));
-		if (Array.isArray(actual)) return actual.some((item) => item.toLowerCase() === String(wanted).toLowerCase());
-		return String(actual ?? "").toLowerCase() === String(wanted).toLowerCase();
-	}));
+	const matchingTasks = hasActiveFilters ? sortedDisplayTasks.filter((task) => taskMatchesFilters(registry, task, filters, canonicalizeMilestone)) : sortedDisplayTasks;
 
 	const currentCount = matchingTasks.length;
 	const isGrouped = subtaskLayout === "grouped";
 	// Grouped rows follow their parent; a parent outside the filter still shows, as context, above a matching subtask.
 	const hierarchyRows = isGrouped ? buildHierarchyRows(matchingTasks, { compare: compareTasks, ancestors: tasks }) : flatHierarchyRows(matchingTasks);
-	// Parents open folded, except a context parent: its only reason to show is the matching subtask under it.
-	const isExpanded = (row: HierarchyRow) => foldState[row.task.id] ?? row.context;
-	const visibleRows = isGrouped ? visibleHierarchyRows(hierarchyRows, isExpanded) : hierarchyRows;
-	const parentRows = hierarchyRows.filter((row) => row.childIds.length > 0);
-	const anyFolded = parentRows.some((row) => !isExpanded(row));
-	const setAllFolded = (expanded: boolean) => setFoldState(Object.fromEntries(parentRows.map((row) => [row.task.id, expanded])));
+	const folding = useSubtaskFolding(hierarchyRows, openContextParents);
+	const { visibleRows } = folding;
 	const subtaskProgress = useMemo(() => countSubtaskProgress(tasks, statusOptions), [tasks, statusOptions]);
 	// Share a slot sized for the largest visible count. Keep the existing 3rem through 99/99;
 	// each extra digit needs space in both checked and total, using the counter's tabular font.
@@ -673,30 +294,12 @@ const TaskList: React.FC<TaskListProps> = ({
 
 	return (
 		<div className="page-shell transition-colors duration-200">
-			<div className="flex flex-col gap-4 mb-6">
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<h1 className="text-2xl font-bold text-gray-900 dark:text-white">All Tasks</h1>
-					<div className="flex flex-wrap items-center justify-end gap-3">
-						<div className="text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap text-right min-w-[170px]">Showing {currentCount} of {totalTasks} tasks</div>
-						<SubtaskLayoutControl />
-						{isGrouped && parentRows.length > 0 && <button type="button" onClick={() => setAllFolded(anyFolded)} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 whitespace-nowrap">{anyFolded ? "Unfold all" : "Fold all"}</button>}
-						{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 flex items-center gap-2 whitespace-nowrap" title="Clean up old completed tasks"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
-						<button
-							className="inline-flex items-center px-4 py-2 bg-blue-500 text-white text-sm font-medium rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400 dark:focus:ring-offset-gray-900 transition-colors duration-200 whitespace-nowrap"
-							onClick={onNewTask}
-						>
-							+ New Task
-						</button>
-					</div>
-				</div>
-
-				<TaskFilterDock tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} />
-
-				{error && (
-					<div className="rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-						{error}
-					</div>
-				)}
+			<div className="flex flex-col gap-3 mb-5">
+				<ViewRow label="Task list view controls" shown={currentCount} total={totalTasks} filters={taskFilters}>
+					{isFilteringTerminalStatus && currentCount > 0 && <button type="button" onClick={() => setShowCleanupModal(true)} className={VIEW_ROW_BUTTON_CLASS} title="Clean up old completed tasks"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>Clean Up</button>}
+					<FoldAllButton folding={folding} />
+					<SubtaskLayoutControl size="sm" />
+				</ViewRow>
 			</div>
 
 			{currentCount === 0 ? (
@@ -738,10 +341,7 @@ const TaskList: React.FC<TaskListProps> = ({
 								{visibleRows.map((row) => {
 									const { task } = row;
 									const isFromOtherBranch = Boolean(task.branch);
-									const expanded = isExpanded(row);
 									const progress = subtaskProgress.get(task.id);
-									// The parent ID marks a subtask whenever its parent is not the row it sits under.
-									const parentMarker = task.parentTaskId && row.parentId === null ? task.parentTaskId : undefined;
 
 									return (
 										<tr
@@ -749,30 +349,26 @@ const TaskList: React.FC<TaskListProps> = ({
 											onClick={() => onEditTask(task)}
 											title={row.context ? "Outside the current filter" : undefined}
 											data-context-row={row.context ? "" : undefined}
+											data-depth={isGrouped && row.depth > 0 ? Math.min(row.depth, ROW_TONES.length - 1) : undefined}
 											className={`group cursor-pointer transition-colors ${row.context ? "opacity-60 " : ""}${
 												isFromOtherBranch
 													? "bg-amber-50/50 hover:bg-amber-100/70 dark:bg-amber-900/10 dark:hover:bg-amber-900/20"
-													: "bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700/50"
+													: `${ROW_TONES[isGrouped ? Math.min(row.depth, ROW_TONES.length - 1) : 0]} bg-(--row-bg) hover:bg-(--row-hover)`
 											}`}
 										>
 											{columnKeys.map((key, index) => freezeCell(key === "id" ? <td key={key} className={`${CELL_CLASS} text-xs font-mono text-gray-500 dark:text-gray-400`}>
 												{task.id}
 											</td> : key === "title" ? <td key={key} className={CELL_CLASS}>
 												<div className="flex items-center gap-2 min-w-0" style={isGrouped && row.depth > 0 ? { paddingLeft: `${row.depth * 1.25}rem` } : undefined}>
-													{isGrouped && parentRows.length > 0 && (row.childIds.length > 0 ? (
-														<button
-															type="button"
-															onClick={(event) => {
-																event.stopPropagation();
-																setFoldState((current) => ({ ...current, [task.id]: !expanded }));
-															}}
-															aria-expanded={expanded}
-															aria-label={`${expanded ? "Hide" : "Show"} ${row.childIds.length} ${row.childIds.length === 1 ? "subtask" : "subtasks"} of ${task.id}`}
-															className="-m-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-stone-500 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
-														>
-															<svg className={`h-3.5 w-3.5 transition-transform duration-150 ${expanded ? "rotate-90" : ""}`} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
-														</button>
-													) : <span aria-hidden="true" className="w-4 shrink-0" />)}
+													{folding.canFold && (row.childIds.length > 0 ? (
+														<FoldToggle
+															taskId={task.id}
+															count={row.childIds.length}
+															expanded={folding.isExpanded(row)}
+															onToggle={() => folding.toggle(row)}
+															className="-m-1 h-6 w-6 justify-center"
+														/>
+) : <span aria-hidden="true" className="w-4 shrink-0" />)}
 													{row.parentId && <span className="sr-only">Subtask of {row.parentId}: </span>}
 													{row.context && <span className="sr-only">Outside the current filter: </span>}
 													{progressSlotDigits > 0 && (
@@ -797,7 +393,6 @@ const TaskList: React.FC<TaskListProps> = ({
 														<TaskDisplayTitle task={task} />
 													</button>
 													{progress && <SubtaskProgress progress={progress} />}
-													{parentMarker && <ParentTaskMarker parentId={parentMarker} />}
 													{isFromOtherBranch && task.branch && (
 														<span
 															className="inline-flex shrink-0 items-center rounded-circle bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"

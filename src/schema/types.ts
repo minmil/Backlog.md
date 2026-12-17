@@ -33,6 +33,15 @@ export interface SchemaUser {
 /** How a view shows a user: the full name or initials. */
 export type UserDisplay = "name" | "initials";
 
+/** How close a date under its overdue rule is: green, yellow or red. */
+export type Urgency = "safe" | "warning" | "urgent";
+
+/** A date field's urgency thresholds in days left, 7 and 3 unless it sets them. */
+export const deadlineDays = (field: Pick<SchemaField, "safe_days" | "warning_days">) => ({
+	safe: field.safe_days ?? 7,
+	warning: field.warning_days ?? 3,
+});
+
 export interface SchemaField {
 	type: FieldType;
 	label?: string;
@@ -53,6 +62,10 @@ export interface SchemaField {
 	translation_of?: string;
 	track_changes?: boolean;
 	overdue_when?: SchemaCondition;
+	/** Days left from which a date under its overdue rule reads green; fewer read yellow (date fields only). */
+	safe_days?: number;
+	/** Days left from which a date under its overdue rule reads yellow; fewer, and past dates, read red (date fields only). */
+	warning_days?: number;
 	scope?: string;
 	prefixes?: Record<string, string>;
 	pad?: number;
@@ -90,10 +103,11 @@ export interface TaskSchema {
 	fields: Record<string, SchemaField>;
 	sections: Record<string, SchemaSection>;
 	ui: {
-		/** The same task filters and order in Kanban, All Tasks, and Statistics. */
-		task_filters: string[];
-		board: { card_fields: string[]; card_id_field?: string; user_display?: UserDisplay };
-		task_list: { frozen_columns: string[]; columns: string[]; user_display?: UserDisplay };
+		/** The task filters of every view without a `filters` list of its own. */
+		task_filters?: string[];
+		board: { card_fields: string[]; card_id_field?: string; user_display?: UserDisplay; filters?: string[] };
+		task_list: { frozen_columns: string[]; columns: string[]; user_display?: UserDisplay; filters?: string[] };
+		statistics?: { filters?: string[] };
 		milestone_tasks: { columns: string[]; user_display?: UserDisplay };
 		task_detail: { field_order: string[]; field_sections?: TaskDetailFieldSection[]; header?: TaskDetailHeader };
 	};

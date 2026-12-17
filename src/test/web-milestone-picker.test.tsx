@@ -5,7 +5,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import type { Milestone, Task } from "../types/index.ts";
-import FieldFilter from "../web/components/schema/FieldFilter.tsx";
 import FieldInput from "../web/components/schema/FieldInput.tsx";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 
@@ -123,13 +122,4 @@ describe("milestone picker", () => {
 		expect(selected).toBeUndefined();
 	});
 
-	it("filters by milestone with an All choice on top", async () => {
-		const trigger = await openPicker(<FieldFilter fieldKey="milestone" value="m-4" onChange={(next) => { selected = next; }} milestones={milestones} tasks={tasks} />);
-		expect(trigger.textContent).toBe(`Milestone${milestones[3]?.title}`);
-		expect(listing()[0]).toEqual({ group: "", rows: ["m-4", ""] });
-		expect(document.querySelector('[role="option"]:not([data-value="m-4"])')?.textContent).toBe("All milestones");
-		await press("ArrowDown");
-		await press("Enter");
-		expect(selected).toBeNull();
-	});
 });

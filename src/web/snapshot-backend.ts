@@ -1,3 +1,4 @@
+import { milestoneCanonicalizer } from "../core/milestones.ts";
 import { getTaskStatistics } from "../core/statistics.ts";
 import { toTaskDetail, withReadiness } from "../core/task-detail.ts";
 import type { HtmlSnapshot } from "../export/html-snapshot.ts";
@@ -6,6 +7,7 @@ import type { LogEntry } from "../markdown/sections.ts";
 import { FieldRegistry } from "../schema/field-registry.ts";
 import type { BacklogConfig, Decision, Document, Task } from "../types/index.ts";
 import { applyStatusOutcome } from "../utils/status-outcome.ts";
+import { filterChoices, readTaskFilters, taskMatchesFilters } from "../utils/task-filters.ts";
 import { canonicalTaskId } from "../utils/task-id.ts";
 import { createTaskSearchIndex, type TaskSearchIndex } from "../utils/task-search.ts";
 import { isTerminalStatus } from "../utils/terminal-status.ts";
@@ -233,16 +235,15 @@ export class SnapshotBackend {
 			if (path === "/api/search" && method === "GET") return response(this.search(url.searchParams));
 			if (path === "/api/statistics" && method === "GET") {
 				const registry = new FieldRegistry(this.snapshot.schema);
-				let conditions: ReturnType<FieldRegistry["parseCondition"]>[];
-				try {
-					conditions = url.searchParams.getAll("where").map((expression) => registry.parseCondition(expression));
-				} catch (error) {
-					return response({ error: error instanceof Error ? error.message : String(error) }, 400);
-				}
-				const matches = (task: Task) =>
-					conditions.every((condition) => registry.matches(task, condition)) &&
-					(url.searchParams.get("overdue") !== "1" || registry.overdueFields(task).length > 0);
 				const allTasks = this.tasks();
+				const canonicalMilestone = milestoneCanonicalizer(
+					this.snapshot.milestones ?? [],
+					this.snapshot.archivedMilestones ?? [],
+				);
+				const filters = readTaskFilters(url.searchParams, this.snapshot.schema, "statistics", (key) =>
+					filterChoices(registry, allTasks, key),
+				);
+				const matches = (task: Task) => taskMatchesFilters(registry, task, filters, canonicalMilestone);
 				const statistics = getTaskStatistics(
 					allTasks.filter(matches),
 					(this.snapshot.drafts ?? []).filter(matches),

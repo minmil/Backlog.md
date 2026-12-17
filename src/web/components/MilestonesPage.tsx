@@ -1,5 +1,5 @@
-import React, { useMemo, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiClient } from "../lib/api";
 import { buildMilestoneBuckets, collectArchivedMilestoneKeys, milestoneKey } from "../utils/milestones";
 import { type Milestone, type MilestoneBucket, type Task } from "../../types";
@@ -12,6 +12,7 @@ import { useSchema } from "./schema/SchemaProvider.tsx";
 import { milestoneTerminology } from "../utils/milestone-terminology.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
 import { taskFieldWidth } from "./task-table-layout.ts";
+import CloseIcon from "./CloseIcon.tsx";
 
 type RemoveTaskHandling = "clear" | "reassign";
 
@@ -240,6 +241,17 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 		if (error) setError(null);
 		if (success) setSuccess(null);
 	};
+
+	// The top bar's create menu comes here with `addMilestone` in the route state to open the add dialog. Clearing the
+	// state keeps a reload or a step back from opening it again.
+	const location = useLocation();
+	const navigate = useNavigate();
+	const addRequested = Boolean((location.state as { addMilestone?: boolean } | null)?.addMilestone);
+	useEffect(() => {
+		if (!addRequested) return;
+		setShowAddModal(true);
+		navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+	}, [addRequested, location.pathname, location.search, navigate]);
 
 	const closeAddModal = () => {
 		setShowAddModal(false);
@@ -797,7 +809,6 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 			{/* Header */}
 			<div className="flex flex-wrap items-center justify-between gap-4 mb-6">
 				<div className="flex flex-wrap items-center gap-4">
-					<h1 className="text-2xl font-bold text-gray-900 dark:text-white">{milestoneTerms.plural}</h1>
 					<div className="relative w-full min-w-[240px] max-w-[420px]">
 						<span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400 dark:text-gray-500">
 							<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -823,9 +834,7 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 								aria-label={`Clear ${milestoneTerms.singularLower} search`}
 								className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
 							>
-								<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-									<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-								</svg>
+								<CloseIcon />
 							</button>
 						)}
 					</div>
@@ -847,13 +856,6 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 							{error}
 						</span>
 					)}
-					<button
-						type="button"
-						onClick={() => setShowAddModal(true)}
-						className="inline-flex items-center px-4 py-2 bg-blue-500 text-white text-sm font-medium rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400 dark:focus:ring-offset-gray-900 transition-colors"
-					>
-						+ Add {milestoneTerms.singularLower}
-					</button>
 				</div>
 			</div>
 

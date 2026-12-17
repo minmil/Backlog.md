@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { createSearchParams, useSearchParams } from "react-router-dom";
+import { filterParamNames } from "../../../utils/task-filters.ts";
 import { useSchema } from "./SchemaProvider.tsx";
 
 const STORAGE_KEY = "backlog.taskFilters";
-
-function parameterNames(keys: string[]): string[] {
-	return keys.flatMap((key) =>
-		key === "exclude_status" ? ["excludeStatus", "excludeStatuses"] : key === "labels" ? ["label", "labels"] : [key],
-	);
-}
 
 function storedFilters(names: string[]): URLSearchParams {
 	try {
@@ -29,37 +24,41 @@ function saveFilters(params: URLSearchParams, names: string[]): void {
 	}
 }
 
-/** Keep the configured task filters through route changes; unrelated page parameters stay local to their route. */
+/**
+ * Keep the configured task filters through route changes; unrelated page parameters stay local to their route.
+ * Nothing is restored or saved until the project's schema is in, since the built-in one lacks its fields.
+ */
 export function useSharedFilterParams(): ReturnType<typeof useSearchParams> {
-	const { schema } = useSchema();
+	const { schema, ready } = useSchema();
 	const [routeParams, setRouteParams] = useSearchParams();
-	const names = useMemo(() => parameterNames(schema.ui.task_filters), [schema.ui.task_filters]);
+	const names = useMemo(() => filterParamNames(schema), [schema]);
 	const savedString = storedFilters(names).toString();
 	const routeHasFilters = names.some((key) => routeParams.has(key));
 	const params = useMemo(() => {
 		const saved = new URLSearchParams(savedString);
-		if (routeHasFilters || !saved.size) return routeParams;
+		if (!ready || routeHasFilters || !saved.size) return routeParams;
 		const merged = new URLSearchParams(routeParams);
 		for (const [key, value] of saved) merged.append(key, value);
 		return merged;
-	}, [routeParams, routeHasFilters, savedString]);
+	}, [ready, routeParams, routeHasFilters, savedString]);
 
 	useEffect(() => {
+		if (!ready) return;
 		if (routeHasFilters) {
 			saveFilters(routeParams, names);
 		} else if (savedString) {
 			setRouteParams(params, { replace: true });
 		}
-	}, [routeHasFilters, routeParams, params, setRouteParams, names, savedString]);
+	}, [ready, routeHasFilters, routeParams, params, setRouteParams, names, savedString]);
 
 	const setParams = useCallback<ReturnType<typeof useSearchParams>[1]>(
 		(next, options) => {
 			const current = new URLSearchParams(params);
 			const updated = createSearchParams(typeof next === "function" ? next(current) : next);
-			saveFilters(updated, names);
+			if (ready) saveFilters(updated, names);
 			setRouteParams(updated, options);
 		},
-		[params, names, setRouteParams],
+		[ready, params, names, setRouteParams],
 	);
 	return [params, setParams];
 }

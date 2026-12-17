@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import CloseIcon from "./CloseIcon.tsx";
 
 /** An open menu takes Escape first: focus is on its expanded trigger or inside its listbox. */
 export const isOpenMenuTarget = (target: EventTarget | null): boolean =>
@@ -161,10 +162,10 @@ const Modal: React.FC<ModalProps> = ({
 							type="button"
 							onClick={onClose}
 							disabled={disableEscapeClose}
-							className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded p-1 transition-colors duration-200 text-2xl leading-none w-8 h-8 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+							className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded p-1 transition-colors duration-200 w-8 h-8 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
 							aria-label="Close modal"
 						>
-							×
+							<CloseIcon />
 						</button>}
 					</div>
 				</div>

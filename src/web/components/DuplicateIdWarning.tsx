@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { DuplicateRepairPlan } from "../../core/duplicate-task-repair";
 import { DuplicateIdRepairModal } from "./DuplicateIdRepairModal";
+import CloseIcon from "./CloseIcon.tsx";
 
 interface DuplicateIdWarningProps {
 	plan: DuplicateRepairPlan | null;
@@ -48,7 +49,7 @@ export function DuplicateIdWarning({ plan, onRepaired }: DuplicateIdWarningProps
 							className="inline-flex h-8 w-8 items-center justify-center rounded-md text-amber-800 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-500 dark:text-amber-100 dark:hover:bg-amber-900"
 							aria-label="Dismiss duplicate task ID warning"
 						>
-							<span aria-hidden="true" className="text-xl leading-none">×</span>
+							<CloseIcon />
 						</button>
 					</div>
 				</div>

@@ -3,6 +3,8 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Milestone, Task } from "../types/index.ts";
+import type { TaskFilter } from "../utils/task-filters.ts";
+import type { TaskFilterState } from "../web/hooks/useTaskFilters.ts";
 import Board from "../web/components/Board.tsx";
 import { apiClient, type MoveTasksPayload } from "../web/lib/api.ts";
 
@@ -46,7 +48,6 @@ const renderBoard = (
 		onTasksUpdated?: (tasks: Task[], requestTask: Task) => void;
 		onRefreshData?: () => Promise<void>;
 		tasks?: Task[];
-		filterPriority?: string;
 	} = {},
 ): HTMLElement => {
 	setupDom();
@@ -64,14 +65,13 @@ const rerenderBoard = (
 		onTasksUpdated?: (tasks: Task[], requestTask: Task) => void;
 		onRefreshData?: () => Promise<void>;
 		tasks?: Task[];
-		filterPriority?: string;
+		filters?: TaskFilter[];
 	} = {},
 ) => {
 	act(() => {
 		activeRoot?.render(
 			<Board
 				onEditTask={onEditTask}
-				onNewTask={() => {}}
 				tasks={extra.tasks ?? TASKS}
 				statuses={STATUSES}
 				isLoading={false}
@@ -83,7 +83,7 @@ const rerenderBoard = (
 				onLaneChange={() => {}}
 				onTasksUpdated={extra.onTasksUpdated}
 				onRefreshData={extra.onRefreshData}
-				filterPriority={extra.filterPriority}
+				taskFilters={extra.filters ? ({ keys: [], filters: extra.filters, setFilters() {}, setFilter() {}, label: (key: string) => key, options: () => [], deadline: undefined, setDeadline() {} } satisfies TaskFilterState) : undefined}
 			/>,
 		);
 	});
@@ -101,7 +101,6 @@ const renderMilestoneBoard = (tasks: Task[] = MILESTONE_TASKS): HTMLElement => {
 		activeRoot?.render(
 			<Board
 				onEditTask={() => {}}
-				onNewTask={() => {}}
 				tasks={tasks}
 				statuses={STATUSES}
 				isLoading={false}
@@ -510,7 +509,7 @@ describe("Web board batch move", () => {
 
 			// The priority filter hides TASK-1, so it must drop out of the selection instead of riding
 			// along invisibly in the next batch move.
-			rerenderBoard(() => {}, { tasks, filterPriority: "high" });
+			rerenderBoard(() => {}, { tasks, filters: [{ key: "priority", not: false, values: ["high"] }] });
 			expect(selectedCardIds(container).sort()).toEqual(["TASK-2", "TASK-3"]);
 
 			await act(async () => {

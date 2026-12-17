@@ -2,7 +2,14 @@ import type { SectionValue } from "../markdown/sections.ts";
 import { taskFrontmatter } from "../markdown/task-frontmatter.ts";
 import type { Task } from "../types/index.ts";
 import { parseSequenceReference } from "./sequence.ts";
-import type { FieldType, SchemaCondition, SchemaField, TaskSchema } from "./types.ts";
+import {
+	deadlineDays,
+	type FieldType,
+	type SchemaCondition,
+	type SchemaField,
+	type TaskSchema,
+	type Urgency,
+} from "./types.ts";
 
 export type FieldValue = string | number | boolean | string[];
 export type FieldOperator = "=" | "!=" | "<" | "<=" | ">" | ">=";
@@ -436,14 +443,25 @@ export class FieldRegistry {
 	}
 
 	isOverdue(task: Task, fieldKey: string, today = new Date()): boolean {
+		const date = this.deadline(task, fieldKey);
+		return date !== undefined && date < relativeDay("today", today);
+	}
+
+	/** Green, yellow or red for a date under its overdue rule: safe with at least safe_days days left, warning with at least warning_days, urgent after that. */
+	urgency(task: Task, fieldKey: string, today = new Date()): Urgency | undefined {
+		const date = this.deadline(task, fieldKey);
+		if (date === undefined) return undefined;
+		const { safe, warning } = deadlineDays(this.definition(fieldKey));
+		if (date >= relativeDay(`+${safe}d`, today)) return "safe";
+		return date >= relativeDay(`+${warning}d`, today) ? "warning" : "urgent";
+	}
+
+	/** The field's date while its overdue rule applies. */
+	private deadline(task: Task, fieldKey: string): string | undefined {
 		const field = this.definition(fieldKey);
-		if (field.type !== "date" || !field.overdue_when) return false;
+		if (field.type !== "date" || !field.overdue_when) return undefined;
 		const value = this.getField(task, fieldKey);
-		return (
-			typeof value === "string" &&
-			value < relativeDay("today", today) &&
-			this.conditionMatches(task, field.overdue_when)
-		);
+		return typeof value === "string" && this.conditionMatches(task, field.overdue_when) ? value : undefined;
 	}
 
 	overdueFields(task: Task, today = new Date()): string[] {

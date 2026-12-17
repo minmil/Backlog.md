@@ -3,7 +3,6 @@ import { JSDOM } from "jsdom";
 import type React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import LabelFilterDropdown from "../web/components/LabelFilterDropdown.tsx";
 import SelectControl from "../web/components/SelectControl.tsx";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
@@ -68,6 +67,27 @@ describe("shared dropdown search", () => {
 		await view.unmount();
 	});
 
+	it("places the menu before focus moves into it and keeps that focus from scrolling the page", async () => {
+		const view = await render(<SelectControl value="" aria-label="Client" onChange={() => {}}>
+			<option value="">All clients</option>
+			{clients.map((client) => <option key={client} value={client}>{client}</option>)}
+		</SelectControl>);
+		// An unplaced menu sits in the page flow at the end of the body, where taking focus scrolls the page down to it.
+		const focused: { position: string; preventScroll?: boolean }[] = [];
+		const focus = window.HTMLInputElement.prototype.focus;
+		window.HTMLInputElement.prototype.focus = function (this: HTMLInputElement, options?: FocusOptions) {
+			focused.push({ position: this.closest<HTMLElement>("body > div")?.style.position ?? "", preventScroll: options?.preventScroll });
+			focus.call(this, options);
+		};
+		try {
+			await act(async () => { view.container.querySelector<HTMLButtonElement>('button[aria-label="Client"]')?.click(); });
+		} finally {
+			window.HTMLInputElement.prototype.focus = focus;
+		}
+		expect(focused).toEqual([{ position: "fixed", preventScroll: true }]);
+		await view.unmount();
+	});
+
 	it("keeps short menus without a search box and picks with the arrow keys and Enter", async () => {
 		let selected = "";
 		const view = await render(<SelectControl value="a" aria-label="Project" onChange={(event) => { selected = event.target.value; }}>
@@ -86,18 +106,4 @@ describe("shared dropdown search", () => {
 		await view.unmount();
 	});
 
-	it("gives a long multiple-choice filter the same search box", async () => {
-		const view = await render(<LabelFilterDropdown availableLabels={clients} selectedLabels={[]} onChange={() => {}} menuId="clients-menu" label="Clients" />);
-		await act(async () => { view.container.querySelector<HTMLButtonElement>("button[aria-controls='clients-menu']")?.click(); });
-		const search = view.container.querySelector<HTMLInputElement>("#clients-menu input[type='text']");
-		expect(search).toBeTruthy();
-		await type(search as HTMLInputElement, "acme");
-		expect([...view.container.querySelectorAll("#clients-menu label span")].map((label) => label.textContent)).toEqual(["Acme Bank", "Acme Securities"]);
-		await view.unmount();
-
-		const short = await render(<LabelFilterDropdown availableLabels={clients.slice(0, 3)} selectedLabels={[]} onChange={() => {}} menuId="short-menu" />);
-		await act(async () => { short.container.querySelector<HTMLButtonElement>("button[aria-controls='short-menu']")?.click(); });
-		expect(short.container.querySelector("#short-menu input[type='text']")).toBeNull();
-		await short.unmount();
-	});
 });

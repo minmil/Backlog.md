@@ -49,7 +49,6 @@ const renderBoard = (options: {
 		activeRoot?.render(
 			<Board
 				onEditTask={() => {}}
-				onNewTask={() => {}}
 				tasks={[draggedTask]}
 				statuses={STATUSES}
 				isLoading={false}

@@ -1041,9 +1041,9 @@ describe("task detail routes", () => {
 		const container = await renderApp("/board?type=bug&lane=none");
 		assertState(
 			() =>
-				new URLSearchParams(window.location.search).get("type") === "Bug" &&
+				new URLSearchParams(window.location.search).get("type") === "bug" &&
 				(container.textContent?.includes(tasks[0]?.title ?? "") ?? false),
-			"canonical filtered board",
+			"filtered board",
 		);
 		const filteredSearch = window.location.search;
 
@@ -1151,15 +1151,15 @@ describe("task detail routes", () => {
 		expect(container.textContent).toContain(customerTask.title);
 		expect(container.textContent).not.toContain(tasks[0]?.title ?? "");
 		expect(new URLSearchParams(window.location.search).get("type")).toBe("Customer Request");
-		const typeSelect = container.querySelector("select[aria-label='Filter tasks by type']") as HTMLSelectElement;
-		expect(Array.from(typeSelect.options).map((option) => option.value)).toContain("Customer Request");
+		const pills = Array.from(container.querySelectorAll("[aria-label='Filters in use'] > span"), (pill) => pill.textContent);
+		expect(pills).toEqual(["Type: Customer Request"]);
 	});
 
 	it("keeps a filtered board query when a sidebar search result opens and closes", async () => {
 		const container = await renderApp("/board?type=bug&lane=none");
 		assertState(
 			() =>
-				new URLSearchParams(window.location.search).get("type") === "Bug" &&
+				new URLSearchParams(window.location.search).get("type") === "bug" &&
 				(container.textContent?.includes(tasks[0]?.title ?? "") ?? false),
 			"filtered board before sidebar search",
 		);
@@ -1199,7 +1199,7 @@ describe("task detail routes", () => {
 		expect(window.location.search).toBe(filteredSearch);
 	});
 
-	it("keeps legacy highlight links while canonicalizing and closing them cleanly", async () => {
+	it("keeps legacy highlight links and closes them cleanly", async () => {
 		const container = await renderApp("/?highlight=BACK-101&lane=none&type=bug");
 		assertState(
 			() =>
@@ -1207,14 +1207,14 @@ describe("task detail routes", () => {
 				Boolean(container.querySelector("[role='dialog']")),
 			"legacy highlight route",
 		);
-		expect(window.location.search).toBe("?lane=none&type=Bug");
+		expect(window.location.search).toBe("?lane=none&type=bug");
 
 		const closeButton = container.querySelector("button[aria-label='Close modal']");
 		expect(closeButton).toBeTruthy();
 		await clickWithHistory(closeButton as HTMLButtonElement);
 		expect(window.location.pathname).toBe("/board");
 		expect(container.querySelector("[role='dialog']")).toBeNull();
-		expect(window.location.search).toBe("?lane=none&type=Bug");
+		expect(window.location.search).toBe("?lane=none&type=bug");
 	});
 
 	it("pushes a stable list URL and keeps close, Back, and Forward coherent", async () => {

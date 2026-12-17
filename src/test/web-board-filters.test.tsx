@@ -9,6 +9,7 @@ import type { Task } from "../types/index.ts";
 import BoardPage from "../web/components/BoardPage.tsx";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 import { apiClient } from "../web/lib/api.ts";
+import { FilterTopBar, filterControls as ui } from "./filter-controls-driver.tsx";
 import { pinTimeZone } from "./pin-timezone.ts";
 
 const createTask = (overrides: Partial<Task>): Task => ({
@@ -122,6 +123,7 @@ const renderBoardPage = (
 		activeRoot?.render(
 			<BrowserRouter>
 				<SchemaProvider initialSchema={schema}>
+				<FilterTopBar>
 				<BoardPage
 					tasks={renderedTasks}
 					statuses={renderedStatuses}
@@ -133,33 +135,16 @@ const renderBoardPage = (
 					archivedMilestones={[]}
 					isLoading={false}
 					onEditTask={() => {}}
-					onNewTask={() => {}}
 					dateFormat={options.dateFormat}
 					onRefreshData={options.onRefreshData}
 					onTasksUpdated={options.onTasksUpdated}
 				/>
+				</FilterTopBar>
 				</SchemaProvider>
 			</BrowserRouter>,
 		);
 	});
 	return container as HTMLElement;
-};
-
-const getSelectByFirstOption = (container: HTMLElement, firstOptionText: string): HTMLSelectElement => {
-	const select = Array.from(container.querySelectorAll("select")).find(
-		(element) => element.options[0]?.textContent === firstOptionText,
-	);
-	expect(select).toBeTruthy();
-	return select as HTMLSelectElement;
-};
-
-const setSelectValue = async (select: HTMLSelectElement, value: string) => {
-	await act(async () => {
-		const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
-		valueSetter?.call(select, value);
-		select.dispatchEvent(new window.Event("change", { bubbles: true }));
-		await Promise.resolve();
-	});
 };
 
 const clickElement = async (element: Element) => {
@@ -186,13 +171,6 @@ const waitFor = async (predicate: () => boolean) => {
 	}
 };
 
-const toggleCheckbox = async (checkbox: HTMLInputElement) => {
-	await act(async () => {
-		checkbox.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
-		await Promise.resolve();
-	});
-};
-
 const expectVisibleTasks = (container: HTMLElement, expected: string[]) => {
 	const text = container.textContent ?? "";
 	for (const title of expected) {
@@ -205,65 +183,15 @@ const expectVisibleTasks = (container: HTMLElement, expected: string[]) => {
 	}
 };
 
-const expectBoardFiltersInHeader = (container: HTMLElement) => {
-	const toolbar = container.querySelector("[aria-label='Board view controls']");
-	expect(toolbar).toBeTruthy();
-	expect(toolbar?.textContent).toContain("All Tasks");
-	expect(toolbar?.textContent).toContain("Milestone");
-	const heading = Array.from(container.querySelectorAll("h2")).find(
-		(element) => element.textContent?.trim() === "Kanban Board",
-	);
-	const newTaskButton = Array.from(container.querySelectorAll("button")).find(
-		(button) => button.textContent?.trim() === "+ New Task",
-	);
-	const header = heading?.parentElement?.parentElement;
-	expect(heading).toBeTruthy();
-	expect(newTaskButton).toBeTruthy();
-	expect(heading?.parentElement?.contains(newTaskButton as HTMLButtonElement)).toBe(true);
-	expect(heading?.parentElement?.className).toContain("flex-wrap");
-	expect(header?.className).toContain("space-y-3");
-	expect(toolbar?.parentElement).toBe(header);
-	expect(heading?.parentElement?.contains(toolbar as HTMLElement)).toBe(false);
-
-	const boardFilters = toolbar?.querySelector("[aria-label='Task filters']");
-	expect(boardFilters).toBeTruthy();
-
-	for (const ariaLabel of ["Filter tasks by assignee", "Filter tasks by type", "Filter tasks by priority"]) {
-		const select = container.querySelector(`select[aria-label='${ariaLabel}']`) as HTMLSelectElement | null;
-		const trigger = container.querySelector(`button[aria-label='${ariaLabel}']`) as HTMLButtonElement | null;
-		expect(select).toBeTruthy();
-		expect(toolbar?.contains(select)).toBe(true);
-		expect(trigger?.className).toContain("min-w-[140px]");
-		expect(trigger?.className).toContain("h-10");
-		expect(trigger?.className).toContain("rounded-lg");
-		expect(trigger?.className).toContain("border-gray-300");
-		expect(trigger?.className).toContain("focus:ring-stone-500");
-	}
-
-	expect(container.querySelector("select[aria-label='Filter tasks by label']")).toBeNull();
-	const labelsButton = getBoardLabelsButton(container);
-	expect(toolbar?.contains(labelsButton)).toBe(true);
-	expect(labelsButton.className).toContain("min-w-[200px]");
-	expect(labelsButton.className).toContain("rounded-lg");
-	expect(labelsButton.className).toContain("border-gray-300");
-	expect(labelsButton.className).toContain("focus:ring-stone-500");
+/** Ticks values of one field in the Filter panel and closes it again. */
+const choose = async (field: string, ...values: string[]) => {
+	await ui.open();
+	await ui.field(field);
+	await ui.tick(...values);
+	await ui.close();
 };
 
-const getBoardLabelsButton = (container: HTMLElement): HTMLButtonElement => {
-	const button = container.querySelector("button[aria-controls='task-filter-labels']");
-	expect(button).toBeTruthy();
-	return button as HTMLButtonElement;
-};
-
-const getBoardLabelCheckbox = (container: HTMLElement, label: string): HTMLInputElement => {
-	const labelElement = Array.from(container.querySelectorAll("#task-filter-labels label")).find(
-		(element) => element.textContent?.trim() === label,
-	);
-	expect(labelElement).toBeTruthy();
-	const checkbox = labelElement?.querySelector("input[type='checkbox']");
-	expect(checkbox).toBeTruthy();
-	return checkbox as HTMLInputElement;
-};
+const params = () => new URLSearchParams(window.location.search);
 
 afterEach(() => {
 	if (activeRoot) {
@@ -283,16 +211,16 @@ describe("Web board filters", () => {
 			createTask({ id: "task-301", title: "Buyer review", fieldValues: { side: "Buyer" } }),
 			createTask({ id: "task-302", title: "Seller review", fieldValues: { side: "Seller" } }),
 		] });
-		const select = container.querySelector<HTMLSelectElement>('select[aria-label="Filter tasks by side"]');
-		expect(select).toBeTruthy();
-		expect(container.querySelector('select[aria-label="Filter tasks by priority"]')).toBeNull();
-		await setSelectValue(select as HTMLSelectElement, "Buyer");
-		expect(new URLSearchParams(window.location.search).get("side")).toBe("Buyer");
+		await ui.open();
+		expect(ui.fields()).toEqual(["Side"]);
+		expect(ui.values()).toEqual(["Buyer", "Seller"]);
+		await ui.tick("Buyer");
+		expect(params().get("side")).toBe("Buyer");
 		expect(container.textContent).toContain("Buyer review");
 		expect(container.textContent).not.toContain("Seller review");
 	});
 
-	it("canonicalizes a custom enum URL filter through the schema", async () => {
+	it("reads a custom enum URL filter in any case through the schema", async () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.side = { type: "enum", label: "Side", values: ["Buyer", "Seller"] };
 		schema.ui.task_filters = ["side"];
@@ -300,7 +228,6 @@ describe("Web board filters", () => {
 			createTask({ id: "task-301", title: "Buyer review", fieldValues: { side: "Buyer" } }),
 			createTask({ id: "task-302", title: "Seller review", fieldValues: { side: "Seller" } }),
 		] });
-		await waitFor(() => new URLSearchParams(window.location.search).get("side") === "Buyer");
 		expect(container.textContent).toContain("Buyer review");
 		expect(container.textContent).not.toContain("Seller review");
 	});
@@ -358,30 +285,39 @@ describe("Web board filters", () => {
 			availableTypes: ["Bug", "Docs", "Enhancement"],
 		});
 
-		expectBoardFiltersInHeader(container);
+		// The Filter button sits in the top bar; the board itself has no page title, create button or filter dock.
+		expect(ui.button()?.textContent).toBe("Filter");
+		expect(container.querySelector("h1, h2")).toBeNull();
+		expect(container.querySelector("[aria-label='Task filters']")).toBeNull();
 		expectVisibleTasks(container, ["Fix login bug", "Write docs", "Improve board", "Triage unassigned issue"]);
 
-		await setSelectValue(getSelectByFirstOption(container, "All assignees"), "alice");
-		expect(new URLSearchParams(window.location.search).get("assignee")).toBe("alice");
+		await choose("Assignee", "alice");
+		expect(params().get("assignee")).toBe("alice");
 		expectVisibleTasks(container, ["Fix login bug", "Improve board"]);
 
-		await clickElement(getBoardLabelsButton(container));
-		await toggleCheckbox(getBoardLabelCheckbox(container, "bug"));
-		expect(new URLSearchParams(window.location.search).get("label")).toBe("bug");
+		await choose("Labels", "bug");
+		expect(params().get("labels")).toBe("bug");
 		expectVisibleTasks(container, ["Fix login bug"]);
 
-		await toggleCheckbox(getBoardLabelCheckbox(container, "enhancement"));
-		expect(new URLSearchParams(window.location.search).getAll("label")).toEqual(["bug", "enhancement"]);
-		expect(getBoardLabelsButton(container).textContent).toContain("2 selected");
+		await choose("Labels", "enhancement");
+		expect(params().getAll("labels")).toEqual(["bug", "enhancement"]);
 		expectVisibleTasks(container, ["Fix login bug", "Improve board"]);
 
-		await setSelectValue(getSelectByFirstOption(container, "All types"), "Bug");
-		expect(new URLSearchParams(window.location.search).get("type")).toBe("Bug");
+		await choose("Type", "Bug");
+		expect(params().get("type")).toBe("Bug");
 		expectVisibleTasks(container, ["Fix login bug"]);
 
-		await setSelectValue(getSelectByFirstOption(container, "All priorities"), "high");
-		expect(new URLSearchParams(window.location.search).get("priority")).toBe("high");
+		await choose("Priority", "high");
+		expect(params().get("priority")).toBe("high");
 		expectVisibleTasks(container, ["Fix login bug"]);
+
+		// The pills sit on their own line below the view row, not inside it.
+		const toolbar = container.querySelector("[aria-label='Board view controls']");
+		const pills = container.querySelector("[aria-label='Filters in use']");
+		expect(toolbar?.contains(pills)).toBe(false);
+		expect(toolbar?.parentElement?.contains(pills)).toBe(true);
+		expect(ui.pills()).toEqual(["Assignee: alice", "Labels: bug, enhancement", "Priority: high", "Type: Bug"]);
+		expect(ui.button()?.getAttribute("aria-label")).toBe("Filter, 4 in use");
 	});
 
 	it("renders and filters configured custom priorities", async () => {
@@ -398,25 +334,18 @@ describe("Web board filters", () => {
 			availablePriorities: ["Very High", "High", "Medium", "Low", "Very Low"],
 		});
 
-		const prioritySelect = getSelectByFirstOption(container, "All priorities");
-		expect(Array.from(prioritySelect.options).map((option) => option.textContent)).toEqual([
-			"All priorities",
-			"Very High",
-			"High",
-			"Medium",
-			"Low",
-			"Very Low",
-		]);
-
-		await setSelectValue(prioritySelect, "Very High");
+		await ui.open();
+		await ui.field("Priority");
+		expect(ui.values()).toEqual(["Very High", "High", "Medium", "Low", "Very Low"]);
+		await ui.tick("Very High");
 		const text = container.textContent ?? "";
-		expect(new URLSearchParams(window.location.search).get("priority")).toBe("Very High");
+		expect(params().get("priority")).toBe("Very High");
 		expect(text).toContain("Escalate production incident");
 		expect(text).toContain("Very High");
 		expect(text).not.toContain("Fix login bug");
 	});
 
-	it("renders configured task types and canonicalizes type filters from the URL", async () => {
+	it("renders configured task types and reads type filters from the URL in any case", async () => {
 		const customTasks = [
 			createTask({ id: "task-201", title: "Fix checkout", type: "Bug" }),
 			createTask({ id: "task-202", title: "Interview customers", type: "Customer Request" }),
@@ -427,32 +356,26 @@ describe("Web board filters", () => {
 			availableTypes: ["Bug", "Customer Request"],
 		});
 
-		await waitFor(() => new URLSearchParams(window.location.search).get("type") === "Customer Request");
-
-		const typeSelect = getSelectByFirstOption(container, "All types");
-		expect(Array.from(typeSelect.options).map((option) => option.textContent)).toEqual([
-			"All types",
-			"Bug",
-			"Customer Request",
-		]);
-		expect(typeSelect.value).toBe("Customer Request");
+		expect(ui.pills()).toEqual(["Type: Customer Request"]);
+		await ui.open();
+		await ui.field("Type");
+		expect(ui.values()).toEqual(["Bug", "Customer Request"]);
+		expect(ui.checked()).toEqual(["Customer Request"]);
 		expect(container.textContent).toContain("Interview customers");
 		expect(container.textContent).not.toContain("Fix checkout");
 		expect(container.textContent).not.toContain("Unclassified follow-up");
 	});
 
-	it("clears unsupported task type URL values", async () => {
+	it("ignores unsupported task type URL values", async () => {
 		const container = renderBoardPage("http://localhost/board?type=unsupported", {
 			availableTypes: ["Bug", "Feature"],
 		});
 
-		await waitFor(() => new URLSearchParams(window.location.search).get("type") === null);
-
-		expect(getSelectByFirstOption(container, "All types").value).toBe("");
+		expect(ui.pills()).toEqual([]);
 		expectVisibleTasks(container, ["Fix login bug", "Write docs", "Improve board", "Triage unassigned issue"]);
 	});
 
-	it("canonicalizes mixed-case configured priority URL values", async () => {
+	it("reads mixed-case configured priority URL values", async () => {
 		const customTasks = [
 			...tasks,
 			createTask({
@@ -466,19 +389,15 @@ describe("Web board filters", () => {
 			availablePriorities: ["Very High", "High", "Medium", "Low"],
 		});
 
-		await waitFor(() => new URLSearchParams(window.location.search).get("priority") === "Very High");
-
-		expect(getSelectByFirstOption(container, "All priorities").value).toBe("Very High");
+		expect(ui.pills()).toEqual(["Priority: Very High"]);
 		expect(container.textContent).toContain("Escalate production incident");
 		expect(container.textContent).not.toContain("Fix login bug");
 	});
 
-	it("clears unsupported priority URL values", async () => {
+	it("ignores unsupported priority URL values", async () => {
 		const container = renderBoardPage("http://localhost/board?priority=urgent");
 
-		await waitFor(() => new URLSearchParams(window.location.search).get("priority") === null);
-
-		expect(getSelectByFirstOption(container, "All priorities").value).toBe("");
+		expect(ui.pills()).toEqual([]);
 		expectVisibleTasks(container, ["Fix login bug", "Write docs", "Improve board", "Triage unassigned issue"]);
 	});
 
@@ -487,11 +406,10 @@ describe("Web board filters", () => {
 			availableLabels: ["Bug", "Docs", "enhancement"],
 		});
 
-		await clickElement(getBoardLabelsButton(container));
-		await toggleCheckbox(getBoardLabelCheckbox(container, "Bug"));
+		await choose("Labels", "Bug");
 
-		expect(new URLSearchParams(window.location.search).get("label")).toBe("Bug");
-		expect(getBoardLabelsButton(container).textContent).toContain("Bug");
+		expect(params().get("labels")).toBe("Bug");
+		expect(ui.pills()).toEqual(["Labels: Bug"]);
 		expectVisibleTasks(container, ["Fix login bug", "Triage unassigned issue"]);
 	});
 
@@ -500,12 +418,7 @@ describe("Web board filters", () => {
 			"http://localhost/board?assignee=alice&label=bug&priority=high&type=bug&view=compact",
 			{ availableTypes: ["Bug", "Feature"] },
 		);
-		await waitFor(() => new URLSearchParams(window.location.search).get("type") === "Bug");
-
-		expect(getSelectByFirstOption(container, "All assignees").value).toBe("alice");
-		expect(getBoardLabelsButton(container).textContent).toContain("bug");
-		expect(getSelectByFirstOption(container, "All priorities").value).toBe("high");
-		expect(getSelectByFirstOption(container, "All types").value).toBe("Bug");
+		expect(ui.pills()).toEqual(["Assignee: alice", "Labels: bug", "Priority: high", "Type: Bug"]);
 		expectVisibleTasks(container, ["Fix login bug"]);
 
 		const clearButton = Array.from(container.querySelectorAll("button")).find((button) =>
@@ -517,6 +430,7 @@ describe("Web board filters", () => {
 		const searchParams = new URLSearchParams(window.location.search);
 		expect(searchParams.get("assignee")).toBeNull();
 		expect(searchParams.getAll("label")).toEqual([]);
+		expect(searchParams.getAll("labels")).toEqual([]);
 		expect(searchParams.get("priority")).toBeNull();
 		expect(searchParams.get("type")).toBeNull();
 		expect(searchParams.get("view")).toBe("compact");
@@ -529,7 +443,7 @@ describe("Web board filters", () => {
 		expect(container.textContent).toContain("m-1");
 		expect(container.textContent).toContain("m-2");
 
-		await setSelectValue(getSelectByFirstOption(container, "All assignees"), "alice");
+		await choose("Assignee", "alice");
 
 		const text = container.textContent ?? "";
 		expect(text).toContain("Fix login bug");
