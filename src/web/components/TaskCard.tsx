@@ -9,7 +9,7 @@ import { FallbackLanguageCode } from './schema/DisplayLanguageContext.tsx';
 import { useSnapshotMode } from '../contexts/SnapshotModeContext.tsx';
 import { isTerminalStatus } from '../../utils/terminal-status.ts';
 import { identityDividerClass } from './task-identity.ts';
-import SubtaskProgress, { ParentTaskMarker } from './SubtaskProgress.tsx';
+import SubtaskProgress from './SubtaskProgress.tsx';
 
 export function getDueUrgencyClass(dueDate: string | undefined, status: string, statuses: readonly string[], now = new Date()): string {
   if (isTerminalStatus(status, statuses)) return '';
@@ -40,8 +40,6 @@ interface TaskCardProps {
   onSelect?: (event: { shiftKey: boolean }) => void;
   isSelectionDragging?: boolean;
   onSelectionDragChange?: (active: boolean) => void;
-  /** The parent's ID, when this subtask is shown apart from its parent. */
-  parentMarker?: string;
   /** Moves the card one place up or down among its siblings (Alt+Up / Alt+Down). */
   onKeyboardMove?: (direction: 'up' | 'down') => void;
   /** True while this card's parent is being dragged, since the card moves with it. */
@@ -97,7 +95,6 @@ const TaskCard: React.FC<TaskCardProps> = ({
   isSelectionDragging = false,
   onSelectionDragChange,
   subtaskProgress,
-  parentMarker,
   onKeyboardMove,
   isGroupDragging = false,
 }) => {
@@ -259,7 +256,6 @@ const TaskCard: React.FC<TaskCardProps> = ({
           <span className="flex min-w-0 items-center font-mono text-xs text-gray-400 transition-colors duration-200 dark:text-gray-500">
             <span className={cardId ? `${identityDividerClass} shrink-0` : 'shrink-0'}>{task.id.replace(/^TASK-/i, 'T-')}</span>
             {cardId && <span className="min-w-0 truncate font-medium text-gray-600 dark:text-gray-300" data-field={cardIdField} title={`${cardIdLabel}: ${cardId}`}>{cardId}</span>}
-            {parentMarker && <span className="ml-2 shrink-0"><ParentTaskMarker parentId={parentMarker} label={parentMarker.replace(/^TASK-/i, 'T-')} /></span>}
           </span>
           {(subtaskProgress || acceptanceCriteriaProgress && acceptanceCriteriaProgress.total > 1) && <span className="flex shrink-0 items-center gap-2">
             {subtaskProgress && <SubtaskProgress progress={subtaskProgress} />}

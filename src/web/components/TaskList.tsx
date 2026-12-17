@@ -26,7 +26,7 @@ import { ColumnResizeHandle, useColumnWidths, useSyncedHorizontalScroll } from "
 import { buildHierarchyRows, countSubtaskProgress, flatHierarchyRows, type HierarchyRow, visibleHierarchyRows } from "../lib/task-hierarchy.ts";
 import { useSubtaskLayout } from "../hooks/useSubtaskLayout.ts";
 import SubtaskLayoutControl from "./SubtaskLayoutControl.tsx";
-import SubtaskProgress, { ParentTaskMarker } from "./SubtaskProgress.tsx";
+import SubtaskProgress from "./SubtaskProgress.tsx";
 
 interface TaskListProps {
 	onEditTask: (task: Task) => void;
@@ -54,6 +54,16 @@ const FROZEN_TASK_TITLE_WIDTH_REM = 22;
 /** Every body cell clips to its column, so a narrowed column ends its content with "…" instead of running under the next one. */
 const CELL_CLASS = "overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2.5";
 const FROZEN_EDGE_CLASS = "shadow-[inset_-1px_0_0_var(--color-gray-200)] dark:shadow-[inset_-1px_0_0_var(--color-gray-600)]";
+/**
+ * Row colours by nesting depth in Grouped mode: a task, its subtask, anything deeper. Each step moves one tone away
+ * from the task row, lighter on the dark theme and greyer on the light one. The row sets the colours and its frozen
+ * cells read them, since those cells sit above the ones scrolling under them and need the same opaque background.
+ */
+const ROW_TONES = [
+	"[--row-bg:var(--color-white)] [--row-hover:var(--color-gray-50)] dark:[--row-bg:var(--color-gray-800)] dark:[--row-hover:var(--color-gray-700)]",
+	"[--row-bg:var(--color-gray-100)] [--row-hover:var(--color-gray-200)] dark:[--row-bg:color-mix(in_oklab,var(--color-gray-800)_65%,var(--color-gray-700))] dark:[--row-hover:var(--color-gray-700)]",
+	"[--row-bg:color-mix(in_oklab,var(--color-gray-100)_50%,var(--color-gray-200))] [--row-hover:color-mix(in_oklab,var(--color-gray-200)_60%,var(--color-gray-300))] dark:[--row-bg:color-mix(in_oklab,var(--color-gray-800)_30%,var(--color-gray-700))] dark:[--row-hover:color-mix(in_oklab,var(--color-gray-700)_70%,var(--color-gray-600))]",
+];
 
 function compareTaskIdsAscending(a: Task, b: Task): number {
 	return compareTaskIds(a.id, b.id);
@@ -615,7 +625,7 @@ const TaskList: React.FC<TaskListProps> = ({
 		if (index >= frozenColumnKeys.length) return cell;
 		const background = task.branch
 			? "bg-amber-50/50 group-hover:bg-amber-100/70 dark:bg-amber-900/10 dark:group-hover:bg-amber-900/20"
-			: "bg-white group-hover:bg-gray-50 dark:bg-gray-800 dark:group-hover:bg-gray-700";
+			: "bg-(--row-bg) group-hover:bg-(--row-hover)";
 		return React.cloneElement(cell, {
 			className: `${cell.props.className ?? ""} lg:sticky z-[2] ${background} ${index === frozenColumnKeys.length - 1 ? FROZEN_EDGE_CLASS : ""}`,
 			style: { ...cell.props.style, left: frozenOffsets[index] },
@@ -740,8 +750,6 @@ const TaskList: React.FC<TaskListProps> = ({
 									const isFromOtherBranch = Boolean(task.branch);
 									const expanded = isExpanded(row);
 									const progress = subtaskProgress.get(task.id);
-									// The parent ID marks a subtask whenever its parent is not the row it sits under.
-									const parentMarker = task.parentTaskId && row.parentId === null ? task.parentTaskId : undefined;
 
 									return (
 										<tr
@@ -749,10 +757,11 @@ const TaskList: React.FC<TaskListProps> = ({
 											onClick={() => onEditTask(task)}
 											title={row.context ? "Outside the current filter" : undefined}
 											data-context-row={row.context ? "" : undefined}
+											data-depth={isGrouped && row.depth > 0 ? Math.min(row.depth, ROW_TONES.length - 1) : undefined}
 											className={`group cursor-pointer transition-colors ${row.context ? "opacity-60 " : ""}${
 												isFromOtherBranch
 													? "bg-amber-50/50 hover:bg-amber-100/70 dark:bg-amber-900/10 dark:hover:bg-amber-900/20"
-													: "bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700/50"
+													: `${ROW_TONES[isGrouped ? Math.min(row.depth, ROW_TONES.length - 1) : 0]} bg-(--row-bg) hover:bg-(--row-hover)`
 											}`}
 										>
 											{columnKeys.map((key, index) => freezeCell(key === "id" ? <td key={key} className={`${CELL_CLASS} text-xs font-mono text-gray-500 dark:text-gray-400`}>
@@ -797,7 +806,6 @@ const TaskList: React.FC<TaskListProps> = ({
 														<TaskDisplayTitle task={task} />
 													</button>
 													{progress && <SubtaskProgress progress={progress} />}
-													{parentMarker && <ParentTaskMarker parentId={parentMarker} />}
 													{isFromOtherBranch && task.branch && (
 														<span
 															className="inline-flex shrink-0 items-center rounded-circle bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"

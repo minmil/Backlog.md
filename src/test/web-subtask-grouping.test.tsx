@@ -75,12 +75,12 @@ describe("All Tasks subtask layout", () => {
 		task("TASK-3.1", { title: "Orphan child", parentTaskId: "TASK-3" }),
 	];
 
-	const renderList = (url = "/") =>
+	const renderList = (url = "/", tasks = TASKS) =>
 		mount(
 			<MemoryRouter initialEntries={[url]}>
 				<SchemaProvider initialSchema={getDefaultTaskSchema()}>
 					<TaskList
-						tasks={TASKS}
+						tasks={tasks}
 						availableStatuses={["To Do", "In Progress", "Done"]}
 						availableLabels={[]}
 						availableMilestones={["M1"]}
@@ -103,8 +103,8 @@ describe("All Tasks subtask layout", () => {
 		expect(fold.getAttribute("aria-expanded")).toBe("false");
 		const parentRow = container.querySelectorAll("tbody tr")[2] as HTMLElement;
 		expect(parentRow.querySelector("[aria-label='Subtask progress']")?.textContent).toBe("1/2");
-		// A subtask whose parent is not listed shows the parent's ID.
-		expect(container.querySelectorAll("tbody tr")[0]?.textContent).toContain("Subtask of TASK-3");
+		// A subtask whose parent is not listed carries no parent marker: its dotted ID already names the parent.
+		expect(container.querySelectorAll("tbody tr")[0]?.textContent).not.toContain("Subtask of");
 	});
 
 	it("unfolds a parent to show its subtasks indented under it", async () => {
@@ -114,6 +114,23 @@ describe("All Tasks subtask layout", () => {
 		const childTitle = container.querySelectorAll("tbody tr")[3]?.querySelectorAll("td")[1]?.firstElementChild as HTMLElement;
 		expect(childTitle.style.paddingLeft).toBe("1.25rem");
 		expect(button(container, "Hide 2 subtasks of TASK-1").getAttribute("aria-expanded")).toBe("true");
+	});
+
+	it("tones rows by nesting depth in Grouped mode, with one tone for every level past the second", async () => {
+		const container = renderList("/", [
+			task("TASK-1"),
+			task("TASK-1.1", { parentTaskId: "TASK-1" }),
+			task("TASK-1.1.1", { parentTaskId: "TASK-1.1" }),
+			task("TASK-1.1.1.1", { parentTaskId: "TASK-1.1.1" }),
+		]);
+		await click(button(container, "Unfold all"));
+		const rows = () => Array.from(container.querySelectorAll("tbody tr"));
+		expect(rowIds(container)).toEqual(["TASK-1", "TASK-1.1", "TASK-1.1.1", "TASK-1.1.1.1"]);
+		expect(rows().map((row) => row.getAttribute("data-depth"))).toEqual([null, "1", "2", "2"]);
+		expect(new Set(rows().map((row) => row.className)).size).toBe(3);
+		await click(button(container, "Flat"));
+		expect(rows().map((row) => row.getAttribute("data-depth"))).toEqual([null, null, null, null]);
+		expect(new Set(rows().map((row) => row.className)).size).toBe(1);
 	});
 
 	it("sorts within each parent without splitting the group", async () => {
@@ -135,12 +152,12 @@ describe("All Tasks subtask layout", () => {
 		expect(container.textContent).toContain("Showing 1 of 5 tasks");
 	});
 
-	it("lists every task on its own in Flat mode, with the parent ID on subtasks", async () => {
+	it("lists every task on its own in Flat mode, without a parent marker on subtasks", async () => {
 		const container = renderList();
 		await click(button(container, "Flat"));
 		expect(rowIds(container)).toEqual(["TASK-3.1", "TASK-2", "TASK-1", "TASK-1.2", "TASK-1.1"]);
 		expect(container.querySelector("[aria-label*='subtasks of']")).toBeNull();
-		expect(container.querySelectorAll("tbody tr")[3]?.textContent).toContain("Subtask of TASK-1");
+		expect(container.querySelector("tbody")?.textContent).not.toContain("Subtask of");
 		expect(localStorage.getItem("backlog.subtaskLayout")).toBe("flat");
 	});
 });
@@ -196,20 +213,20 @@ describe("Board column subtask layout", () => {
 		});
 	};
 
-	it("shows subtasks under their parent in the same column and marks the rest with their parent ID", () => {
+	it("shows subtasks under their parent in the same column and leaves the rest unmarked", () => {
 		const container = renderColumn(true, []);
 		expect(cardIds(container)).toEqual(["TASK-5", "TASK-1", "TASK-1.1", "TASK-1.2", "TASK-6", "TASK-9.1"]);
 		const nested = card(container, "TASK-1.1").closest("[role='group']");
 		expect(nested?.getAttribute("aria-label")).toBe("Subtask of TASK-1");
 		expect(card(container, "TASK-1.1").textContent).not.toContain("Subtask of");
-		expect(card(container, "TASK-9.1").textContent).toContain("Subtask of T-9");
+		expect(card(container, "TASK-9.1").textContent).not.toContain("Subtask of");
 	});
 
-	it("keeps the saved order and marks every subtask in Flat mode", () => {
+	it("keeps the saved order and marks no subtask in Flat mode", () => {
 		const container = renderColumn(false, []);
 		expect(cardIds(container)).toEqual(COLUMN.map((item) => item.id));
 		expect(container.querySelector("[role='group']")).toBeNull();
-		expect(card(container, "TASK-1.1").textContent).toContain("Subtask of T-1");
+		expect(card(container, "TASK-1.1").textContent).not.toContain("Subtask of");
 	});
 
 	it("indents deeper subtasks no further than the first level", () => {

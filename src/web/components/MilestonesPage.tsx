@@ -12,6 +12,7 @@ import { useSchema } from "./schema/SchemaProvider.tsx";
 import { milestoneTerminology } from "../utils/milestone-terminology.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
 import { taskFieldWidth } from "./task-table-layout.ts";
+import CloseIcon from "./CloseIcon.tsx";
 
 type RemoveTaskHandling = "clear" | "reassign";
 
@@ -823,9 +824,7 @@ const MilestonesPage: React.FC<MilestonesPageProps> = ({
 								aria-label={`Clear ${milestoneTerms.singularLower} search`}
 								className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
 							>
-								<svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-									<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-								</svg>
+								<CloseIcon />
 							</button>
 						)}
 					</div>

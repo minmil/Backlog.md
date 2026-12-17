@@ -22,6 +22,7 @@ import { identityDividerClass } from "./task-identity.ts";
 import HeaderField, { hasHeaderValue } from "./schema/HeaderField.tsx";
 import { useSnapshotMode } from "../contexts/SnapshotModeContext.tsx";
 import { publishedTask } from "../../export/html-snapshot-render.ts";
+import CloseIcon from "./CloseIcon.tsx";
 
 interface Props {
   task?: Task | TaskDetail; // Optional for create mode
@@ -974,9 +975,7 @@ export const TaskDetailsModal: React.FC<Props> = ({
 		                className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:ring-offset-2 dark:focus:ring-offset-gray-900 transition-colors duration-200"
 		                title="Cancel"
 		              >
-                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <CloseIcon className="mr-2" />
                 Cancel
               </button>
 	              <button

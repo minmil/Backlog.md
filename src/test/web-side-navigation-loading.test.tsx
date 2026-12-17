@@ -2,8 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import BoardPage from "../web/components/BoardPage";
+import Layout from "../web/components/Layout";
 import SideNavigation from "../web/components/SideNavigation";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
+import { HealthCheckProvider } from "../web/contexts/HealthCheckContext";
+import { ThemeProvider } from "../web/contexts/ThemeContext";
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 
 const storage = new Map<string, string>();
@@ -130,5 +133,33 @@ describe("SideNavigation task loading", () => {
 		expect(failed).toContain("corpus failed");
 		expect(failed).toContain("Retry");
 		expect(failed).not.toContain("Empty");
+	});
+});
+
+describe("app layout", () => {
+	it("keeps absolutely positioned content inside the main scroll area", () => {
+		// A saved theme keeps the provider from asking the browser for the system preference.
+		storage.set("backlog-theme", "light");
+		let html = "";
+		try {
+			html = renderToString(
+				<MemoryRouter>
+					<ThemeProvider>
+						<HealthCheckProvider>
+							<SchemaProvider initialSchema={getDefaultTaskSchema()}>
+								<Layout projectName="Project" showSuccessToast={false} onDismissToast={() => {}} tasks={[]} docs={[]} decisions={[]} isLoading={false} onRefreshData={async () => {}} />
+							</SchemaProvider>
+						</HealthCheckProvider>
+					</ThemeProvider>
+				</MemoryRouter>,
+			);
+		} finally {
+			storage.delete("backlog-theme");
+		}
+		const main = html.match(/<main class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+		// Visually hidden text is absolutely positioned. Unless the scroll area is its containing block, such text far
+		// down a long view lies outside the app and gives the page its own scrollbar.
+		expect(main).toContain("overflow-y-auto");
+		expect(main).toContain("relative");
 	});
 });

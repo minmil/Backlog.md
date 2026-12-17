@@ -68,6 +68,27 @@ describe("shared dropdown search", () => {
 		await view.unmount();
 	});
 
+	it("places the menu before focus moves into it and keeps that focus from scrolling the page", async () => {
+		const view = await render(<SelectControl value="" aria-label="Client" onChange={() => {}}>
+			<option value="">All clients</option>
+			{clients.map((client) => <option key={client} value={client}>{client}</option>)}
+		</SelectControl>);
+		// An unplaced menu sits in the page flow at the end of the body, where taking focus scrolls the page down to it.
+		const focused: { position: string; preventScroll?: boolean }[] = [];
+		const focus = window.HTMLInputElement.prototype.focus;
+		window.HTMLInputElement.prototype.focus = function (this: HTMLInputElement, options?: FocusOptions) {
+			focused.push({ position: this.closest<HTMLElement>("body > div")?.style.position ?? "", preventScroll: options?.preventScroll });
+			focus.call(this, options);
+		};
+		try {
+			await act(async () => { view.container.querySelector<HTMLButtonElement>('button[aria-label="Client"]')?.click(); });
+		} finally {
+			window.HTMLInputElement.prototype.focus = focus;
+		}
+		expect(focused).toEqual([{ position: "fixed", preventScroll: true }]);
+		await view.unmount();
+	});
+
 	it("keeps short menus without a search box and picks with the arrow keys and Enter", async () => {
 		let selected = "";
 		const view = await render(<SelectControl value="a" aria-label="Project" onChange={(event) => { selected = event.target.value; }}>

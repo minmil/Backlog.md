@@ -430,7 +430,6 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
             <TaskCard
               task={task}
               subtaskProgress={subtaskProgressByTaskId?.get(task.id)}
-              parentMarker={task.parentTaskId && !nested ? task.parentTaskId : undefined}
               onKeyboardMove={canReorderColumn ? (direction) => moveWithKeyboard(task.id, direction) : undefined}
               isGroupDragging={Boolean(draggedRange && index > draggedRange.start && index < draggedRange.end)}
               onUpdate={onTaskUpdate}

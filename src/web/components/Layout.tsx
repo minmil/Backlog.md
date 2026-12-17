@@ -48,7 +48,8 @@ export default function Layout({
 			<div className="flex-1 flex flex-col min-h-0 min-w-0">
 				<Navigation projectName={projectName} loadingMessage={loadingMessage} />
 				<DuplicateIdWarning plan={duplicateRepairPlan} onRepaired={onRefreshData} />
-				<main className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden">
+				{/* `relative` keeps visually hidden (absolutely positioned) content inside this scroll area. Without it, such content far down a long view extends the page itself, which then scrolls past the app. */}
+				<main className="relative flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden">
 					<Outlet context={{ tasks, docs, decisions, isLoading, onRefreshData }} />
 				</main>
 			</div>

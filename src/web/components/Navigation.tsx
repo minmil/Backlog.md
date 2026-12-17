@@ -3,6 +3,7 @@ import { BranchIndexingIndicator } from './BranchIndexingIndicator';
 import ThemeToggle from './ThemeToggle';
 import LanguageToggle from './schema/LanguageToggle.tsx';
 import { useOfflineSave } from '../contexts/OfflineModeContext.tsx';
+import CloseIcon from './CloseIcon.tsx';
 
 interface NavigationProps {
     projectName: string;
@@ -80,7 +81,7 @@ const Navigation: React.FC<NavigationProps> = ({projectName, loadingMessage}) =>
             </div>
             {saveMessage && <div role="status" className={`absolute left-3 right-3 sm:left-auto sm:right-8 top-full z-50 mt-2 flex max-w-md items-start gap-3 rounded-md border bg-white px-3 py-2 text-sm shadow-lg dark:bg-gray-900 ${saveMessage.error ? 'border-red-400 text-red-700 dark:text-red-300' : 'border-stone-300 text-gray-700 dark:border-gray-600 dark:text-gray-200'}`}>
                 <span>{saveMessage.text}</span>
-                <button type="button" aria-label="Dismiss save message" onClick={() => setSaveMessage(null)}>×</button>
+                <button type="button" aria-label="Dismiss save message" onClick={() => setSaveMessage(null)} className="mt-0.5"><CloseIcon /></button>
             </div>}
         </nav>
     );
