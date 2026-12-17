@@ -17,7 +17,7 @@ const byText = <T extends Element>(elements: Iterable<T>, text: string): T | und
 
 /** Drives the Filter button, its panel, the value lists and the pills the way a person would. */
 export const filterControls = {
-	button: () => document.querySelector<HTMLButtonElement>("[data-testid='top-bar'] button"),
+	button: () => document.querySelector<HTMLButtonElement>("[data-testid='top-bar'] button[aria-haspopup]"),
 	dialog: () => document.querySelector<HTMLElement>("[role='dialog']"),
 	fields: () => Array.from(document.querySelectorAll("[aria-label='Filter fields'] button"), (button) => button.textContent ?? ""),
 	values: () => Array.from(document.querySelectorAll("[role='dialog'] [role='group'][aria-label$=' values'] [role='checkbox']"), (row) => row.textContent ?? ""),

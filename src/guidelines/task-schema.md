@@ -193,9 +193,9 @@ Each setting below lists field keys. Every listed field must be declared and not
 
 Kanban, All Tasks, and Statistics offer as filters every field that is not hidden and has values to pick, in the order of `fields`: `enum`, `multi-enum`, `bool`, `user`, `user-list`, and `milestone-ref` fields, and `labels`. Kanban leaves out `status`, which is already its columns. A field with no values to pick, neither declared nor on any task, is not offered. To choose and order a view's filters, give it a `filters` list under `board`, `task_list`, or `statistics`. An older `task_filters` list does the same for every view without a list of its own.
 
-A filter keeps the tasks whose field is one of the chosen values, or with is not, none of them; it can also choose tasks where the field is empty. Selections carry between the views that offer the same field and survive a browser reload. A selection on a field a view does not offer is ignored there and kept for the views that offer it. Reset filters clears the current view's filters only. Releases, drafts, task details, and document and decision views do not apply these filters. When at least one date field defines `overdue_when`, the filters also offer Overdue; a `filters` list adds it with an `overdue` entry. An older `exclude_status` entry is still accepted and adds nothing: the status filter's is not covers it.
+A filter keeps the tasks whose field is one of the chosen values, or with is not, none of them; it can also choose tasks where the field is empty. Selections carry between the views that offer the same field and survive a browser reload. A selection on a field a view does not offer is ignored there and kept for the views that offer it. Reset filters clears the current view's filters only. Releases, drafts, task details, and document and decision views do not apply these filters. When at least one date field defines `overdue_when`, each view also shows All / Due soon / Overdue beside its Filter button: Overdue keeps the tasks with a past date whose `overdue_when` applies, and Due soon keeps those and the ones due within the next 7 days under the same rule. It needs no list entry; an older `overdue` entry is still accepted and adds nothing. An older `exclude_status` entry is still accepted and adds nothing: the status filter's is not covers it.
 
-The page address carries the filters, one parameter per value: `status=To%20Do&status=Done` for is, `not.status=Done` for is not, and `__none` for an empty field, as in `milestone=__none`. A field whose key is one of the page's own parameters, `lang`, `lane`, `highlight`, or `overdue`, is written as `field.<key>`, as in `field.lang=fr`.
+The page address carries the filters, one parameter per value: `status=To%20Do&status=Done` for is, `not.status=Done` for is not, and `__none` for an empty field, as in `milestone=__none`. The deadline choice is `due=soon` or `due=overdue`; an older `overdue=1` reads as `due=overdue`. A field whose key is one of the page's own parameters, `lang`, `lane`, `highlight`, `due`, or `overdue`, is written as `field.<key>`, as in `field.lang=fr`.
 
 #### `board`
 
@@ -315,7 +315,7 @@ ui:
   board:
     card_id_field: client_ref
     card_fields: [type, project, priority, due_date, assignee]
-    filters: [project, type, assignee, priority, client_facing, overdue]
+    filters: [project, type, assignee, priority, client_facing]
   task_list:
     frozen_columns: [id, title]
     columns: [client_ref, status, project, type, priority, assignee, due_date, estimate_hours, go_live, outcome]

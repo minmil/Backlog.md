@@ -2,11 +2,13 @@ import { useCallback, useMemo } from "react";
 import type { Milestone, Task } from "../../types/index.ts";
 import { collectAvailableLabels } from "../../utils/label-filter.ts";
 import {
+	type Deadline,
+	DUE,
 	type FilterView,
 	filterChoices,
 	filterKeys,
+	hasDeadlines,
 	NO_VALUE,
-	OVERDUE,
 	readTaskFilters,
 	type TaskFilter,
 	writeTaskFilters,
@@ -42,7 +44,7 @@ export function useTaskFilters(
 	);
 	/** The view's filter fields that have values to pick. */
 	const keys = useMemo(
-		() => filterKeys(schema, view).filter((key) => key === OVERDUE || choices(key).length > 0),
+		() => filterKeys(schema, view).filter((key) => choices(key).length > 0),
 		[schema, view, choices],
 	);
 	const filters = useMemo(() => readTaskFilters(params, schema, view, choices), [params, schema, view, choices]);
@@ -53,15 +55,11 @@ export function useTaskFilters(
 	/** Replaces the field's filter, or removes it when `next` is null or has no values. */
 	const setFilter = useCallback(
 		(key: string, next: TaskFilter | null) =>
-			setFilters([
-				...filters.filter((filter) => filter.key !== key),
-				...(next && (next.values.length > 0 || key === OVERDUE) ? [next] : []),
-			]),
+			setFilters([...filters.filter((filter) => filter.key !== key), ...(next?.values.length ? [next] : [])]),
 		[filters, setFilters],
 	);
 	const label = useCallback(
-		(key: string) =>
-			key === OVERDUE ? "Overdue" : (schema.fields[key]?.label ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`),
+		(key: string) => schema.fields[key]?.label ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`,
 		[schema],
 	);
 	const options = useCallback(
@@ -86,5 +84,13 @@ export function useTaskFilters(
 		},
 		[schema, choices, milestones, label],
 	);
-	return { keys, filters, setFilters, setFilter, label, options };
+	/** The deadline choice, or null for every task; absent when no date field has an overdue rule. */
+	const deadline = hasDeadlines(schema)
+		? ((filters.find((filter) => filter.key === DUE)?.values[0] as Deadline | undefined) ?? null)
+		: undefined;
+	const setDeadline = useCallback(
+		(next: Deadline | null) => setFilter(DUE, next ? { key: DUE, not: false, values: [next] } : null),
+		[setFilter],
+	);
+	return { keys, filters, setFilters, setFilter, label, options, deadline, setDeadline };
 }

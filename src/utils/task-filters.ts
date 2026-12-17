@@ -5,7 +5,8 @@ import type { Task } from "../types/index.ts";
 /**
  * One task filter: a field, "is" (the task has any of the values) or "is not" (it has none of them), and the values.
  * The board, All Tasks and Statistics, in the browser, on the server and in an exported snapshot, all read filters
- * from the same URL parameters and match them with `taskMatchesFilters`. `overdue` takes no values.
+ * from the same URL parameters and match them with `taskMatchesFilters`. The deadline filter, `due`, holds one
+ * `Deadline` and is offered by every view when a date field has an overdue rule.
  */
 export interface TaskFilter {
 	key: string;
@@ -15,8 +16,13 @@ export interface TaskFilter {
 
 /** The value that stands for an empty field: no milestone, no assignee. */
 export const NO_VALUE = "__none";
-/** The filter key for tasks past a date field's overdue rule. */
-export const OVERDUE = "overdue";
+/** The deadline filter's key and URL parameter. */
+export const DUE = "due";
+/** Tasks past a date under its overdue rule, or those and the ones due within `DUE_SOON_DAYS` days under the same rule. */
+export type Deadline = "soon" | "overdue";
+export const DUE_SOON_DAYS = 7;
+// The parameter, overdue=1, that earlier browser versions wrote for the overdue filter; read as due=overdue.
+const OVERDUE = "overdue";
 
 /** "Is not" values live under this prefix, which no field key can start with. */
 const NOT_PREFIX = "not.";
@@ -24,7 +30,7 @@ const NOT_PREFIX = "not.";
  * The pages' own URL parameters. A field with one of these keys is filtered under `field.<key>` instead: field keys
  * cannot hold a dot, so no filter parameter can be one of them.
  */
-const PAGE_PARAMS = new Set(["lang", "lane", "highlight", OVERDUE]);
+const PAGE_PARAMS = new Set(["lang", "lane", "highlight", DUE, OVERDUE]);
 const FIELD_PREFIX = "field.";
 // Parameter names and values that earlier browser versions wrote. They are read, never written.
 const LEGACY_NAMES: Record<string, string[]> = {
@@ -45,24 +51,27 @@ const FILTER_VIEWS: FilterView[] = ["board", "task_list", "statistics"];
 const PICK_TYPES = new Set(["enum", "multi-enum", "bool", "user", "user-list", "milestone-ref"]);
 
 /**
- * The filter keys a view offers: the fields on its list that are not hidden, and `overdue` when a date field has an
- * overdue rule. The older `exclude_status` entry stands for status, whose filter can say "is not". With no list, a
- * view offers every field with values to pick, in the schema's order, and overdue; the board leaves out status, which
- * is its columns.
+ * The field keys a view filters on: the fields on its list that are not hidden. The older `exclude_status` entry stands
+ * for status, whose filter can say "is not", and an `overdue` entry that names no field stands for the deadline filter,
+ * which needs no entry. With no list, a view offers every field with values to pick, in the schema's order; the board
+ * leaves out status, which is its columns.
  */
 export function filterKeys(schema: TaskSchema, view: FilterView): string[] {
-	const list = schema.ui[view]?.filters ??
-		schema.ui.task_filters ?? [
-			...Object.entries(schema.fields)
-				.filter(
-					([key, field]) => (PICK_TYPES.has(field.type) || key === "labels") && !(view === "board" && key === "status"),
-				)
-				.map(([key]) => key),
-			OVERDUE,
-		];
+	const list =
+		schema.ui[view]?.filters ??
+		schema.ui.task_filters ??
+		Object.entries(schema.fields)
+			.filter(
+				([key, field]) => (PICK_TYPES.has(field.type) || key === "labels") && !(view === "board" && key === "status"),
+			)
+			.map(([key]) => key);
 	const keys = new Set(list.map((key) => (key === "exclude_status" ? "status" : key)));
-	const canBeOverdue = Object.values(schema.fields).some((field) => field.type === "date" && field.overdue_when);
-	return [...keys].filter((key) => (key === OVERDUE ? canBeOverdue : schema.fields[key] && !schema.fields[key].hidden));
+	return [...keys].filter((key) => schema.fields[key] && !schema.fields[key].hidden);
+}
+
+/** Whether tasks can be overdue: a date field has an overdue rule, so every view offers the deadline filter. */
+export function hasDeadlines(schema: TaskSchema): boolean {
+	return Object.values(schema.fields).some((field) => field.type === "date" && field.overdue_when);
 }
 
 /**
@@ -71,9 +80,10 @@ export function filterKeys(schema: TaskSchema, view: FilterView): string[] {
  */
 export function filterParamNames(schema: TaskSchema, view?: FilterView): string[] {
 	const keys = new Set((view ? [view] : FILTER_VIEWS).flatMap((each) => filterKeys(schema, each)));
-	return [...keys].flatMap((key) =>
-		key === OVERDUE ? [OVERDUE] : [...parameterNames(key, false), ...parameterNames(key, true)],
-	);
+	return [
+		...[...keys].flatMap((key) => [...parameterNames(key, false), ...parameterNames(key, true)]),
+		...(hasDeadlines(schema) ? [DUE, OVERDUE] : []),
+	];
 }
 
 /** The values a filter on this field can pick from: the declared ones, yes and no, or else those found on the tasks. */
@@ -106,10 +116,6 @@ export function readTaskFilters(
 ): TaskFilter[] {
 	const filters: TaskFilter[] = [];
 	for (const key of filterKeys(schema, view)) {
-		if (key === OVERDUE) {
-			if (params.get(OVERDUE) === "1") filters.push({ key, not: false, values: [] });
-			continue;
-		}
 		const options = choices(key);
 		const closed = Boolean(schema.fields[key]?.values?.length);
 		const choice = (value: string) => options.find((option) => option.toLowerCase() === value.toLowerCase());
@@ -127,6 +133,9 @@ export function readTaskFilters(
 			if (values.length) filters.push({ key, not, values });
 		}
 	}
+	const deadline = params.get(DUE) ?? (params.get(OVERDUE) === "1" ? "overdue" : null);
+	if (hasDeadlines(schema) && (deadline === "soon" || deadline === "overdue"))
+		filters.push({ key: DUE, not: false, values: [deadline] });
 	return filters;
 }
 
@@ -140,7 +149,7 @@ export function writeTaskFilters(
 	const next = new URLSearchParams(params);
 	for (const name of filterParamNames(schema, view)) next.delete(name);
 	for (const filter of filters) {
-		if (filter.key === OVERDUE) next.set(OVERDUE, "1");
+		if (filter.key === DUE) next.set(DUE, filter.values[0] ?? "");
 		else for (const value of filter.values) next.append(parameterNames(filter.key, filter.not)[0] as string, value);
 	}
 	return next;
@@ -157,7 +166,10 @@ export function taskMatchesFilters(
 	canonicalMilestone: (value: string) => string = (value) => value,
 ): boolean {
 	return filters.every((filter) => {
-		if (filter.key === OVERDUE) return registry.overdueFields(task).length > 0;
+		if (filter.key === DUE) {
+			const days = filter.values[0] === "soon" ? DUE_SOON_DAYS : -1;
+			return Object.keys(registry.schema.fields).some((key) => registry.isDueWithin(task, key, days));
+		}
 		if (!registry.schema.fields[filter.key]) return true;
 		const hit = hasAnyValue(registry, task, filter, canonicalMilestone);
 		return filter.not ? !hit : hit;

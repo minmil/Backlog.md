@@ -436,12 +436,17 @@ export class FieldRegistry {
 	}
 
 	isOverdue(task: Task, fieldKey: string, today = new Date()): boolean {
+		return this.isDueWithin(task, fieldKey, -1, today);
+	}
+
+	/** Whether the field's overdue rule applies and its date is at most `days` days away; -1 keeps past dates only. */
+	isDueWithin(task: Task, fieldKey: string, days: number, today = new Date()): boolean {
 		const field = this.definition(fieldKey);
 		if (field.type !== "date" || !field.overdue_when) return false;
 		const value = this.getField(task, fieldKey);
 		return (
 			typeof value === "string" &&
-			value < relativeDay("today", today) &&
+			value < relativeDay(`+${days + 1}d`, today) &&
 			this.conditionMatches(task, field.overdue_when)
 		);
 	}

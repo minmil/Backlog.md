@@ -1,12 +1,12 @@
 import type React from "react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { OVERDUE, type TaskFilter } from "../../utils/task-filters.ts";
+import { type Deadline, DUE, DUE_SOON_DAYS, type TaskFilter } from "../../utils/task-filters.ts";
 import type { TaskFilterState } from "../hooks/useTaskFilters.ts";
 import SegmentedControl from "./SegmentedControl.tsx";
 import { MENU_SURFACE_CLASS, MenuSearch, matchesQuery, SEARCH_MIN_OPTIONS, useAnchoredMenu } from "./SelectControl.tsx";
 
-/** The place at the start of the top bar's controls where a view puts its Filter button; Layout provides it. */
+/** The place at the start of the top bar's controls where a view puts its filter controls; Layout provides it. */
 export const FilterSlotContext = createContext<HTMLElement | null>(null);
 
 export const LINK_CLASS =
@@ -219,7 +219,6 @@ function panelHeight(state: TaskFilterState): number {
 	const search = (count: number) => (count > SEARCH_MIN_OPTIONS ? SEARCH_PX : 0);
 	const fields = search(state.keys.length) + 12 + listHeight(state.keys.length);
 	const values = state.keys
-		.filter((key) => key !== OVERDUE)
 		.map((key) => state.options(key).length)
 		.map((count) => 12 + 36 + search(count) + 8 + listHeight(count) + 32);
 	return Math.max(fields, ...values);
@@ -227,7 +226,7 @@ function panelHeight(state: TaskFilterState): number {
 
 /**
  * The view's filter fields on the left and the chosen field's values on the right. More than eight fields get a search
- * box. Up and Down move between the fields, Right goes into the values; Overdue turns on and off in place.
+ * box. Up and Down move between the fields, Right goes into the values.
  */
 function FilterPanel({ state }: { state: TaskFilterState }) {
 	const [height] = useState(() => panelHeight(state));
@@ -235,7 +234,7 @@ function FilterPanel({ state }: { state: TaskFilterState }) {
 	const matching = (text: string) => (text ? state.keys.filter((key) => matchesQuery(state.label(key), text)) : state.keys);
 	const shown = matching(query);
 	const [current, setCurrent] = useState(
-		() => state.filters.find((filter) => filter.key !== OVERDUE)?.key ?? state.keys.find((key) => key !== OVERDUE),
+		() => state.filters.find((filter) => state.keys.includes(filter.key))?.key ?? state.keys[0],
 	);
 	const [focused, setFocused] = useState(current ?? state.keys[0]);
 	const tabStop = focused && shown.includes(focused) ? focused : shown[0];
@@ -244,8 +243,6 @@ function FilterPanel({ state }: { state: TaskFilterState }) {
 	const fieldsRef = useRef<HTMLDivElement>(null);
 	const valuesRef = useRef<HTMLDivElement>(null);
 	const fieldRows = () => [...(fieldsRef.current?.querySelectorAll<HTMLElement>("button") ?? [])];
-	const overdue = state.filters.some((filter) => filter.key === OVERDUE);
-	const toggleOverdue = () => state.setFilter(OVERDUE, overdue ? null : { key: OVERDUE, not: false, values: [] });
 	const onFieldKey = (event: React.KeyboardEvent) => {
 		if (event.key === "ArrowRight") {
 			event.preventDefault();
@@ -258,7 +255,7 @@ function FilterPanel({ state }: { state: TaskFilterState }) {
 	const search = (next: string) => {
 		setQuery(next);
 		const matches = matching(next);
-		if (current && !matches.includes(current)) setCurrent(matches.find((key) => key !== OVERDUE) ?? current);
+		if (current && !matches.includes(current)) setCurrent(matches[0] ?? current);
 	};
 	return (
 		<div className="flex" style={{ height }}>
@@ -279,31 +276,14 @@ function FilterPanel({ state }: { state: TaskFilterState }) {
 				<div ref={fieldsRef} role="group" aria-label="Filter fields" className="min-h-0 flex-1 overflow-y-auto p-1.5">
 					{shown.length === 0 ? <p className="px-2 py-1.5 text-[13px] text-gray-500 dark:text-gray-400">Nothing matches</p> : null}
 					{shown.map((key) => {
-						const roving = { tabIndex: key === tabStop ? 0 : -1, onKeyDown: onFieldKey };
-						if (key === OVERDUE)
-							return (
-								<button
-									key={key}
-									type="button"
-									role="checkbox"
-									aria-checked={overdue}
-									{...roving}
-									onKeyDown={(event) => tick(event, toggleOverdue) || onFieldKey(event)}
-									onFocus={() => setFocused(key)}
-									onClick={toggleOverdue}
-									className={`${ROW_CLASS} justify-between`}
-								>
-									{state.label(key)}
-									<CheckBox checked={overdue} />
-								</button>
-							);
 						const count = state.filters.find((filter) => filter.key === key)?.values.length ?? 0;
 						return (
 							<button
 								key={key}
 								type="button"
 								aria-current={key === current ? "true" : undefined}
-								{...roving}
+								tabIndex={key === tabStop ? 0 : -1}
+								onKeyDown={onFieldKey}
 								onFocus={() => {
 									setFocused(key);
 									setCurrent(key);
@@ -332,15 +312,33 @@ function FilterPanel({ state }: { state: TaskFilterState }) {
 	);
 }
 
-/** The Filter button, placed in the top bar, with the number of filters in use; absent when the view has no filters. */
-export function FilterButton({ state }: { state: TaskFilterState }) {
+const DEADLINES: Array<{ value: Deadline | "all"; label: string; title?: string }> = [
+	{ value: "all", label: "All" },
+	{ value: "soon", label: "Due soon", title: `Overdue or due within ${DUE_SOON_DAYS} days` },
+	{ value: "overdue", label: "Overdue" },
+];
+
+/**
+ * The view's filter controls in the top bar: the deadline switch, when tasks can be overdue, and the Filter button with
+ * the number of field filters in use, when the view has fields to filter on.
+ */
+export function TopBarFilters({ state }: { state: TaskFilterState }) {
 	const slot = useContext(FilterSlotContext);
 	const popover = usePopover("Filters", "end", 420);
-	if (!slot || state.keys.length === 0) return null;
-	const count = state.filters.length;
+	if (!slot || (state.keys.length === 0 && state.deadline === undefined)) return null;
+	const count = state.filters.filter((filter) => filter.key !== DUE).length;
 	return createPortal(
 		<>
-			<button
+			{state.deadline !== undefined ? (
+				<SegmentedControl
+					aria-label="Deadline"
+					value={state.deadline ?? "all"}
+					onChange={(value) => state.setDeadline(value === "all" ? null : value)}
+					options={DEADLINES}
+				/>
+			) : null}
+			{state.keys.length ? (
+				<button
 				{...popover.triggerProps}
 				aria-label={count ? `Filter, ${count} in use` : "Filter"}
 				className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-gray-300 px-3 text-[13px] font-medium text-gray-700 transition-colors hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-white/5"
@@ -351,6 +349,7 @@ export function FilterButton({ state }: { state: TaskFilterState }) {
 				Filter
 				{count ? <span className={BADGE_CLASS}>{count}</span> : null}
 			</button>
+			) : null}
 			{popover.render(<FilterPanel state={state} />)}
 			<span aria-hidden="true" className="mx-1 h-6 w-px bg-gray-300 dark:bg-gray-600" />
 		</>,
@@ -365,17 +364,13 @@ function FilterPill({ state, filter }: { state: TaskFilterState; filter: TaskFil
 	const names = filter.values.map((value) => options.find((option) => option.value === value)?.label ?? value);
 	return (
 		<span className="inline-flex h-8 items-center rounded-lg border border-blue-400 bg-blue-50 pr-1 text-[13px] text-gray-900 dark:border-blue-500/60 dark:bg-blue-500/10 dark:text-gray-100">
-			{filter.key === OVERDUE ? (
-				<span className="pl-3 pr-1.5">{label}</span>
-			) : (
-				<button
-					{...popover.triggerProps}
-					className="h-full whitespace-nowrap rounded-l-lg pl-3 pr-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-				>
-					{label}: {filter.not ? "not " : ""}
-					<b className="font-semibold">{names.length > 2 ? `${names.length} selected` : names.join(", ")}</b>
-				</button>
-			)}
+			<button
+				{...popover.triggerProps}
+				className="h-full whitespace-nowrap rounded-l-lg pl-3 pr-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+			>
+				{label}: {filter.not ? "not " : ""}
+				<b className="font-semibold">{names.length > 2 ? `${names.length} selected` : names.join(", ")}</b>
+			</button>
 			<button
 				type="button"
 				aria-label={`Remove the ${label} filter`}
@@ -395,14 +390,15 @@ function FilterPill({ state, filter }: { state: TaskFilterState; filter: TaskFil
 	);
 }
 
-/** Each filter in use as a pill, on as many full-width lines as they need. */
+/** Each field filter in use as a pill, on as many full-width lines as they need; the deadline switch shows its own. */
 export function FilterPills({ state }: { state: TaskFilterState }) {
-	if (state.filters.length === 0) return null;
+	const pills = state.filters.filter((filter) => filter.key !== DUE);
+	if (pills.length === 0) return null;
 	return (
 		<div role="group" aria-label="Filters in use" className="flex flex-wrap items-center gap-2">
-			{state.filters.map((filter) => (
+			{pills.map((filter) => (
 				<FilterPill
-					key={state.filters.filter((each) => each.key === filter.key).length > 1 ? `${filter.key}:${filter.not}` : filter.key}
+					key={pills.filter((each) => each.key === filter.key).length > 1 ? `${filter.key}:${filter.not}` : filter.key}
 					state={state}
 					filter={filter}
 				/>

@@ -5,6 +5,7 @@ import { FieldRegistry } from "../schema/field-registry.ts";
 import type { TaskSchema } from "../schema/types.ts";
 import type { Milestone, Task } from "../types/index.ts";
 import {
+	DUE,
 	filterChoices,
 	filterKeys,
 	filterParamNames,
@@ -114,15 +115,7 @@ describe("task filters", () => {
 			next.fields.links = { type: "string-list", label: "Links" };
 			if (next.fields.due_date) next.fields.due_date.overdue_when = { status: ["To Do"] };
 		});
-		expect(filterKeys(more, "board")).toEqual([
-			"assignee",
-			"labels",
-			"milestone",
-			"priority",
-			"type",
-			"client_facing",
-			"overdue",
-		]);
+		expect(filterKeys(more, "board")).toEqual(["assignee", "labels", "milestone", "priority", "type", "client_facing"]);
 	});
 
 	it("filters a field named like a page parameter under field.<key>, leaving the page parameter alone", () => {
@@ -144,23 +137,58 @@ describe("task filters", () => {
 		]);
 	});
 
-	it("treats exclude_status as the status filter and offers overdue only with an overdue rule", () => {
+	it("treats exclude_status as the status filter and reads the deadline only when a date has an overdue rule", () => {
 		const overdue = schema((next) => {
 			next.ui.task_filters = ["exclude_status", "overdue"];
 			if (next.fields.due_date) next.fields.due_date.overdue_when = { status: ["To Do"] };
 		});
-		expect(filterKeys(overdue, "board")).toEqual(["status", "overdue"]);
+		expect(filterKeys(overdue, "board")).toEqual(["status"]);
 		expect(filterParamNames(overdue, "board")).toEqual([
 			"status",
 			"not.status",
 			"excludeStatus",
 			"excludeStatuses",
+			"due",
 			"overdue",
 		]);
-		expect(readTaskFilters(new URLSearchParams("overdue=1"), overdue, "board")).toEqual([
-			{ key: "overdue", not: false, values: [] },
+		expect(readTaskFilters(new URLSearchParams("due=soon"), overdue, "board")).toEqual([
+			{ key: DUE, not: false, values: ["soon"] },
 		]);
-		expect(readTaskFilters(new URLSearchParams("overdue=1"), schema(), "task_list")).toEqual([]);
+		expect(readTaskFilters(new URLSearchParams("overdue=1"), overdue, "statistics")).toEqual([
+			{ key: DUE, not: false, values: ["overdue"] },
+		]);
+		expect(readTaskFilters(new URLSearchParams("due=later"), overdue, "board")).toEqual([]);
+		expect(readTaskFilters(new URLSearchParams("due=overdue"), schema(), "task_list")).toEqual([]);
+		const written = writeTaskFilters(new URLSearchParams("overdue=1&lang=ja"), overdue, "task_list", [
+			{ key: DUE, not: false, values: ["soon"] },
+		]);
+		expect(written.toString()).toBe("lang=ja&due=soon");
+	});
+
+	it("keeps past dates under their overdue rule for Overdue, and adds the next seven days for Due soon", () => {
+		const day = (offset: number) => {
+			const date = new Date();
+			date.setDate(date.getDate() + offset);
+			return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+		};
+		const withRule = schema((next) => {
+			if (next.fields.due_date) next.fields.due_date.overdue_when = { status: ["To Do", "In Progress"] };
+		});
+		const registry = new FieldRegistry(withRule);
+		const dated = [
+			task("PAST", { dueDate: day(-3) }),
+			task("TODAY", { dueDate: day(0) }),
+			task("WEEK", { dueDate: day(7), status: "In Progress" }),
+			task("LATER", { dueDate: day(8) }),
+			task("CLOSED", { dueDate: day(-3), status: "Done" }),
+			task("UNDATED", {}),
+		];
+		const due = (deadline: string) =>
+			dated
+				.filter((item) => taskMatchesFilters(registry, item, [{ key: DUE, not: false, values: [deadline] }]))
+				.map((item) => item.id);
+		expect(due("overdue")).toEqual(["PAST"]);
+		expect(due("soon")).toEqual(["PAST", "TODAY", "WEEK"]);
 	});
 
 	it("gives each view its own list, or else the shared one, and writes only the view's parameters", () => {

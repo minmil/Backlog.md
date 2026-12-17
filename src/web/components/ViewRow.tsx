@@ -1,6 +1,6 @@
 import type React from "react";
 import type { TaskFilterState } from "../hooks/useTaskFilters.ts";
-import { FilterButton, FilterPills, LINK_CLASS } from "./TaskFilterControls.tsx";
+import { FilterPills, LINK_CLASS, TopBarFilters } from "./TaskFilterControls.tsx";
 
 /** A bordered button sized to sit beside the small segmented controls of a view row. */
 export const VIEW_ROW_BUTTON_CLASS =
@@ -10,7 +10,7 @@ export const VIEW_ROW_BUTTON_CLASS =
  * The first row of a view. The left side says how many tasks are shown, with Reset filters while a filter is in use.
  * The right side holds the view controls in a fixed order and never wraps or shrinks: its last control sits flush
  * right, and controls that come and go belong at its start, so nothing after them moves. With `filters`, the view's
- * Filter button goes in the top bar and the filters in use show as pills below the row.
+ * filter controls go in the top bar and the field filters in use show as pills below the row.
  */
 export default function ViewRow({
 	label,
@@ -28,7 +28,7 @@ export default function ViewRow({
 	const inUse = Boolean(filters?.filters.length);
 	return (
 		<>
-			{filters ? <FilterButton state={filters} /> : null}
+			{filters ? <TopBarFilters state={filters} /> : null}
 			{total !== undefined || inUse || children ? (
 				<div role="toolbar" aria-label={label} className="flex items-center gap-3">
 					<div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">

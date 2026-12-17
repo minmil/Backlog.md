@@ -141,22 +141,47 @@ describe("the Filter button and its panel", () => {
 		expect(body().style.height).toBe(height);
 	});
 
-	it("turns Overdue on and off from its one entry", async () => {
+	it("switches between All, Due soon and Overdue beside the Filter button, without a pill or a count", async () => {
 		const schema = structuredClone(getDefaultTaskSchema());
-		schema.ui.task_filters = ["status", "overdue"];
-		if (schema.fields.due_date) schema.fields.due_date.overdue_when = { status: ["To Do"] };
-		const view = await mountList(schema);
-		await ui.open();
-		const overdue = document.querySelector("[aria-label='Filter fields'] [role='checkbox']");
-		expect(overdue?.textContent).toBe("Overdue");
-		await ui.click(overdue);
-		expect(overdue?.getAttribute("aria-checked")).toBe("true");
-		expect(view.params().has("overdue")).toBe(true);
-		expect(view.ids()).toEqual(["TASK-1"]);
-		expect(ui.pills()).toEqual(["Overdue"]);
-		await ui.click(overdue);
-		expect(view.params().has("overdue")).toBe(false);
+		if (schema.fields.due_date) schema.fields.due_date.overdue_when = { status: ["To Do", "In Progress"] };
+		const soon = new Date();
+		soon.setDate(soon.getDate() + 3);
+		const inThreeDays = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, "0")}-${String(soon.getDate()).padStart(2, "0")}`;
+		const view = await mountList(schema, [...TASKS, task("TASK-5", { dueDate: inThreeDays })]);
+		const deadline = document.querySelector("[data-testid='top-bar'] [role='group'][aria-label='Deadline']");
+		const choices = () => Array.from(deadline?.querySelectorAll("button") ?? []);
+		expect(choices().map((button) => button.textContent)).toEqual(["All", "Due soon", "Overdue"]);
+		expect(deadline?.nextElementSibling).toBe(ui.button());
+		const choose = (name: string) => ui.click(choices().find((button) => button.textContent === name));
+
+		await choose("Overdue");
+		expect(view.params().get("due")).toBe("overdue");
+		expect(view.count()).toBe("Showing 1 of 5 tasks");
+		await choose("Due soon");
+		expect(view.params().get("due")).toBe("soon");
+		expect(view.count()).toBe("Showing 2 of 5 tasks");
 		expect(ui.pills()).toEqual([]);
+		expect(ui.button()?.getAttribute("aria-label")).toBe("Filter");
+		await ui.open();
+		expect(ui.fields()).not.toContain("Overdue");
+		await ui.close();
+
+		await ui.reset();
+		expect(view.params().has("due")).toBe(false);
+		expect(deadline?.querySelector("[aria-pressed='true']")?.textContent).toBe("All");
+		expect(view.count()).toBe("Showing 5 of 5 tasks");
+	});
+
+	it("opens an older overdue=1 link on Overdue, and shows no switch when no date can be overdue", async () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		if (schema.fields.due_date) schema.fields.due_date.overdue_when = { status: ["To Do"] };
+		const view = await mountList(schema, TASKS, "/tasks?overdue=1");
+		expect(document.querySelector("[aria-label='Deadline'] [aria-pressed='true']")?.textContent).toBe("Overdue");
+		expect(view.ids()).toEqual(["TASK-1"]);
+		await act(async () => root?.unmount());
+		await mountList();
+		expect(document.querySelector("[aria-label='Deadline']")).toBeNull();
+		expect(ui.button()?.textContent).toBe("Filter");
 	});
 
 	it("is absent from a view with no filters configured", async () => {

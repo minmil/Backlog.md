@@ -83,7 +83,7 @@ const rerenderBoard = (
 				onLaneChange={() => {}}
 				onTasksUpdated={extra.onTasksUpdated}
 				onRefreshData={extra.onRefreshData}
-				taskFilters={extra.filters ? ({ keys: [], filters: extra.filters, setFilters() {}, setFilter() {}, label: (key: string) => key, options: () => [] } satisfies TaskFilterState) : undefined}
+				taskFilters={extra.filters ? ({ keys: [], filters: extra.filters, setFilters() {}, setFilter() {}, label: (key: string) => key, options: () => [], deadline: undefined, setDeadline() {} } satisfies TaskFilterState) : undefined}
 			/>,
 		);
 	});
