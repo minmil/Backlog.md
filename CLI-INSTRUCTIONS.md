@@ -166,6 +166,8 @@ backlog task create 'Document `backlog init` setup' --add-item acceptance='Menti
 
 Milestones are managed through milestone files. Use CLI commands instead of editing milestone markdown directly so IDs, filenames, task references, and archive state stay consistent.
 
+Milestones are listed by due date, earliest first, then those without a due date in ID order. The CLI, MCP, and the browser's milestone page and board lanes all use this order.
+
 | Action | Example |
 |--------|---------|
 | List milestones | `backlog milestone list --plain` |

@@ -1417,6 +1417,10 @@ describe("task detail routes", () => {
 		const container = await renderApp("/milestones");
 		// Milestones has no task route, so it opens the modal directly. It must still read the detail,
 		// or the modal would show the compact list record with no dependency graph.
+		// The task has no milestone, and the Unassigned section starts collapsed.
+		const expand = Array.from(container.querySelectorAll("button")).find((element) => element.textContent?.trim() === "Expand");
+		expect(expand).toBeTruthy();
+		await click(expand as HTMLButtonElement);
 		const row = Array.from(container.querySelectorAll("div[draggable]")).find((element) =>
 			element.textContent?.includes("BACK-101"),
 		);

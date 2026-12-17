@@ -1952,7 +1952,15 @@ ${rawContent.trim()}
 				// Match task loading: one malformed file must not hide every valid item.
 			}
 		}
-		return milestones.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+		// Every surface lists milestones in this order: by due date, earliest first, then the undated ones; ID breaks ties.
+		const byId = (a: Milestone, b: Milestone) => a.id.localeCompare(b.id, undefined, { numeric: true });
+		return milestones.sort((a, b) => {
+			const aDue = a.dueDate?.slice(0, 10) ?? "";
+			const bDue = b.dueDate?.slice(0, 10) ?? "";
+			if (aDue === bDue) return byId(a, b);
+			if (!aDue || !bDue) return aDue ? -1 : 1;
+			return aDue < bDue ? -1 : 1;
+		});
 	}
 
 	async listMilestones(): Promise<Milestone[]> {

@@ -62,8 +62,9 @@ export function FoldToggle({
 			aria-label={`${expanded ? "Hide" : "Show"} ${subtasks} of ${taskId}`}
 			className={`flex shrink-0 items-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100 ${className}`}
 		>
+			{/* An odd size puts the open chevron's point on a pixel centre, right above the board's 1px subtask line */}
 			<svg
-				className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${expanded ? "rotate-90" : ""}`}
+				className={`h-[13px] w-[13px] shrink-0 transition-transform duration-150 ${expanded ? "rotate-90" : ""}`}
 				viewBox="0 0 12 12"
 				fill="none"
 				stroke="currentColor"

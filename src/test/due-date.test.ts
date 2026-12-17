@@ -203,6 +203,22 @@ Invalid release
 
 		expect((await core.filesystem.listMilestones()).map((milestone) => milestone.title)).toEqual(["Valid release"]);
 	});
+
+	it("lists milestones by due date, earliest first, then undated ones by ID", async () => {
+		await core.filesystem.createMilestone("UAT late", undefined, "2026-12-18");
+		await core.filesystem.createMilestone("Undated one");
+		await core.filesystem.createMilestone("DLY early", undefined, "2026-12-11");
+		await core.filesystem.createMilestone("UAT early", undefined, "2026-12-11");
+		await core.filesystem.createMilestone("Undated two");
+
+		expect((await core.filesystem.listMilestones()).map((milestone) => milestone.title)).toEqual([
+			"DLY early",
+			"UAT early",
+			"UAT late",
+			"Undated one",
+			"Undated two",
+		]);
+	});
 });
 
 // A quoted key slips past the frontmatter preprocessing that quotes due_date values, so YAML

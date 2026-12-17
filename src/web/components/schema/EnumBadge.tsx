@@ -32,6 +32,20 @@ const DEFAULT_TYPE_INDICES: Record<string, number> = {
 	spike: 6,
 };
 
+/** A value's colour slot: a known type's own slot, else its place among the configured values, else a hash of it. */
+function paletteIndex(fieldKey: string, value: string, options: string[]): number {
+	const lower = value.toLowerCase();
+	if (fieldKey === "type" && DEFAULT_TYPE_INDICES[lower] !== undefined) return DEFAULT_TYPE_INDICES[lower];
+	const configuredIndex = options.findIndex((option) => option.toLowerCase() === lower);
+	if (configuredIndex >= 0) return configuredIndex % PALETTES.length;
+	return [...lower].reduce((hash, letter) => (hash * 31 + letter.charCodeAt(0)) >>> 0, 0) % PALETTES.length;
+}
+
+/** The dot colour an enum value shows everywhere, as a background class; a blocked status always warns in orange. */
+export function enumDotClass(fieldKey: string, value: string, options: string[] = []): string {
+	return fieldKey === "status" && isBlockedStatus(value) ? BLOCKED_DOT_CLASS : (DOT_PALETTES[paletteIndex(fieldKey, value, options)] ?? DOT_PALETTES[0]);
+}
+
 export default function EnumBadge({
 	fieldKey,
 	value,
@@ -53,12 +67,7 @@ export default function EnumBadge({
 		medium: "bg-yellow-100 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300",
 		low: "bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300",
 	};
-	const configuredIndex = options.findIndex((option) => option.toLowerCase() === value.toLowerCase());
-	const index = fieldKey === "type" && DEFAULT_TYPE_INDICES[value.toLowerCase()] !== undefined
-		? DEFAULT_TYPE_INDICES[value.toLowerCase()]
-		: configuredIndex >= 0
-			? configuredIndex % PALETTES.length
-			: [...value.toLowerCase()].reduce((hash, letter) => (hash * 31 + letter.charCodeAt(0)) >>> 0, 0) % PALETTES.length;
+	const index = paletteIndex(fieldKey, value, options);
 	const blocked = fieldKey === "status" && isBlockedStatus(value);
 	return (
 		<span
@@ -69,10 +78,10 @@ export default function EnumBadge({
 			className={dot ? `inline-flex max-w-full items-center gap-1.5 rounded-circle bg-gray-100 px-2 py-0.5 text-xs dark:bg-gray-700 ${blocked ? BLOCKED_TEXT_CLASS : "font-medium text-gray-700 dark:text-gray-200"} ${className}` : fieldKey === "priority"
 				? `${PILL_CLASS} transition-colors duration-200 ${priorityStyle[value.toLowerCase()] ?? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200"} ${className}`
 				: fieldKey === "status"
-					? `${PILL_CLASS} ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index ?? 0]} ${className}`
-					: `inline-flex max-w-full items-center rounded-circle px-2 py-0.5 text-[10px] font-semibold leading-4 ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index ?? 0]} ${className}`}
+					? `${PILL_CLASS} ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index]} ${className}`
+					: `inline-flex max-w-full items-center rounded-circle px-2 py-0.5 text-[10px] font-semibold leading-4 ${neutral ? "bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200" : PALETTES[index]} ${className}`}
 		>
-			{dot ? <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-circle ${blocked ? BLOCKED_DOT_CLASS : DOT_PALETTES[index ?? 0]}`} /> : null}
+			{dot ? <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-circle ${enumDotClass(fieldKey, value, options)}`} /> : null}
 			<span className={fieldKey === "priority" || fieldKey === "status" ? undefined : "truncate"}>{fieldKey === "priority" ? value.toLowerCase() === "medium" ? "Med" : formatPriorityLabel(value) : value}</span>
 		</span>
 	);

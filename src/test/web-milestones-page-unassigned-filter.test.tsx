@@ -1,5 +1,7 @@
-import { describe, expect, it } from "bun:test";
-import { renderToString } from "react-dom/server";
+import { afterEach, describe, expect, it } from "bun:test";
+import { JSDOM } from "jsdom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import type { Milestone, Task } from "../types/index.ts";
 import MilestonesPage from "../web/components/MilestonesPage";
@@ -19,18 +21,39 @@ const makeTask = (overrides: Partial<Task>): Task => ({
 	...overrides,
 });
 
-const renderMilestonesPage = (tasks: Task[], configuredStatuses = statuses) =>
-	renderToString(
-		<MemoryRouter>
-			<MilestonesPage
-				tasks={tasks}
-				statuses={configuredStatuses}
-				milestoneEntities={milestones}
-				archivedMilestones={[]}
-				onEditTask={() => {}}
-			/>
-		</MemoryRouter>,
+let root: Root | null = null;
+afterEach(() => {
+	act(() => root?.unmount());
+	root = null;
+});
+
+/** The page's markup with the Unassigned section opened, as these tests read its rows. */
+const renderMilestonesPage = (tasks: Task[], configuredStatuses = statuses): string => {
+	const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "http://localhost" });
+	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+	globalThis.window = dom.window as unknown as Window & typeof globalThis;
+	globalThis.document = dom.window.document as unknown as Document;
+	globalThis.navigator = dom.window.navigator as unknown as Navigator;
+	globalThis.localStorage = dom.window.localStorage as unknown as Storage;
+	const container = document.getElementById("root") as HTMLElement;
+	root = createRoot(container);
+	act(() =>
+		root?.render(
+			<MemoryRouter>
+				<MilestonesPage
+					tasks={tasks}
+					statuses={configuredStatuses}
+					milestoneEntities={milestones}
+					archivedMilestones={[]}
+					onEditTask={() => {}}
+				/>
+			</MemoryRouter>,
+		),
 	);
+	const expand = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Expand");
+	if (expand) act(() => expand.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+	return container.innerHTML;
+};
 
 const getUnassignedCount = (html: string): string | undefined => {
 	const normalizedHtml = html.replaceAll("<!-- -->", "");
