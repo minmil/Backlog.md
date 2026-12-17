@@ -3,11 +3,11 @@ id: BACK-812
 title: >-
   Redesign the page header: title in the top bar, one fixed view row, filter
   pills
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-17T01:06:00Z'
-updated_date: '2026-12-17T01:08:00Z'
+updated_date: '2026-12-17T04:56:00Z'
 labels: []
 dependencies: []
 references:
@@ -87,13 +87,20 @@ Before starting: BACK-811 is committed on tasks/design-adjustments but its task 
 For every subtask: run `groma agent-instructions` before changing files, run the tests, Biome and the type check, check the rendered result against a real tracker at 1440px, look for a simpler shape once it works, and record the modified files on the task.
 
 Not covered by this plan: narrow and mobile widths beyond not breaking, showing the tagged version when running from source, and the Releases and Drafts page bodies.
+
+Outcome (2026-12-17):
+
+- All six subtasks are done and committed on tasks/back-812-page-header. The mocks are on the throwaway branch prototype/back-812-header-layout.
+- The owner approved rewording the spacing criterion. As first written it measured the first card and the first table row, which sit below the column heading and the table header, as in the mock. At 1440px with no filter, the Board columns start 74px and the All Tasks table 75px below the top bar (mock: 72px).
+- Checked across ten states at 1440px: Grouped / Flat, the count, Filter, the language toggle and + New task keep their position on both pages.
+- Statistics with a filter list is covered only by a unit test. The tracker's Statistics has no list, so it shows no Filter button.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 All six subtasks are done
-- [ ] #2 At 1440px width with no filter active, the first card or table row starts at most 80px below the top bar on the Board and on All Tasks
-- [ ] #3 Grouped / Flat, the count and the top bar controls keep their position when the page, the layout, the lane mode or the filters change
-- [ ] #4 The mock files are captured on a throwaway branch and are not part of the merged change
+- [x] #1 All six subtasks are done
+- [x] #2 Grouped / Flat, the count and the top bar controls keep their position when the page, the layout, the lane mode or the filters change
+- [x] #3 The mock files are captured on a throwaway branch and are not part of the merged change
+- [x] #4 At 1440px width with no filter active, the Board columns and the All Tasks table start at most 80px below the top bar
 <!-- SECTION:ACCEPTANCE:END -->
