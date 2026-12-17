@@ -191,11 +191,11 @@ Browser task-detail edits save immediately. History keeps one net change for eac
 
 Each setting below lists field keys. Every listed field must be declared and not hidden, and may appear only once in a list. Filters only accept the filterable types.
 
-`task_filters` is one ordered list for the filter dock on Kanban, All Tasks, and Statistics. A filter keeps the tasks whose field is one of the chosen values, or with is not, none of them; it can also choose tasks where the field is empty. Selections carry between those views and survive a browser reload. Releases, drafts, task details, and document and decision views do not apply these filters. The dock always shows a Reset filters button. In addition to declared filterable fields, `overdue` adds a checkbox when at least one date field defines `overdue_when`. An older `exclude_status` entry is still accepted and adds nothing: the status filter's is not covers it.
+`task_filters` is the ordered filter list of Kanban, All Tasks, and Statistics. A view can replace it with a `filters` list of its own under `board`, `task_list`, or `statistics`; a view with neither list offers no filters. Use both forms together, for example to leave `status` off the board, where status is already the columns.
+
+A filter keeps the tasks whose field is one of the chosen values, or with is not, none of them; it can also choose tasks where the field is empty. Selections carry between the views that list the same field and survive a browser reload. A selection on a field a view does not list is ignored there and kept for the views that list it. Reset filters clears the current view's filters only. Releases, drafts, task details, and document and decision views do not apply these filters. In addition to declared filterable fields, a filter list may hold `overdue`, which adds a checkbox when at least one date field defines `overdue_when`. An older `exclude_status` entry is still accepted and adds nothing: the status filter's is not covers it.
 
 The page address carries the filters, one parameter per value: `status=To%20Do&status=Done` for is, `not.status=Done` for is not, and `__none` for an empty field, as in `milestone=__none`.
-
-For an older schema without `task_filters`, the browser combines `board.filters`, `task_list.filters`, and `statistics.filters` in that order, removing duplicates. Move those entries into `ui.task_filters` when updating the schema; do not keep both forms.
 
 #### `board`
 
@@ -204,6 +204,7 @@ For an older schema without `task_filters`, the browser combines `board.filters`
 | `card_fields` | yes | Fields on each card. Cards group pills, lists, and footer values, and keep the listed order within each group. The task ID and title are always shown, so do not list `id` or `title`. |
 | `card_id_field` | no | A visible `sequence` field shown beside the task ID. |
 | `user_display` | no | `name` (default) or `initials`: how cards show people. |
+| `filters` | no | The board's filters, in place of `task_filters`. |
 
 #### `task_list`
 
@@ -214,8 +215,15 @@ The All Tasks table.
 | `frozen_columns` | no | Leading columns that stay in place while the table scrolls sideways. With this set, the table shows exactly the listed columns. |
 | `columns` | yes | The other columns, in order. A field goes in `frozen_columns` or `columns`, never both. Without `frozen_columns`, `id` and `title` are added at the front if neither is listed. |
 | `user_display` | no | `name` (default) or `initials`. |
+| `filters` | no | The All Tasks filters, in place of `task_filters`. |
 
 People can resize columns in the browser; widths are kept per browser, not in the schema.
+
+#### `statistics`
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `filters` | no | The Statistics filters, in place of `task_filters`. |
 
 #### `milestone_tasks`
 
@@ -308,6 +316,7 @@ ui:
   board:
     card_id_field: client_ref
     card_fields: [type, project, priority, due_date, assignee]
+    filters: [project, type, assignee, priority, client_facing, overdue]
   task_list:
     frozen_columns: [id, title]
     columns: [client_ref, status, project, type, priority, assignee, due_date, estimate_hours, go_live, outcome]

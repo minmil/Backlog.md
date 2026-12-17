@@ -32,19 +32,28 @@ const parameterNames = (key: string, not: boolean): string[] => {
 	return [name, ...(LEGACY_NAMES[name] ?? [])];
 };
 
+/** The views that filter tasks; each offers its own `filters` list, or else the schema's `task_filters`. */
+export type FilterView = "board" | "task_list" | "statistics";
+const FILTER_VIEWS: FilterView[] = ["board", "task_list", "statistics"];
+
 /**
- * The filter keys a schema offers: its listed fields that are not hidden, and `overdue` when a date field has an
+ * The filter keys a view offers: the fields on its list that are not hidden, and `overdue` when a date field has an
  * overdue rule. The older `exclude_status` entry stands for status, whose filter can say "is not".
  */
-export function filterKeys(schema: TaskSchema): string[] {
-	const keys = new Set(schema.ui.task_filters.map((key) => (key === "exclude_status" ? "status" : key)));
+export function filterKeys(schema: TaskSchema, view: FilterView): string[] {
+	const list = schema.ui[view]?.filters ?? schema.ui.task_filters;
+	const keys = new Set(list.map((key) => (key === "exclude_status" ? "status" : key)));
 	const canBeOverdue = Object.values(schema.fields).some((field) => field.type === "date" && field.overdue_when);
 	return [...keys].filter((key) => (key === OVERDUE ? canBeOverdue : schema.fields[key] && !schema.fields[key].hidden));
 }
 
-/** Every URL parameter that can hold one of the schema's filters. */
-export function filterParamNames(schema: TaskSchema): string[] {
-	return filterKeys(schema).flatMap((key) =>
+/**
+ * Every URL parameter that can hold one of the view's filters, or with no view, one of any view's filters: a
+ * selection carries to the views that list its field and waits, untouched, in those that do not.
+ */
+export function filterParamNames(schema: TaskSchema, view?: FilterView): string[] {
+	const keys = new Set((view ? [view] : FILTER_VIEWS).flatMap((each) => filterKeys(schema, each)));
+	return [...keys].flatMap((key) =>
 		key === OVERDUE ? [OVERDUE] : [...parameterNames(key, false), ...parameterNames(key, true)],
 	);
 }
@@ -64,17 +73,18 @@ export function filterChoices(registry: FieldRegistry, tasks: readonly Task[], k
 }
 
 /**
- * The schema's filters in URL parameters. A value is spelled as the matching choice, ignoring case, and dropped when
+ * The view's filters in URL parameters. A value is spelled as the matching choice, ignoring case, and dropped when
  * the field declares its values and has no such value. A value that is not a choice and holds commas is split at
  * them, since older links joined several values with commas.
  */
 export function readTaskFilters(
 	params: URLSearchParams,
 	schema: TaskSchema,
+	view: FilterView,
 	choices: (key: string) => readonly string[] = (key) => schema.fields[key]?.values ?? [],
 ): TaskFilter[] {
 	const filters: TaskFilter[] = [];
-	for (const key of filterKeys(schema)) {
+	for (const key of filterKeys(schema, view)) {
 		if (key === OVERDUE) {
 			if (params.get(OVERDUE) === "1") filters.push({ key, not: false, values: [] });
 			continue;
@@ -99,14 +109,15 @@ export function readTaskFilters(
 	return filters;
 }
 
-/** The parameters with the schema's filters replaced by `filters`; every other parameter stays. */
+/** The parameters with the view's filters replaced by `filters`; every other parameter, other views' too, stays. */
 export function writeTaskFilters(
 	params: URLSearchParams,
 	schema: TaskSchema,
+	view: FilterView,
 	filters: readonly TaskFilter[],
 ): URLSearchParams {
 	const next = new URLSearchParams(params);
-	for (const name of filterParamNames(schema)) next.delete(name);
+	for (const name of filterParamNames(schema, view)) next.delete(name);
 	for (const filter of filters) {
 		if (filter.key === OVERDUE) next.set(OVERDUE, "1");
 		else for (const value of filter.values) next.append(filter.not ? `${NOT_PREFIX}${filter.key}` : filter.key, value);

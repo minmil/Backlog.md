@@ -113,7 +113,7 @@ const TaskList: React.FC<TaskListProps> = ({
 	const tableScrollbarRef = useRef<HTMLDivElement | null>(null);
 	const [scrollbarBox, setScrollbarBox] = useState({ left: 0, width: 0 });
 	const canonicalizeMilestone = useMemo(() => milestoneCanonicalizer(milestoneEntities ?? [], archivedMilestones ?? []), [milestoneEntities, archivedMilestones]);
-	const { filters } = useTaskFilters(tasks, availableLabels);
+	const { filters } = useTaskFilters("task_list", tasks, availableLabels);
 	const hasActiveFilters = filters.length > 0;
 	const isFilteringTerminalStatus = filters.some((filter) => filter.key === "status" && !filter.not && filter.values.some((status) => isTerminalStatus(status, statusOptions)));
 
@@ -315,7 +315,7 @@ const TaskList: React.FC<TaskListProps> = ({
 					<SubtaskLayoutControl size="sm" />
 				</ViewRow>
 
-				<TaskFilterDock tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} />
+				<TaskFilterDock view="task_list" tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} />
 			</div>
 
 			{currentCount === 0 ? (

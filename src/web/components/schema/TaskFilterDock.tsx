@@ -1,6 +1,6 @@
 import type { FieldValue } from "../../../schema/field-registry.ts";
 import type { Milestone, Task } from "../../../types/index.ts";
-import { NO_VALUE, OVERDUE, type TaskFilter } from "../../../utils/task-filters.ts";
+import { type FilterView, NO_VALUE, OVERDUE, type TaskFilter } from "../../../utils/task-filters.ts";
 import { useTaskFilters } from "../../hooks/useTaskFilters.ts";
 import LabelFilterDropdown from "../LabelFilterDropdown.tsx";
 import FieldFilter from "./FieldFilter.tsx";
@@ -8,6 +8,7 @@ import MilestonePicker from "./MilestonePicker.tsx";
 import { useSchema } from "./SchemaProvider.tsx";
 
 interface Props {
+	view: FilterView;
 	tasks: Task[];
 	milestones?: Milestone[];
 	availableLabels?: string[];
@@ -16,9 +17,9 @@ interface Props {
 /** FieldFilter's value for "no assignee". */
 const UNASSIGNED = "__unassigned__";
 
-export default function TaskFilterDock({ tasks, milestones = [], availableLabels = [] }: Props) {
+export default function TaskFilterDock({ view, tasks, milestones = [], availableLabels = [] }: Props) {
 	const { schema } = useSchema();
-	const { keys, filters, setFilters, choices } = useTaskFilters(tasks, availableLabels);
+	const { keys, filters, setFilters, choices } = useTaskFilters(view, tasks, availableLabels);
 	const valuesOf = (key: string) => filters.find((filter) => filter.key === key && !filter.not)?.values ?? [];
 	const setValues = (key: string, values: string[]) =>
 		setFilters([...filters.filter((filter) => !(filter.key === key && !filter.not)), ...(values.length ? [{ key, not: false, values } satisfies TaskFilter] : [])]);

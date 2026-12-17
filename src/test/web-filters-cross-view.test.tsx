@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import type { Milestone, Task } from "../types/index.ts";
 import BoardPage from "../web/components/BoardPage.tsx";
@@ -113,4 +113,61 @@ describe("one filter set across views", () => {
 			expect(await statisticsTotal(query)).toBe(expected.length);
 		});
 	}
+});
+
+const LocationSearch = () => <output data-testid="location">{useLocation().search}</output>;
+
+describe("per-view filter lists", () => {
+	it("leaves a status chosen in All Tasks out of a board that does not list status, and resets only the board", async () => {
+		const perView = structuredClone(getDefaultTaskSchema());
+		perView.ui.board.filters = ["assignee"];
+		perView.ui.task_list.filters = ["status", "assignee"];
+		const container = await mount(
+			<MemoryRouter initialEntries={["/tasks"]}>
+				<SchemaProvider initialSchema={perView}>
+					<Link to="/board">Board</Link>
+					<Link to="/tasks">All Tasks</Link>
+					<Routes>
+						<Route path="/board" element={<BoardPage tasks={TASKS} statuses={STATUSES} milestones={["m-1"]} availableLabels={[]} milestoneEntities={ACTIVE} archivedMilestones={ARCHIVED} isLoading={false} onEditTask={() => {}} />} />
+						<Route path="/tasks" element={<TaskList tasks={TASKS} availableStatuses={STATUSES} availableLabels={[]} availableMilestones={["m-1"]} milestoneEntities={ACTIVE} archivedMilestones={ARCHIVED} onEditTask={() => {}} />} />
+					</Routes>
+					<LocationSearch />
+				</SchemaProvider>
+			</MemoryRouter>,
+		);
+		const click = async (element: Element | null | undefined) => {
+			expect(element).toBeTruthy();
+			await act(async () => element?.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+		};
+		const link = (text: string) => Array.from(container.querySelectorAll("a")).find((item) => item.textContent === text);
+		const location = () => new URLSearchParams(container.querySelector("[data-testid='location']")?.textContent ?? "");
+		const listIds = () => idsIn(container.querySelector("tbody")?.textContent ?? "");
+		const boardIds = () => idsIn(Array.from(container.querySelectorAll("h4"), (heading) => heading.textContent).join("\n"));
+
+		await click(container.querySelector("button[aria-controls='task-filter-status']"));
+		const done = Array.from(container.querySelectorAll("#task-filter-status label")).find((label) => label.textContent?.trim() === "Done");
+		await click(done?.querySelector("input"));
+		expect(listIds()).toEqual(["TASK-2"]);
+
+		await click(link("Board"));
+		expect(container.querySelector("button[aria-controls='task-filter-status']")).toBeNull();
+		expect(boardIds()).toEqual(["TASK-1", "TASK-2", "TASK-3", "TASK-4"]);
+		expect(location().getAll("status")).toEqual(["Done"]);
+
+		const assignee = container.querySelector<HTMLSelectElement>("select[aria-label='Filter tasks by assignee']");
+		expect(assignee).toBeTruthy();
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set?.call(assignee, "@bob");
+			assignee?.dispatchEvent(new window.Event("change", { bubbles: true }));
+		});
+		expect(boardIds()).toEqual(["TASK-3", "TASK-4"]);
+
+		await click(Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Reset filters"));
+		expect(boardIds()).toEqual(["TASK-1", "TASK-2", "TASK-3", "TASK-4"]);
+		expect(location().getAll("status")).toEqual(["Done"]);
+		expect(location().has("assignee")).toBe(false);
+
+		await click(link("All Tasks"));
+		expect(listIds()).toEqual(["TASK-2"]);
+	});
 });

@@ -37,7 +37,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 	const [filterParams] = useSharedFilterParams();
 	// The server reads the filters from the same parameters as the board and All Tasks.
 	const filterQuery = useMemo(() => {
-		const names = filterParamNames(schema);
+		const names = filterParamNames(schema, 'statistics');
 		return new URLSearchParams([...filterParams].filter(([name]) => names.includes(name))).toString();
 	}, [filterParams, schema]);
 	const [statistics, setStatistics] = useState<StatisticsData | null>(null);
@@ -265,7 +265,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 
 	return (
 		<div className="max-w-7xl mx-auto p-6 space-y-8">
-			<TaskFilterDock tasks={tasks ?? []} milestones={milestones} />
+			<TaskFilterDock view="statistics" tasks={tasks ?? []} milestones={milestones} />
 
 			{/* Key Metrics Cards */}
 			<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

@@ -2394,7 +2394,7 @@ export class BacklogServer {
 				this.core.filesystem.listArchivedMilestones(),
 			]);
 			const canonicalMilestone = milestoneCanonicalizer(milestones, archivedMilestones);
-			const filters = readTaskFilters(new URL(req.url).searchParams, schema, (key) =>
+			const filters = readTaskFilters(new URL(req.url).searchParams, schema, "statistics", (key) =>
 				filterChoices(registry, tasks, key),
 			);
 			const matches = (task: Task) => taskMatchesFilters(registry, task, filters, canonicalMilestone);

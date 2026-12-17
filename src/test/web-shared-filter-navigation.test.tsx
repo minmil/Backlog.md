@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { getDefaultTaskSchema } from "../schema/default-schema.ts";
 import type { Task } from "../types/index.ts";
+import type { FilterView } from "../utils/task-filters.ts";
 import TaskFilterDock from "../web/components/schema/TaskFilterDock.tsx";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 import { useSharedFilterParams } from "../web/components/schema/useSharedFilterParams.ts";
@@ -15,9 +16,9 @@ const tasks: Task[] = [
 ];
 let root: Root | null = null;
 
-function FilteredView({ name }: { name: string }) {
+function FilteredView({ name, view }: { name: string; view: FilterView }) {
 	const [params] = useSharedFilterParams();
-	return <main><h1>{name}</h1><TaskFilterDock tasks={tasks} /><output data-testid="visible-tasks">{tasks.filter((task) => !params.has("status") || params.getAll("status").includes(task.status)).map((task) => task.title).join(", ")}</output></main>;
+	return <main><h1>{name}</h1><TaskFilterDock view={view} tasks={tasks} /><output data-testid="visible-tasks">{tasks.filter((task) => !params.has("status") || params.getAll("status").includes(task.status)).map((task) => task.title).join(", ")}</output></main>;
 }
 
 function PlainView() {
@@ -44,7 +45,7 @@ it("keeps one configured filter through task views and leaves Releases unfiltere
 	await act(async () => {
 		root?.render(<MemoryRouter initialEntries={["/board?lang=en"]}><SchemaProvider initialSchema={schema}>
 			<nav><Link to="/board?lang=en">Board</Link><Link to="/tasks?lang=en">All Tasks</Link><Link to="/statistics?lang=en">Statistics</Link><Link to="/milestones?lang=en">Releases</Link></nav>
-			<Routes><Route path="/board" element={<FilteredView name="Board" />} /><Route path="/tasks" element={<FilteredView name="All Tasks" />} /><Route path="/statistics" element={<FilteredView name="Statistics" />} /><Route path="/milestones" element={<PlainView />} /></Routes>
+			<Routes><Route path="/board" element={<FilteredView name="Board" view="board" />} /><Route path="/tasks" element={<FilteredView name="All Tasks" view="task_list" />} /><Route path="/statistics" element={<FilteredView name="Statistics" view="statistics" />} /><Route path="/milestones" element={<PlainView />} /></Routes>
 		</SchemaProvider></MemoryRouter>);
 	});
 	const click = async (selector: string) => {

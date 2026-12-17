@@ -240,7 +240,7 @@ export class SnapshotBackend {
 					this.snapshot.milestones ?? [],
 					this.snapshot.archivedMilestones ?? [],
 				);
-				const filters = readTaskFilters(url.searchParams, this.snapshot.schema, (key) =>
+				const filters = readTaskFilters(url.searchParams, this.snapshot.schema, "statistics", (key) =>
 					filterChoices(registry, allTasks, key),
 				);
 				const matches = (task: Task) => taskMatchesFilters(registry, task, filters, canonicalMilestone);

@@ -46,7 +46,7 @@ export default function BoardPage({
 	availableProjects,
 }: BoardPageProps) {
 	const [searchParams, setSearchParams] = useSharedFilterParams();
-	const { filters } = useTaskFilters(tasks, availableLabels);
+	const { filters } = useTaskFilters('board', tasks, availableLabels);
 	const [highlightTaskId, setHighlightTaskId] = useState<string | null>(null);
 	const [laneMode, setLaneMode] = useState<LaneMode>('none');
 	const laneStorageKey = 'backlog.board.lane';
@@ -120,7 +120,7 @@ export default function BoardPage({
 				filters={filters}
 				availablePriorities={availablePriorities}
 				availableTypes={availableTypes}
-				filterDock={<TaskFilterDock tasks={tasks} milestones={milestoneEntities} availableLabels={availableLabels} />}
+				filterDock={<TaskFilterDock view="board" tasks={tasks} milestones={milestoneEntities} availableLabels={availableLabels} />}
 				availableProjects={availableProjects}
 				hideEmptyColumns={hideEmptyColumns}
 				dateFormat={dateFormat}

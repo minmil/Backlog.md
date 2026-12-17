@@ -90,10 +90,11 @@ export interface TaskSchema {
 	fields: Record<string, SchemaField>;
 	sections: Record<string, SchemaSection>;
 	ui: {
-		/** The same task filters and order in Kanban, All Tasks, and Statistics. */
+		/** The task filters of every view without a `filters` list of its own. */
 		task_filters: string[];
-		board: { card_fields: string[]; card_id_field?: string; user_display?: UserDisplay };
-		task_list: { frozen_columns: string[]; columns: string[]; user_display?: UserDisplay };
+		board: { card_fields: string[]; card_id_field?: string; user_display?: UserDisplay; filters?: string[] };
+		task_list: { frozen_columns: string[]; columns: string[]; user_display?: UserDisplay; filters?: string[] };
+		statistics?: { filters?: string[] };
 		milestone_tasks: { columns: string[]; user_display?: UserDisplay };
 		task_detail: { field_order: string[]; field_sections?: TaskDetailFieldSection[]; header?: TaskDetailHeader };
 	};
