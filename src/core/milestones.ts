@@ -194,6 +194,18 @@ function canonicalizeMilestoneValue(value: string | null | undefined, aliasMap: 
 	return normalized;
 }
 
+/**
+ * Turns a milestone as a task names it (its ID in any spelling, or a title only one milestone has) into that
+ * milestone's ID. Unknown values come back trimmed.
+ */
+export function milestoneCanonicalizer(
+	milestoneEntities: Milestone[],
+	archivedMilestones: Milestone[] = [],
+): (value?: string | null) => string {
+	const aliasMap = buildMilestoneAliasMap(milestoneEntities, archivedMilestones);
+	return (value) => canonicalizeMilestoneValue(value, aliasMap);
+}
+
 function canonicalizeTaskMilestones(
 	tasks: Task[],
 	milestoneEntities: Milestone[],

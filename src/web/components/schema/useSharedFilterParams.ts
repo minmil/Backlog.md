@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { createSearchParams, useSearchParams } from "react-router-dom";
+import { filterParamNames } from "../../../utils/task-filters.ts";
 import { useSchema } from "./SchemaProvider.tsx";
 
 const STORAGE_KEY = "backlog.taskFilters";
-
-function parameterNames(keys: string[]): string[] {
-	return keys.flatMap((key) =>
-		key === "exclude_status" ? ["excludeStatus", "excludeStatuses"] : key === "labels" ? ["label", "labels"] : [key],
-	);
-}
 
 function storedFilters(names: string[]): URLSearchParams {
 	try {
@@ -33,7 +28,7 @@ function saveFilters(params: URLSearchParams, names: string[]): void {
 export function useSharedFilterParams(): ReturnType<typeof useSearchParams> {
 	const { schema } = useSchema();
 	const [routeParams, setRouteParams] = useSearchParams();
-	const names = useMemo(() => parameterNames(schema.ui.task_filters), [schema.ui.task_filters]);
+	const names = useMemo(() => filterParamNames(schema), [schema]);
 	const savedString = storedFilters(names).toString();
 	const routeHasFilters = names.some((key) => routeParams.has(key));
 	const params = useMemo(() => {

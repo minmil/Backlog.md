@@ -191,7 +191,9 @@ Browser task-detail edits save immediately. History keeps one net change for eac
 
 Each setting below lists field keys. Every listed field must be declared and not hidden, and may appear only once in a list. Filters only accept the filterable types.
 
-`task_filters` is one ordered list for the filter dock on Kanban, All Tasks, and Statistics. Selections carry between those views and survive a browser reload. Releases, drafts, task details, and document and decision views do not apply these filters. The dock always shows a Reset filters button. In addition to declared filterable fields, `exclude_status` adds an exclusion selector and `overdue` adds a checkbox when at least one date field defines `overdue_when`.
+`task_filters` is one ordered list for the filter dock on Kanban, All Tasks, and Statistics. A filter keeps the tasks whose field is one of the chosen values, or with is not, none of them; it can also choose tasks where the field is empty. Selections carry between those views and survive a browser reload. Releases, drafts, task details, and document and decision views do not apply these filters. The dock always shows a Reset filters button. In addition to declared filterable fields, `overdue` adds a checkbox when at least one date field defines `overdue_when`. An older `exclude_status` entry is still accepted and adds nothing: the status filter's is not covers it.
+
+The page address carries the filters, one parameter per value: `status=To%20Do&status=Done` for is, `not.status=Done` for is not, and `__none` for an empty field, as in `milestone=__none`.
 
 For an older schema without `task_filters`, the browser combines `board.filters`, `task_list.filters`, and `statistics.filters` in that order, removing duplicates. Move those entries into `ui.task_filters` when updating the schema; do not keep both forms.
 
@@ -302,7 +304,7 @@ sections:
   history: {kind: history, title: History}
 
 ui:
-  task_filters: [status, exclude_status, project, type, assignee, priority, client_facing, overdue]
+  task_filters: [status, project, type, assignee, priority, client_facing, overdue]
   board:
     card_id_field: client_ref
     card_fields: [type, project, priority, due_date, assignee]

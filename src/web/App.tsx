@@ -992,8 +992,7 @@ function AppContent() {
       archivedMilestones={archivedMilestones}
       onRefreshData={refreshData}
       dateFormat={config?.dateFormat}
-      isLoading={isLoading}
-    />
+          />
   );
 
   return (

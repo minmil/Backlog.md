@@ -694,26 +694,21 @@ export class ApiClient {
 		return response.json();
 	}
 
-	async fetchStatistics(
-		where: string[] = [],
-		overdueOnly = false,
-	): Promise<
+	/** Statistics over the tasks that pass the task filters in these URL parameters. */
+	async fetchStatistics(filters: URLSearchParams = new URLSearchParams()): Promise<
 		Omit<TaskStatistics, "statusCounts" | "priorityCounts" | "outcomeCounts"> & {
 			statusCounts: Record<string, number>;
 			priorityCounts: Record<string, number>;
 			outcomeCounts: Record<string, number>;
 		}
 	> {
-		const query = new URLSearchParams();
-		for (const condition of where) query.append("where", condition);
-		if (overdueOnly) query.set("overdue", "1");
 		return this.fetchJson<
 			Omit<TaskStatistics, "statusCounts" | "priorityCounts" | "outcomeCounts"> & {
 				statusCounts: Record<string, number>;
 				priorityCounts: Record<string, number>;
 				outcomeCounts: Record<string, number>;
 			}
-		>(`${API_BASE}/statistics${query.size ? `?${query}` : ""}`);
+		>(`${API_BASE}/statistics${filters.size ? `?${filters}` : ""}`);
 	}
 
 	async checkStatus(): Promise<InitializationStatus> {

@@ -283,7 +283,7 @@ describe("Web board filters", () => {
 		expect(container.textContent).not.toContain("Seller review");
 	});
 
-	it("canonicalizes a custom enum URL filter through the schema", async () => {
+	it("reads a custom enum URL filter in any case through the schema", async () => {
 		const schema = structuredClone(getDefaultTaskSchema());
 		schema.fields.side = { type: "enum", label: "Side", values: ["Buyer", "Seller"] };
 		schema.ui.task_filters = ["side"];
@@ -291,7 +291,6 @@ describe("Web board filters", () => {
 			createTask({ id: "task-301", title: "Buyer review", fieldValues: { side: "Buyer" } }),
 			createTask({ id: "task-302", title: "Seller review", fieldValues: { side: "Seller" } }),
 		] });
-		await waitFor(() => new URLSearchParams(window.location.search).get("side") === "Buyer");
 		expect(container.textContent).toContain("Buyer review");
 		expect(container.textContent).not.toContain("Seller review");
 	});
@@ -358,11 +357,11 @@ describe("Web board filters", () => {
 
 		await clickElement(getBoardLabelsButton(container));
 		await toggleCheckbox(getBoardLabelCheckbox(container, "bug"));
-		expect(new URLSearchParams(window.location.search).get("label")).toBe("bug");
+		expect(new URLSearchParams(window.location.search).get("labels")).toBe("bug");
 		expectVisibleTasks(container, ["Fix login bug"]);
 
 		await toggleCheckbox(getBoardLabelCheckbox(container, "enhancement"));
-		expect(new URLSearchParams(window.location.search).getAll("label")).toEqual(["bug", "enhancement"]);
+		expect(new URLSearchParams(window.location.search).getAll("labels")).toEqual(["bug", "enhancement"]);
 		expect(getBoardLabelsButton(container).textContent).toContain("2 selected");
 		expectVisibleTasks(container, ["Fix login bug", "Improve board"]);
 
@@ -407,7 +406,7 @@ describe("Web board filters", () => {
 		expect(text).not.toContain("Fix login bug");
 	});
 
-	it("renders configured task types and canonicalizes type filters from the URL", async () => {
+	it("renders configured task types and reads type filters from the URL in any case", async () => {
 		const customTasks = [
 			createTask({ id: "task-201", title: "Fix checkout", type: "Bug" }),
 			createTask({ id: "task-202", title: "Interview customers", type: "Customer Request" }),
@@ -417,8 +416,6 @@ describe("Web board filters", () => {
 			tasks: customTasks,
 			availableTypes: ["Bug", "Customer Request"],
 		});
-
-		await waitFor(() => new URLSearchParams(window.location.search).get("type") === "Customer Request");
 
 		const typeSelect = getSelectByFirstOption(container, "All types");
 		expect(Array.from(typeSelect.options).map((option) => option.textContent)).toEqual([
@@ -432,18 +429,16 @@ describe("Web board filters", () => {
 		expect(container.textContent).not.toContain("Unclassified follow-up");
 	});
 
-	it("clears unsupported task type URL values", async () => {
+	it("ignores unsupported task type URL values", async () => {
 		const container = renderBoardPage("http://localhost/board?type=unsupported", {
 			availableTypes: ["Bug", "Feature"],
 		});
-
-		await waitFor(() => new URLSearchParams(window.location.search).get("type") === null);
 
 		expect(getSelectByFirstOption(container, "All types").value).toBe("");
 		expectVisibleTasks(container, ["Fix login bug", "Write docs", "Improve board", "Triage unassigned issue"]);
 	});
 
-	it("canonicalizes mixed-case configured priority URL values", async () => {
+	it("reads mixed-case configured priority URL values", async () => {
 		const customTasks = [
 			...tasks,
 			createTask({
@@ -457,17 +452,13 @@ describe("Web board filters", () => {
 			availablePriorities: ["Very High", "High", "Medium", "Low"],
 		});
 
-		await waitFor(() => new URLSearchParams(window.location.search).get("priority") === "Very High");
-
 		expect(getSelectByFirstOption(container, "All priorities").value).toBe("Very High");
 		expect(container.textContent).toContain("Escalate production incident");
 		expect(container.textContent).not.toContain("Fix login bug");
 	});
 
-	it("clears unsupported priority URL values", async () => {
+	it("ignores unsupported priority URL values", async () => {
 		const container = renderBoardPage("http://localhost/board?priority=urgent");
-
-		await waitFor(() => new URLSearchParams(window.location.search).get("priority") === null);
 
 		expect(getSelectByFirstOption(container, "All priorities").value).toBe("");
 		expectVisibleTasks(container, ["Fix login bug", "Write docs", "Improve board", "Triage unassigned issue"]);
@@ -481,7 +472,7 @@ describe("Web board filters", () => {
 		await clickElement(getBoardLabelsButton(container));
 		await toggleCheckbox(getBoardLabelCheckbox(container, "Bug"));
 
-		expect(new URLSearchParams(window.location.search).get("label")).toBe("Bug");
+		expect(new URLSearchParams(window.location.search).get("labels")).toBe("Bug");
 		expect(getBoardLabelsButton(container).textContent).toContain("Bug");
 		expectVisibleTasks(container, ["Fix login bug", "Triage unassigned issue"]);
 	});
@@ -491,8 +482,6 @@ describe("Web board filters", () => {
 			"http://localhost/board?assignee=alice&label=bug&priority=high&type=bug&view=compact",
 			{ availableTypes: ["Bug", "Feature"] },
 		);
-		await waitFor(() => new URLSearchParams(window.location.search).get("type") === "Bug");
-
 		expect(getSelectByFirstOption(container, "All assignees").value).toBe("alice");
 		expect(getBoardLabelsButton(container).textContent).toContain("bug");
 		expect(getSelectByFirstOption(container, "All priorities").value).toBe("high");
@@ -508,6 +497,7 @@ describe("Web board filters", () => {
 		const searchParams = new URLSearchParams(window.location.search);
 		expect(searchParams.get("assignee")).toBeNull();
 		expect(searchParams.getAll("label")).toEqual([]);
+		expect(searchParams.getAll("labels")).toEqual([]);
 		expect(searchParams.get("priority")).toBeNull();
 		expect(searchParams.get("type")).toBeNull();
 		expect(searchParams.get("view")).toBe("compact");

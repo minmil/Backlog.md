@@ -154,12 +154,6 @@ const getStatusButton = (container: HTMLElement): HTMLButtonElement => {
 	return button as HTMLButtonElement;
 };
 
-const getExcludeStatusButton = (container: HTMLElement): HTMLButtonElement => {
-	const button = container.querySelector("button[aria-controls='task-filter-exclude_status']");
-	expect(button).toBeTruthy();
-	return button as HTMLButtonElement;
-};
-
 const selectStatus = async (container: HTMLElement, status: string) => {
 	const menu = container.querySelector("#task-filter-status");
 	if (!menu) {
@@ -349,26 +343,11 @@ describe("TaskList labels filter menu", () => {
 	});
 
 	it("allows selecting and clearing a label filter", async () => {
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			expect(url).toContain("/api/search");
-			expect(url).toContain("label=bug");
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [{ type: "task", score: 0, task: tasks[0] }],
-			} as Response;
-		}) as typeof fetch;
-
 		const container = renderTaskList(["/?label=bug"]);
 		const labelsButton = getLabelsButton(container);
-		await waitFor(() => fetchCalls.length === 1);
 
 		expect(labelsButton.textContent).toContain("bug");
-		expect(fetchCalls).toHaveLength(1);
+		expect(getRenderedTaskIds(container)).toEqual(["task-101"]);
 
 		await clickElement(labelsButton);
 
@@ -380,300 +359,154 @@ describe("TaskList labels filter menu", () => {
 
 		expect(labelsButton.textContent).toContain("All");
 		expect(container.querySelector("#task-filter-labels")).toBeNull();
+		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 	});
 
-	it("preserves legacy single-status URLs and sends one search status", async () => {
-		const progressTask = createTask({ id: "task-201", title: "Progress task", status: "In Progress" });
+	it("filters on the loaded tasks without asking the server", async () => {
 		const fetchCalls: string[] = [];
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [{ type: "task", score: 0, task: progressTask }],
-			} as Response;
+			fetchCalls.push(String(input));
+			return { ok: true, status: 200, statusText: "OK", json: async () => [] } as unknown as Response;
 		}) as typeof fetch;
 
 		const container = renderTaskList(["/?status=In%20Progress"], {
-			tasks: [progressTask, createTask({ id: "task-202", title: "Todo task", status: "To Do" })],
-			availableStatuses: ["To Do", "In Progress", "Done"],
+			tasks: [
+				createTask({ id: "task-201", title: "Progress task", status: "In Progress" }),
+				createTask({ id: "task-202", title: "Todo task", status: "To Do" }),
+			],
 		});
-		await waitFor(() => fetchCalls.length === 1 && getRenderedTaskIds(container).join(",") === "task-201");
+		await waitFor(() => fetchCalls.length > 0);
 
-		expect(new URL(fetchCalls[0] ?? "", "http://localhost").searchParams.getAll("status")).toEqual([
-			"In Progress",
-		]);
+		expect(fetchCalls).toEqual([]);
+		expect(getRenderedTaskIds(container)).toEqual(["task-201"]);
 		expect(new URLSearchParams(getLocationSearch(container)).getAll("status")).toEqual(["In Progress"]);
 		expect(getStatusButton(container).textContent).toContain("In Progress");
 	});
 
-	it("selects multiple statuses and persists each status in search and URL state", async () => {
-		const filteredTasks = [
-			createTask({ id: "task-101", title: "Todo visible", status: "To Do" }),
-			createTask({ id: "task-102", title: "Progress visible", status: "In Progress" }),
-			createTask({ id: "task-103", title: "Done hidden", status: "Done" }),
-		];
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			const statuses = new URL(url, "http://localhost").searchParams.getAll("status");
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () =>
-					filteredTasks
-						.filter((task) => statuses.includes(task.status))
-						.map((task) => ({ type: "task", score: 0, task })),
-			} as Response;
-		}) as typeof fetch;
-
+	it("selects multiple statuses and keeps each status in the URL", async () => {
 		const container = renderTaskList(undefined, {
-			tasks: filteredTasks,
-			availableStatuses: ["To Do", "In Progress", "Done"],
+			tasks: [
+				createTask({ id: "task-101", title: "Todo visible", status: "To Do" }),
+				createTask({ id: "task-102", title: "Progress visible", status: "In Progress" }),
+				createTask({ id: "task-103", title: "Done hidden", status: "Done" }),
+			],
 		});
 
 		await selectStatus(container, "To Do");
 		await selectStatus(container, "In Progress");
-		await waitFor(() => getRenderedTaskIds(container).join(",") === "task-102,task-101");
 
-		const latestSearch = new URL(fetchCalls.at(-1) ?? "", "http://localhost").searchParams;
-		expect(latestSearch.getAll("status")).toEqual(["To Do", "In Progress"]);
+		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 		expect(new URLSearchParams(getLocationSearch(container)).getAll("status")).toEqual(["To Do", "In Progress"]);
 		expect(getStatusButton(container).textContent).toContain("2 selected");
 		expect(container.textContent).not.toContain("Done hidden");
 	});
 
-	it("canonicalizes case-insensitive status deep links before toggling them", async () => {
-		const doneTask = createTask({ id: "task-101", title: "Done task", status: "Done" });
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [{ type: "task", score: 0, task: doneTask }],
-			} as Response;
-		}) as typeof fetch;
-
+	it("reads status links in any case before toggling them", async () => {
 		const container = renderTaskList(["/?status=done&status=DONE"], {
-			tasks: [doneTask],
-			availableStatuses: ["To Do", "In Progress", "Done"],
+			tasks: [
+				createTask({ id: "task-101", title: "Done task", status: "Done" }),
+				createTask({ id: "task-102", title: "Todo task", status: "To Do" }),
+			],
 		});
-		await waitFor(() => fetchCalls.length === 1 && getRenderedTaskIds(container).join(",") === "task-101");
 
-		expect(new URL(fetchCalls[0] ?? "", "http://localhost").searchParams.getAll("status")).toEqual(["Done"]);
+		expect(getRenderedTaskIds(container)).toEqual(["task-101"]);
 		expect(getStatusButton(container).textContent).toContain("Done");
 
 		await selectStatus(container, "Done");
 		await waitFor(() => getStatusButton(container).textContent?.includes("All") === true);
 		expect(new URLSearchParams(getLocationSearch(container)).getAll("status")).toEqual([]);
+		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 	});
 
 	it("clears all selected statuses and restores the unfiltered task list", async () => {
-		const filteredTasks = [
-			createTask({ id: "task-101", title: "Todo task", status: "To Do" }),
-			createTask({ id: "task-102", title: "Progress task", status: "In Progress" }),
-			createTask({ id: "task-103", title: "Done task", status: "Done" }),
-		];
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [
-					{ type: "task", score: 0, task: filteredTasks[1] },
-					{ type: "task", score: 0, task: filteredTasks[0] },
-				],
-			} as Response;
-		}) as typeof fetch;
-
 		const container = renderTaskList(["/?status=To%20Do&status=In%20Progress"], {
-			tasks: filteredTasks,
-			availableStatuses: ["To Do", "In Progress", "Done"],
+			tasks: [
+				createTask({ id: "task-101", title: "Todo task", status: "To Do" }),
+				createTask({ id: "task-102", title: "Progress task", status: "In Progress" }),
+				createTask({ id: "task-103", title: "Done task", status: "Done" }),
+			],
 		});
-		await waitFor(() => fetchCalls.length === 1 && getRenderedTaskIds(container).length === 2);
+		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 
 		const clearFiltersButton = Array.from(container.querySelectorAll("button")).find(
 			(button) => button.textContent?.trim() === "Reset filters",
 		);
 		expect(clearFiltersButton).toBeTruthy();
 		await clickElement(clearFiltersButton as HTMLButtonElement);
-		await waitFor(() => getRenderedTaskIds(container).length === 3);
 
 		expect(new URLSearchParams(getLocationSearch(container)).getAll("status")).toEqual([]);
 		expect(getStatusButton(container).textContent).toContain("All");
 		expect(getRenderedTaskIds(container)).toEqual(["task-103", "task-102", "task-101"]);
-		expect(fetchCalls).toHaveLength(1);
 	});
 
-	it("persists excluded statuses and sends them to task search", async () => {
-		const filteredTasks = [
-			createTask({ id: "task-101", title: "Todo visible", status: "To Do" }),
-			createTask({ id: "task-102", title: "Progress visible", status: "In Progress" }),
-			createTask({ id: "task-103", title: "Done hidden", status: "Done" }),
-		];
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			const searchParams = new URL(url, "http://localhost").searchParams;
-			expect(url).toContain("/api/search");
-			expect(searchParams.getAll("excludeStatus")).toEqual(["Done"]);
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [
-					{ type: "task", score: 0, task: filteredTasks[1] },
-					{ type: "task", score: 0, task: filteredTasks[0] },
-				],
-			} as Response;
-		}) as typeof fetch;
-
-		const container = renderTaskList(undefined, {
-			tasks: filteredTasks,
-			availableStatuses: ["To Do", "In Progress", "Done"],
+	it("reads an older excluded-status link as status is not and rewrites it on the next change", async () => {
+		const container = renderTaskList(["/?excludeStatus=Done"], {
+			tasks: [
+				createTask({ id: "task-101", title: "Todo visible", status: "To Do" }),
+				createTask({ id: "task-102", title: "Progress visible", status: "In Progress" }),
+				createTask({ id: "task-103", title: "Done hidden", status: "Done" }),
+			],
 		});
-		const excludeStatusButton = getExcludeStatusButton(container);
-
-		await clickElement(excludeStatusButton);
-		const doneLabel = Array.from(container.querySelectorAll("#task-filter-exclude_status label")).find((label) =>
-			label.textContent?.includes("Done"),
-		);
-		const doneCheckbox = doneLabel?.querySelector("input");
-		expect(doneCheckbox).toBeTruthy();
-		await clickElement(doneCheckbox as HTMLInputElement);
-		await waitFor(() => fetchCalls.length === 1 && getRenderedTaskIds(container).includes("task-102"));
-
-		expect(excludeStatusButton.textContent).toContain("Done");
-		const locationSearch = container.querySelector("[data-testid='location-search']")?.textContent ?? "";
-		expect(new URLSearchParams(locationSearch).getAll("excludeStatus")).toEqual(["Done"]);
 		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
-		expect(container.textContent).not.toContain("Done hidden");
+
+		await selectStatus(container, "To Do");
+
+		const params = new URLSearchParams(getLocationSearch(container));
+		expect(params.getAll("status")).toEqual(["To Do"]);
+		expect(params.getAll("not.status")).toEqual(["Done"]);
+		expect(params.has("excludeStatus")).toBe(false);
+		expect(getRenderedTaskIds(container)).toEqual(["task-101"]);
 	});
 
-	it("uses default statuses for the exclude menu when no statuses are provided", async () => {
+	it("offers one status control, with the default statuses when none are configured", async () => {
 		const container = renderTaskList(undefined, { availableStatuses: [] });
-		const excludeStatusButton = getExcludeStatusButton(container);
 
-		await clickElement(excludeStatusButton);
-
-		const menu = container.querySelector("#task-filter-exclude_status");
-		expect(menu).toBeTruthy();
+		expect(container.querySelector("button[aria-controls='task-filter-exclude_status']")).toBeNull();
+		await clickElement(getStatusButton(container));
+		const menu = container.querySelector("#task-filter-status");
 		expect(menu?.textContent).toContain("To Do");
 		expect(menu?.textContent).toContain("In Progress");
 		expect(menu?.textContent).toContain("Done");
-		expect(menu?.textContent).not.toContain("No statuses");
 	});
 
-	it("canonicalizes mixed-case configured priority URL values", async () => {
-		const customTask = createTask({ id: "task-301", title: "Escalate incident", priority: "very high" });
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [{ type: "task", score: 0, task: customTask }],
-			} as Response;
-		}) as typeof fetch;
-
+	it("reads mixed-case configured priority URL values", async () => {
 		const container = renderTaskList(["/?priority=VeRy%20HiGh"], {
-			tasks: [],
+			tasks: [
+				createTask({ id: "task-301", title: "Escalate incident", priority: "very high" }),
+				createTask({ id: "task-302", title: "Routine chore", priority: "low" }),
+			],
 			availablePriorities: ["Very High", "High", "Medium", "Low"],
 		});
-		await waitFor(() =>
-			fetchCalls.length === 1 &&
-			new URLSearchParams(getLocationSearch(container)).get("priority") === "very high" &&
-			(container.textContent ?? "").includes("Escalate incident"),
-		);
 
-		expect(new URL(fetchCalls[0] ?? "", "http://localhost").searchParams.get("priority")).toBe("very high");
 		expect(getSelectByFirstOption(container, "All priorities").value).toBe("very high");
-		expect(container.textContent).toContain("Escalate incident");
+		expect(getRenderedTaskIds(container)).toEqual(["task-301"]);
 	});
 
-	it("clears unsupported priority URL values without searching", async () => {
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [],
-			} as Response;
-		}) as typeof fetch;
-
+	it("ignores a priority the schema does not declare", async () => {
 		const container = renderTaskList(["/?priority=urgent"]);
-		await waitFor(() => new URLSearchParams(getLocationSearch(container)).get("priority") === null);
 
-		expect(fetchCalls).toEqual([]);
 		expect(getSelectByFirstOption(container, "All priorities").value).toBe("");
 		expect(getRenderedTaskIds(container)).toEqual(["task-102", "task-101"]);
 	});
 
 	it("shows cleanup when filtering by the final configured status", async () => {
-		const closedTask = createTask({ id: "task-201", title: "Closed task", status: "Closed" });
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			expect(url).toContain("/api/search");
-			expect(url).toContain("status=Closed");
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [{ type: "task", score: 0, task: closedTask }],
-			} as Response;
-		}) as typeof fetch;
-
 		const container = renderTaskList(undefined, {
-			tasks: [closedTask],
+			tasks: [createTask({ id: "task-201", title: "Closed task", status: "Closed" })],
 			availableStatuses: ["To Do", "Review", "Closed"],
 		});
 		await selectStatus(container, "Closed");
-		await waitFor(() => fetchCalls.length === 1 && (container.textContent ?? "").includes("Clean Up"));
 
 		expect(container.textContent).toContain("Clean Up");
 	});
 
 	it("does not show cleanup when filtering by a non-terminal status", async () => {
-		const reviewTask = createTask({ id: "task-202", title: "Review task", status: "Review" });
-		const fetchCalls: string[] = [];
-		globalThis.fetch = (async (input: RequestInfo | URL) => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-			fetchCalls.push(url);
-			expect(url).toContain("/api/search");
-			expect(url).toContain("status=Review");
-			return {
-				ok: true,
-				status: 200,
-				statusText: "OK",
-				json: async () => [{ type: "task", score: 0, task: reviewTask }],
-			} as Response;
-		}) as typeof fetch;
-
 		const container = renderTaskList(undefined, {
-			tasks: [reviewTask],
+			tasks: [createTask({ id: "task-202", title: "Review task", status: "Review" })],
 			availableStatuses: ["To Do", "Review", "Closed"],
 		});
 		await selectStatus(container, "Review");
-		await waitFor(() => fetchCalls.length === 1 && (container.textContent ?? "").includes("Review task"));
 
+		expect(container.textContent).toContain("Review task");
 		expect(container.textContent).not.toContain("Clean Up");
 	});
 });

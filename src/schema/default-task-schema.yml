@@ -41,7 +41,7 @@ sections:
 
 ui:
   # One filter dock is shared by Kanban, All Tasks, and Statistics.
-  task_filters: [status, exclude_status, assignee, labels, type, priority, milestone]
+  task_filters: [status, assignee, labels, type, priority, milestone]
   board:
     card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]
     # card_id_field: client_ref  # Optional: show one declared, visible sequence beside the task ID.

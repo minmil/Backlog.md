@@ -347,10 +347,8 @@ describe("Web board project filter", () => {
 		expect(text).not.toContain("Unprojected task");
 	});
 
-	it("clears unsupported project URL values", async () => {
+	it("ignores unsupported project URL values", async () => {
 		const container = renderBoardPage("http://localhost/board?project=mobile", ["Web", "API"]);
-
-		await waitFor(() => new URLSearchParams(window.location.search).get("project") === null);
 
 		const projectSelect = container.querySelector(
 			"select[aria-label='Filter tasks by project']",

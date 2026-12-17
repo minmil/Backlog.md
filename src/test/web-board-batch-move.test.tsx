@@ -3,6 +3,7 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Milestone, Task } from "../types/index.ts";
+import type { TaskFilter } from "../utils/task-filters.ts";
 import Board from "../web/components/Board.tsx";
 import { apiClient, type MoveTasksPayload } from "../web/lib/api.ts";
 
@@ -46,7 +47,6 @@ const renderBoard = (
 		onTasksUpdated?: (tasks: Task[], requestTask: Task) => void;
 		onRefreshData?: () => Promise<void>;
 		tasks?: Task[];
-		filterPriority?: string;
 	} = {},
 ): HTMLElement => {
 	setupDom();
@@ -64,7 +64,7 @@ const rerenderBoard = (
 		onTasksUpdated?: (tasks: Task[], requestTask: Task) => void;
 		onRefreshData?: () => Promise<void>;
 		tasks?: Task[];
-		filterPriority?: string;
+		filters?: TaskFilter[];
 	} = {},
 ) => {
 	act(() => {
@@ -82,7 +82,7 @@ const rerenderBoard = (
 				onLaneChange={() => {}}
 				onTasksUpdated={extra.onTasksUpdated}
 				onRefreshData={extra.onRefreshData}
-				filterPriority={extra.filterPriority}
+				filters={extra.filters}
 			/>,
 		);
 	});
@@ -508,7 +508,7 @@ describe("Web board batch move", () => {
 
 			// The priority filter hides TASK-1, so it must drop out of the selection instead of riding
 			// along invisibly in the next batch move.
-			rerenderBoard(() => {}, { tasks, filterPriority: "high" });
+			rerenderBoard(() => {}, { tasks, filters: [{ key: "priority", not: false, values: ["high"] }] });
 			expect(selectedCardIds(container).sort()).toEqual(["TASK-2", "TASK-3"]);
 
 			await act(async () => {

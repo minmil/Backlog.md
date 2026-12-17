@@ -1,19 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { apiClient } from "../lib/api";
-import type {
-	Milestone,
-	Task,
-	TaskSearchResult,
-} from "../../types";
+import type { Milestone, Task } from "../../types";
 import { DEFAULT_STATUSES } from "../../constants/index.ts";
 import { collectAvailableLabels } from "../../utils/label-filter.ts";
 import { compareTaskIds, compareTaskIdsDescending } from "../../utils/task-sorting.ts";
 import { isTerminalStatus } from "../../utils/terminal-status.ts";
-import { collectArchivedMilestoneKeys, getMilestoneLabel, milestoneKey } from "../utils/milestones";
-import { formatPriorityLabel, resolvePriorityValue } from "../../utils/priority-config.ts";
-import type { FieldValue as RegistryFieldValue } from "../../schema/field-registry.ts";
+import { getMilestoneLabel, milestoneCanonicalizer, milestoneKey } from "../utils/milestones";
+import { formatPriorityLabel } from "../../utils/priority-config.ts";
 import TaskFilterDock from "./schema/TaskFilterDock.tsx";
-import { useSharedFilterParams } from "./schema/useSharedFilterParams.ts";
+import { useTaskFilters } from "../hooks/useTaskFilters.ts";
+import { taskMatchesFilters } from "../../utils/task-filters.ts";
 import FieldValue from "./schema/FieldValue.tsx";
 import { useSchema } from "./schema/SchemaProvider.tsx";
 import TaskDisplayTitle, { useTaskDisplay } from "./schema/TaskDisplayTitle.tsx";
@@ -40,7 +35,6 @@ interface TaskListProps {
 	archivedMilestones: Milestone[];
 	onRefreshData?: () => Promise<void>;
 	dateFormat?: string;
-	isLoading?: boolean;
 }
 
 type TaskSortColumn = string;
@@ -73,40 +67,6 @@ function sortTasksByIdDescending(list: Task[]): Task[] {
 	return [...list].sort((a, b) => compareTaskIdsDescending(a.id, b.id));
 }
 
-function getStatusFilters(searchParams: URLSearchParams): string[] {
-	return searchParams
-		.getAll("status")
-		.flatMap((status) => status.split(","))
-		.map((status) => status.trim())
-		.filter((status) => status.length > 0);
-}
-
-function normalizeStatusFilters(statuses: string[], availableStatuses: string[]): string[] {
-	const canonicalStatuses = new Map(
-		availableStatuses
-			.map((status) => status.trim())
-			.filter((status) => status.length > 0)
-			.map((status) => [status.toLowerCase(), status] as const),
-	);
-	const seen = new Set<string>();
-
-	return statuses.reduce<string[]>((normalized, status) => {
-		const trimmed = status.trim();
-		if (!trimmed) return normalized;
-		const canonical = canonicalStatuses.get(trimmed.toLowerCase()) ?? trimmed;
-		const key = canonical.toLowerCase();
-		if (!seen.has(key)) {
-			seen.add(key);
-			normalized.push(canonical);
-		}
-		return normalized;
-	}, []);
-}
-
-function areEqualStringArrays(left: string[], right: string[]): boolean {
-	return left.length === right.length && left.every((value, index) => value === right[index]);
-}
-
 const TaskList: React.FC<TaskListProps> = ({
 	onEditTask,
 	tasks,
@@ -118,7 +78,6 @@ const TaskList: React.FC<TaskListProps> = ({
 	archivedMilestones,
 	onRefreshData,
 	dateFormat,
-	isLoading = false,
 }) => {
 	const { schema, registry } = useSchema();
 	const { resolve: resolveDisplayField, title: displayTitle, showFallback, fieldValue, lang: displayLang } = useTaskDisplay();
@@ -127,8 +86,6 @@ const TaskList: React.FC<TaskListProps> = ({
 	const columnKeys = frozenColumnKeys.length > 0 || configuredColumnKeys.includes("id") || configuredColumnKeys.includes("title")
 		? configuredColumnKeys
 		: ["id", "title", ...configuredColumnKeys];
-	const filterKeys = schema.ui.task_filters.filter((key) => key === "exclude_status" || key === "overdue" || (schema.fields[key] && !schema.fields[key]?.hidden));
-	const customFilterKeys = filterKeys.filter((key) => !["status", "exclude_status", "priority", "milestone", "labels", "overdue"].includes(key));
 	const userDisplay = schema.ui.task_list.user_display;
 	const { widths: resizedWidths, setWidth: setColumnWidth, resetWidth: resetColumnWidth } = useColumnWidths("backlog.taskList.columnWidths");
 	const columnWidths = columnKeys.map((key, index) => resizedWidths[key] ? `${resizedWidths[key]}px` : key === "id" ? "6rem" : key === "title" ? index < frozenColumnKeys.length ? `${FROZEN_TASK_TITLE_WIDTH_REM}rem` : null : taskFieldWidth(key, schema, userDisplay));
@@ -139,36 +96,11 @@ const TaskList: React.FC<TaskListProps> = ({
 	const tableMinWidth = columnWidths.every((width) => width === null || width.endsWith("rem"))
 		? `${columnWidths.reduce((total, width) => total + (width === null ? TASK_TITLE_MIN_WIDTH_REM : Number.parseFloat(width)), 0)}rem`
 		: `calc(${columnWidths.map((width) => width ?? `${TASK_TITLE_MIN_WIDTH_REM}rem`).join(" + ")})`;
-	const [searchParams, setSearchParams] = useSharedFilterParams();
-	const hasFilter = (key: string) => filterKeys.includes(key);
 	const priorityOrder = availablePriorities?.length ? availablePriorities : (schema.fields.priority?.values ?? []);
 	const statusOptions = useMemo(
 		() => (availableStatuses.length > 0 ? availableStatuses : schema.fields.status?.values ?? [...DEFAULT_STATUSES]),
 		[availableStatuses, schema],
 	);
-	const [statusFilter, setStatusFilter] = useState<string[]>(() =>
-		hasFilter("status") ? normalizeStatusFilters(getStatusFilters(searchParams), statusOptions) : [],
-	);
-	const initialExcludeStatusParams = useMemo(() => {
-		const statuses = [...searchParams.getAll("excludeStatus")];
-		const statusesCsv = searchParams.get("excludeStatuses");
-		if (statusesCsv) statuses.push(...statusesCsv.split(","));
-		return statuses.map((status) => status.trim()).filter((status) => status.length > 0);
-	}, []);
-	const [excludedStatusFilter, setExcludedStatusFilter] = useState<string[]>(hasFilter("exclude_status") ? initialExcludeStatusParams : []);
-	const [priorityFilter, setPriorityFilter] = useState<string>(() =>
-		isLoading || !hasFilter("priority") ? "" : (resolvePriorityValue(searchParams.get("priority"), priorityOrder) ?? ""),
-	);
-	const [milestoneFilter, setMilestoneFilter] = useState(() => hasFilter("milestone") ? searchParams.get("milestone") ?? "" : "");
-	const initialLabelParams = useMemo(() => {
-		return [...searchParams.getAll("label"), ...searchParams.getAll("labels")]
-			.flatMap((label) => label.split(","))
-			.map((label) => label.trim())
-			.filter(Boolean);
-	}, []);
-	const [labelFilter, setLabelFilter] = useState<string[]>(hasFilter("labels") ? initialLabelParams : []);
-	const [displayTasks, setDisplayTasks] = useState<Task[]>(() => sortTasksByIdDescending(tasks));
-	const [error, setError] = useState<string | null>(null);
 	const [showCleanupModal, setShowCleanupModal] = useState(false);
 	const [cleanupSuccessMessage, setCleanupSuccessMessage] = useState<string | null>(null);
 	const [sortColumn, setSortColumn] = useState<TaskSortColumn>("id");
@@ -180,139 +112,10 @@ const TaskList: React.FC<TaskListProps> = ({
 	const tableBodyScrollRef = useRef<HTMLDivElement | null>(null);
 	const tableScrollbarRef = useRef<HTMLDivElement | null>(null);
 	const [scrollbarBox, setScrollbarBox] = useState({ left: 0, width: 0 });
-	const isFilteringTerminalStatus = statusFilter.some((status) => isTerminalStatus(status, statusOptions));
-	const milestoneAliasToCanonical = useMemo(() => {
-		const aliasMap = new Map<string, string>();
-		const collectIdAliasKeys = (value: string): string[] => {
-			const normalized = value.trim();
-			const normalizedKey = normalized.toLowerCase();
-			if (!normalizedKey) return [];
-			const keys = new Set<string>([normalizedKey]);
-			if (/^\d+$/.test(normalized)) {
-				const numericAlias = String(Number.parseInt(normalized, 10));
-				keys.add(numericAlias);
-				keys.add(`m-${numericAlias}`);
-				return Array.from(keys);
-			}
-			const idMatch = normalized.match(/^m-(\d+)$/i);
-			if (idMatch?.[1]) {
-				const numericAlias = String(Number.parseInt(idMatch[1], 10));
-				keys.add(`m-${numericAlias}`);
-				keys.add(numericAlias);
-			}
-			return Array.from(keys);
-		};
-		const reservedIdKeys = new Set<string>();
-		for (const milestone of [...(milestoneEntities ?? []), ...(archivedMilestones ?? [])]) {
-			for (const key of collectIdAliasKeys(milestone.id)) {
-				reservedIdKeys.add(key);
-			}
-		}
-		const setAlias = (aliasKey: string, id: string, allowOverwrite: boolean) => {
-			const existing = aliasMap.get(aliasKey);
-			if (!existing) {
-				aliasMap.set(aliasKey, id);
-				return;
-			}
-			if (!allowOverwrite) {
-				return;
-			}
-			const existingKey = existing.toLowerCase();
-			const nextKey = id.toLowerCase();
-			const preferredRawId = /^\d+$/.test(aliasKey) ? `m-${aliasKey}` : /^m-\d+$/.test(aliasKey) ? aliasKey : null;
-			if (preferredRawId) {
-				const existingIsPreferred = existingKey === preferredRawId;
-				const nextIsPreferred = nextKey === preferredRawId;
-				if (existingIsPreferred && !nextIsPreferred) {
-					return;
-				}
-				if (nextIsPreferred && !existingIsPreferred) {
-					aliasMap.set(aliasKey, id);
-				}
-				return;
-			}
-			aliasMap.set(aliasKey, id);
-		};
-		const addIdAliases = (id: string, allowOverwrite = true) => {
-			const idKey = id.toLowerCase();
-			setAlias(idKey, id, allowOverwrite);
-			const idMatch = id.match(/^m-(\d+)$/i);
-			if (!idMatch?.[1]) return;
-			const numericAlias = String(Number.parseInt(idMatch[1], 10));
-			const canonicalId = `m-${numericAlias}`;
-			setAlias(canonicalId, id, allowOverwrite);
-			setAlias(numericAlias, id, allowOverwrite);
-		};
-		const activeTitleCounts = new Map<string, number>();
-		for (const milestone of milestoneEntities ?? []) {
-			const title = milestone.title.trim();
-			if (!title) continue;
-			const titleKey = title.toLowerCase();
-			activeTitleCounts.set(titleKey, (activeTitleCounts.get(titleKey) ?? 0) + 1);
-		};
-		const activeTitleKeys = new Set(activeTitleCounts.keys());
-		for (const milestone of milestoneEntities ?? []) {
-			const id = milestone.id.trim();
-			const title = milestone.title.trim();
-			if (!id) continue;
-			addIdAliases(id, true);
-			if (title && !reservedIdKeys.has(title.toLowerCase()) && activeTitleCounts.get(title.toLowerCase()) === 1) {
-				const titleKey = title.toLowerCase();
-				if (!aliasMap.has(titleKey)) {
-					aliasMap.set(titleKey, id);
-				}
-			}
-		}
-		const archivedTitleCounts = new Map<string, number>();
-		for (const milestone of archivedMilestones ?? []) {
-			const title = milestone.title.trim();
-			if (!title) continue;
-			const titleKey = title.toLowerCase();
-			if (activeTitleKeys.has(titleKey)) continue;
-			archivedTitleCounts.set(titleKey, (archivedTitleCounts.get(titleKey) ?? 0) + 1);
-		}
-		for (const milestone of archivedMilestones ?? []) {
-			const id = milestone.id.trim();
-			const title = milestone.title.trim();
-			if (!id) continue;
-			addIdAliases(id, false);
-			const titleKey = title.toLowerCase();
-			if (
-				title &&
-				!activeTitleKeys.has(titleKey) &&
-				!reservedIdKeys.has(titleKey) &&
-				archivedTitleCounts.get(titleKey) === 1
-			) {
-				if (!aliasMap.has(titleKey)) {
-					aliasMap.set(titleKey, id);
-				}
-			}
-		}
-		return aliasMap;
-	}, [milestoneEntities, archivedMilestones]);
-	const archivedMilestoneKeys = useMemo(
-		() => new Set(collectArchivedMilestoneKeys(archivedMilestones, milestoneEntities).map((value) => milestoneKey(value))),
-		[archivedMilestones, milestoneEntities],
-	);
-	const canonicalizeMilestone = (value?: string | null): string => {
-		const normalized = (value ?? "").trim();
-		if (!normalized) return "";
-		const key = normalized.toLowerCase();
-		const direct = milestoneAliasToCanonical.get(key);
-		if (direct) {
-			return direct;
-		}
-		const idMatch = normalized.match(/^m-(\d+)$/i);
-		if (idMatch?.[1]) {
-			const numericAlias = String(Number.parseInt(idMatch[1], 10));
-			return milestoneAliasToCanonical.get(`m-${numericAlias}`) ?? milestoneAliasToCanonical.get(numericAlias) ?? normalized;
-		}
-		if (/^\d+$/.test(normalized)) {
-			const numericAlias = String(Number.parseInt(normalized, 10));
-			return milestoneAliasToCanonical.get(`m-${numericAlias}`) ?? milestoneAliasToCanonical.get(numericAlias) ?? normalized;
-		}
-		return normalized;
-	};
+	const canonicalizeMilestone = useMemo(() => milestoneCanonicalizer(milestoneEntities ?? [], archivedMilestones ?? []), [milestoneEntities, archivedMilestones]);
+	const { filters } = useTaskFilters(tasks, availableLabels);
+	const hasActiveFilters = filters.length > 0;
+	const isFilteringTerminalStatus = filters.some((filter) => filter.key === "status" && !filter.not && filter.values.some((status) => isTerminalStatus(status, statusOptions)));
 
 	const sortedBaseTasks = useMemo(() => sortTasksByIdDescending(tasks), [tasks]);
 	const mergedAvailableLabels = useMemo(
@@ -324,176 +127,7 @@ const TaskList: React.FC<TaskListProps> = ({
 		const entity = milestoneEntities.find((milestone) => milestoneKey(milestone.id) === milestoneKey(key));
 		return entity ? { ...entity, id: key } : { id: key, title: getMilestoneLabel(key, milestoneEntities), description: "", rawContent: "" };
 	}), [availableMilestones, milestoneEntities]);
-	const customFilters = Object.fromEntries(customFilterKeys.map((key) => {
-		const raw = searchParams.get(key);
-		const definition = schema.fields[key];
-		if (!raw) return [key, null];
-		if (definition?.type === "multi-enum" || definition?.type === "string-list" || definition?.type === "user-list") return [key, raw.split(",").map((value) => value.trim()).filter(Boolean)];
-		if (definition?.type === "enum") return [key, definition.values?.find((value) => value.toLowerCase() === raw.toLowerCase()) ?? null];
-		if (definition?.type === "number") return [key, Number(raw)];
-		if (definition?.type === "bool") return [key, raw === "true" ? true : raw === "false" ? false : null];
-		return [key, raw];
-	})) as Record<string, RegistryFieldValue | null>;
-	const overdueEnabled = hasFilter("overdue") && Object.values(schema.fields).some((field) => field.type === "date" && field.overdue_when !== undefined);
-	const overdueOnly = overdueEnabled && searchParams.get("overdue") === "1";
-	const hasActiveFilters = Boolean(
-		statusFilter.length > 0 ||
-			overdueOnly ||
-			excludedStatusFilter.length > 0 ||
-			priorityFilter ||
-			labelFilter.length > 0 ||
-			milestoneFilter || Object.values(customFilters).some((value) => value !== null && value !== "" && (!Array.isArray(value) || value.length > 0)),
-	);
 	const totalTasks = sortedBaseTasks.length;
-
-	useEffect(() => {
-		const paramStatuses = hasFilter("status") ? normalizeStatusFilters(getStatusFilters(searchParams), statusOptions) : [];
-		const paramExcludedStatuses = [...searchParams.getAll("excludeStatus")];
-		const excludedStatusesCsv = searchParams.get("excludeStatuses");
-		if (excludedStatusesCsv) {
-			paramExcludedStatuses.push(...excludedStatusesCsv.split(","));
-		}
-		const normalizedExcludedStatuses = (hasFilter("exclude_status") ? paramExcludedStatuses : [])
-			.map((status) => status.trim())
-			.filter((status) => status.length > 0);
-		const rawParamPriority = searchParams.get("priority") ?? "";
-		const paramPriority = hasFilter("priority") ? resolvePriorityValue(rawParamPriority, priorityOrder) ?? "" : "";
-		const paramMilestone = hasFilter("milestone") ? searchParams.get("milestone") ?? "" : "";
-		const normalizedLabels = (hasFilter("labels") ? [...searchParams.getAll("label"), ...searchParams.getAll("labels")] : [])
-			.flatMap((label) => label.split(","))
-			.map((label) => label.trim())
-			.filter(Boolean);
-
-		if (!areEqualStringArrays(paramStatuses, statusFilter)) {
-			setStatusFilter(paramStatuses);
-		}
-		if (!areEqualStringArrays(normalizedExcludedStatuses, excludedStatusFilter)) {
-			setExcludedStatusFilter(normalizedExcludedStatuses);
-		}
-		if (!isLoading && rawParamPriority !== paramPriority) {
-			setSearchParams(
-				(params) => {
-					if (paramPriority) {
-						params.set("priority", paramPriority);
-					} else {
-						params.delete("priority");
-					}
-					return params;
-				},
-				{ replace: true },
-			);
-		}
-		if (!isLoading && paramPriority !== priorityFilter) {
-			setPriorityFilter(paramPriority);
-		}
-		if (paramMilestone !== milestoneFilter) {
-			setMilestoneFilter(paramMilestone);
-		}
-		if (!areEqualStringArrays(normalizedLabels, labelFilter)) {
-			setLabelFilter(normalizedLabels);
-		}
-	}, [isLoading, priorityOrder, searchParams, setSearchParams, statusOptions]);
-	useEffect(() => {
-		if (isLoading) return;
-		const corrections = customFilterKeys.flatMap((key) => {
-			const field = schema.fields[key];
-			if (field?.type !== "enum") return [];
-			const raw = searchParams.get(key);
-			if (!raw) return [];
-			const canonical = field.values?.find((value) => value.toLowerCase() === raw.toLowerCase());
-			return canonical === raw ? [] : [{ key, canonical }];
-		});
-		if (!corrections.length) return;
-		setSearchParams((params) => {
-			for (const { key, canonical } of corrections) {
-				if (canonical) params.set(key, canonical);
-				else params.delete(key);
-			}
-			return params;
-		}, { replace: true });
-	}, [isLoading, schema, searchParams, setSearchParams]);
-
-	useEffect(() => {
-		if (!hasActiveFilters) {
-			setDisplayTasks(sortedBaseTasks);
-			setError(null);
-		}
-	}, [hasActiveFilters, sortedBaseTasks]);
-
-	useEffect(() => {
-		const filterByMilestone = (list: Task[]): Task[] => {
-			const normalized = canonicalizeMilestone(milestoneFilter);
-			if (!normalized) return list;
-			return list.filter((task) => {
-				const canonicalTaskMilestone = canonicalizeMilestone(task.milestone);
-				const taskKey = milestoneKey(canonicalTaskMilestone);
-				const normalizedTaskMilestone = taskKey && archivedMilestoneKeys.has(taskKey) ? "" : canonicalTaskMilestone;
-				if (normalized === "__none") {
-					return !normalizedTaskMilestone;
-				}
-				return normalizedTaskMilestone === normalized;
-			});
-		};
-
-		const shouldUseApi =
-			statusFilter.length > 0 ||
-			excludedStatusFilter.length > 0 ||
-			Boolean(priorityFilter) ||
-			labelFilter.length > 0;
-
-		if (!hasActiveFilters) {
-			return;
-		}
-
-		let cancelled = false;
-		setError(null);
-
-		const fetchFilteredTasks = async () => {
-			// If only milestone filter is active, filter locally to avoid an extra request
-			if (!shouldUseApi) {
-				setDisplayTasks(filterByMilestone(sortedBaseTasks));
-				return;
-			}
-			try {
-				const results = await apiClient.search({
-					types: ["task"],
-					status: statusFilter.length > 0 ? statusFilter : undefined,
-					excludeStatus: excludedStatusFilter.length > 0 ? excludedStatusFilter : undefined,
-					priority: priorityFilter || undefined,
-					labels: labelFilter.length > 0 ? labelFilter : undefined,
-				});
-				if (cancelled) {
-					return;
-				}
-				const taskResults = results.filter((result): result is TaskSearchResult => result.type === "task");
-				const filtered = filterByMilestone(taskResults.map((result) => result.task));
-				setDisplayTasks(sortTasksByIdDescending(filtered));
-			} catch (err) {
-				console.error("Failed to apply task filters:", err);
-				if (!cancelled) {
-					setDisplayTasks([]);
-					setError("Unable to fetch tasks for the selected filters.");
-				}
-			}
-		};
-
-		fetchFilteredTasks();
-
-		return () => {
-			cancelled = true;
-		};
-	}, [
-		hasActiveFilters,
-		excludedStatusFilter,
-		priorityFilter,
-		statusFilter,
-		labelFilter,
-		tasks,
-		milestoneFilter,
-		sortedBaseTasks,
-		milestoneAliasToCanonical,
-		archivedMilestoneKeys,
-	]);
 
 	const handleCleanupSuccess = async (message: string) => {
 		setShowCleanupModal(false);
@@ -606,7 +240,7 @@ const TaskList: React.FC<TaskListProps> = ({
 		if (sortColumn === "ordinal") return compareTaskIdsAscending(a, b);
 		return compareTaskIdsDescending(a.id, b.id);
 	}, [priorityOrder, registry, sortColumn, sortDirection, displayLang]);
-	const sortedDisplayTasks = useMemo(() => [...displayTasks].sort(compareTasks), [displayTasks, compareTasks]);
+	const sortedDisplayTasks = useMemo(() => [...sortedBaseTasks].sort(compareTasks), [sortedBaseTasks, compareTasks]);
 	const renderFieldCell = (task: Task, key: string) => {
 		const value = fieldValue(task, key);
 		const display = resolveDisplayField(task, key);
@@ -630,15 +264,7 @@ const TaskList: React.FC<TaskListProps> = ({
 			style: { ...cell.props.style, left: frozenOffsets[index] },
 		});
 	};
-	const matchingTasks = sortedDisplayTasks.filter((task) => (!overdueOnly || registry.overdueFields(task).length > 0) && customFilterKeys.every((key) => {
-		const wanted = customFilters[key];
-		if (wanted === null || wanted === undefined || wanted === "" || (Array.isArray(wanted) && !wanted.length)) return true;
-		const actual = fieldValue(task, key);
-		if (wanted === "__unassigned__") return !Array.isArray(actual) || actual.length === 0;
-		if (Array.isArray(wanted)) return Array.isArray(actual) && wanted.some((item) => actual.some((entry) => entry.toLowerCase() === item.toLowerCase()));
-		if (Array.isArray(actual)) return actual.some((item) => item.toLowerCase() === String(wanted).toLowerCase());
-		return String(actual ?? "").toLowerCase() === String(wanted).toLowerCase();
-	}));
+	const matchingTasks = hasActiveFilters ? sortedDisplayTasks.filter((task) => taskMatchesFilters(registry, task, filters, canonicalizeMilestone)) : sortedDisplayTasks;
 
 	const currentCount = matchingTasks.length;
 	const isGrouped = subtaskLayout === "grouped";
@@ -690,12 +316,6 @@ const TaskList: React.FC<TaskListProps> = ({
 				</ViewRow>
 
 				<TaskFilterDock tasks={tasks} milestones={filterMilestones} availableLabels={mergedAvailableLabels} />
-
-				{error && (
-					<div className="rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-						{error}
-					</div>
-				)}
 			</div>
 
 			{currentCount === 0 ? (

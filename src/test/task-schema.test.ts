@@ -166,7 +166,6 @@ describe("task schema", () => {
 	test("filters reject non-filterable types", () => {
 		expect(getDefaultTaskSchema().ui.task_filters).toEqual([
 			"status",
-			"exclude_status",
 			"assignee",
 			"labels",
 			"type",
@@ -182,12 +181,18 @@ describe("task schema", () => {
 		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [status, status,"))).toThrow(
 			/must not repeat/,
 		);
-		expect(() => parseTaskSchema(altered("exclude_status,", "overdue,"))).toThrow(/Overdue requires a date field/);
+		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [status, overdue,"))).toThrow(
+			/Overdue requires a date field/,
+		);
+		// An older schema may still list exclude_status; the status filter's "is not" stands in for it.
+		expect(
+			parseTaskSchema(altered("task_filters: [status,", "task_filters: [status, exclude_status,")).ui.task_filters,
+		).toContain("exclude_status");
 	});
 
 	test("combines older per-view filter lists when the shared list is absent", () => {
 		const legacy = getDefaultTaskSchemaText()
-			.replace("  task_filters: [status, exclude_status, assignee, labels, type, priority, milestone]\n", "")
+			.replace("  task_filters: [status, assignee, labels, type, priority, milestone]\n", "")
 			.replace(
 				"    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]",
 				"    card_fields: [type, priority, labels, created_date, updated_date, due_date, assignee]\n    filters: [assignee, type]",

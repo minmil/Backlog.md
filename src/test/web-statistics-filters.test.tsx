@@ -29,9 +29,9 @@ it("refetches statistics using the selected schema field", async () => {
 	schema.ui.task_filters = ["project", "assignee"];
 	schema.users = [{ handle: "@alice", name: "Alice", default: true }];
 	apiClient.fetchSchema = async () => schema;
-	const requests: string[][] = [];
-	apiClient.fetchStatistics = async (where = []) => {
-		requests.push(where);
+	const requests: string[] = [];
+	apiClient.fetchStatistics = async (filters = new URLSearchParams()) => {
+		requests.push(filters.toString());
 		return {
 			statusCounts: { "To Do": 1 }, priorityCounts: {}, outcomeCounts: {}, noPriorityCount: 0,
 			totalTasks: 1, completedTasks: 0, completionPercentage: 0, draftCount: 0,
@@ -47,5 +47,5 @@ it("refetches statistics using the selected schema field", async () => {
 	expect(container.querySelector('button[aria-label="Filter tasks by type"]')).toBeNull();
 	await act(async () => { project?.click(); });
 	await act(async () => { document.querySelector<HTMLButtonElement>('[role="option"][data-value="Alpha"]')?.click(); });
-	expect(requests.at(-1)).toEqual(["project=Alpha"]);
+	expect(requests.at(-1)).toBe("project=Alpha");
 });

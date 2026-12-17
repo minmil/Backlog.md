@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../lib/api';
 import type { TaskStatistics } from '../../core/statistics';
 import type { Milestone, Task } from '../../types';
 import { formatPriorityLabel } from '../../utils/priority-config';
+import { filterParamNames } from '../../utils/task-filters';
 import { isTerminalStatus } from '../../utils/terminal-status';
 import LoadingSpinner from './LoadingSpinner';
 import StoredDate from './StoredDate';
@@ -34,19 +35,11 @@ const Statistics: React.FC<StatisticsProps> = ({
 }) => {
 	const { schema } = useSchema();
 	const [filterParams] = useSharedFilterParams();
-	const filterKeys = schema.ui.task_filters;
-	const where = filterKeys.flatMap((key) => {
-		if (key === 'overdue') return [];
-		const values = key === 'status' ? filterParams.getAll('status') : key === 'exclude_status' ? [...filterParams.getAll('excludeStatus'), ...filterParams.getAll('excludeStatuses')] : key === 'labels' ? [...filterParams.getAll('label'), ...filterParams.getAll('labels')] : [filterParams.get(key)];
-		const selected = values.flatMap((value) => value?.split(',') ?? []).filter(Boolean);
-		if (!selected.length) return [];
-		if (key === 'exclude_status') return [`status!=${selected.join('|')}`];
-		if (key === 'assignee' && selected.includes('__unassigned__')) return ['assignee='];
-		if (key === 'milestone' && selected.includes('__none')) return ['milestone='];
-		return [`${key}=${selected.join('|')}`];
-	});
-	const overdueOnly = filterKeys.includes('overdue') && filterParams.get('overdue') === '1';
-	const whereKey = JSON.stringify({ where, overdueOnly });
+	// The server reads the filters from the same parameters as the board and All Tasks.
+	const filterQuery = useMemo(() => {
+		const names = filterParamNames(schema);
+		return new URLSearchParams([...filterParams].filter(([name]) => names.includes(name))).toString();
+	}, [filterParams, schema]);
 	const [statistics, setStatistics] = useState<StatisticsData | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -89,8 +82,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 				}, 800); // 800ms so users can actually read each message
 
 				// Fetch data (this happens in parallel with message cycling)
-				const filters = JSON.parse(whereKey) as { where: string[]; overdueOnly: boolean };
-				const data = await apiClient.fetchStatistics(filters.where, filters.overdueOnly);
+				const data = await apiClient.fetchStatistics(new URLSearchParams(filterQuery));
 				
 				// Stop the message cycling once data arrives
 				if (messageInterval) {
@@ -120,7 +112,7 @@ const Statistics: React.FC<StatisticsProps> = ({
 				clearInterval(messageInterval);
 			}
 		};
-	}, [whereKey]);
+	}, [filterQuery]);
 
 	if (loading || externalLoading) {
 		return (

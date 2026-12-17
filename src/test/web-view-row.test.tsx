@@ -8,7 +8,6 @@ import type { Task } from "../types/index.ts";
 import BoardPage from "../web/components/BoardPage.tsx";
 import { SchemaProvider } from "../web/components/schema/SchemaProvider.tsx";
 import TaskList from "../web/components/TaskList.tsx";
-import { apiClient } from "../web/lib/api.ts";
 
 const task = (id: string, overrides: Partial<Task> = {}): Task => ({
 	id,
@@ -28,11 +27,9 @@ const TASKS = [
 ];
 
 let root: Root | null = null;
-const originalSearch = apiClient.search.bind(apiClient);
 afterEach(async () => {
 	await act(async () => root?.unmount());
 	root = null;
-	apiClient.search = originalSearch;
 });
 
 const mount = async (element: React.ReactElement): Promise<HTMLElement> => {
@@ -76,7 +73,6 @@ describe("view row", () => {
 		);
 
 	it("puts the count left and Clean Up, Fold all and Grouped / Flat right on All Tasks, with Fold all gone in Flat", async () => {
-		apiClient.search = (async () => TASKS.filter((item) => item.status === "Done").map((item) => ({ type: "task" as const, task: item, score: 1 }))) as typeof apiClient.search;
 		const container = await renderList("/tasks?status=Done");
 		await act(async () => {});
 		expect(rowParts(container, "Task list view controls")).toEqual({ left: "Showing 2 of 3 tasks", right: ["Clean Up", "Fold all", "Subtask layout"] });
