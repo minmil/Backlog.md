@@ -20,6 +20,12 @@ export const OVERDUE = "overdue";
 
 /** "Is not" values live under this prefix, which no field key can start with. */
 const NOT_PREFIX = "not.";
+/**
+ * The pages' own URL parameters. A field with one of these keys is filtered under `field.<key>` instead: field keys
+ * cannot hold a dot, so no filter parameter can be one of them.
+ */
+const PAGE_PARAMS = new Set(["lang", "lane", "highlight", OVERDUE]);
+const FIELD_PREFIX = "field.";
 // Parameter names and values that earlier browser versions wrote. They are read, never written.
 const LEGACY_NAMES: Record<string, string[]> = {
 	labels: ["label"],
@@ -28,20 +34,32 @@ const LEGACY_NAMES: Record<string, string[]> = {
 const LEGACY_NO_VALUE = "__unassigned__";
 
 const parameterNames = (key: string, not: boolean): string[] => {
-	const name = not ? `${NOT_PREFIX}${key}` : key;
+	const name = not ? `${NOT_PREFIX}${key}` : PAGE_PARAMS.has(key) ? `${FIELD_PREFIX}${key}` : key;
 	return [name, ...(LEGACY_NAMES[name] ?? [])];
 };
 
 /** The views that filter tasks; each offers its own `filters` list, or else the schema's `task_filters`. */
 export type FilterView = "board" | "task_list" | "statistics";
 const FILTER_VIEWS: FilterView[] = ["board", "task_list", "statistics"];
+/** Field types whose values a filter offers as a list to tick by default; Labels is the one free list also offered. */
+const PICK_TYPES = new Set(["enum", "multi-enum", "bool", "user", "user-list", "milestone-ref"]);
 
 /**
  * The filter keys a view offers: the fields on its list that are not hidden, and `overdue` when a date field has an
- * overdue rule. The older `exclude_status` entry stands for status, whose filter can say "is not".
+ * overdue rule. The older `exclude_status` entry stands for status, whose filter can say "is not". With no list, a
+ * view offers every field with values to pick, in the schema's order, and overdue; the board leaves out status, which
+ * is its columns.
  */
 export function filterKeys(schema: TaskSchema, view: FilterView): string[] {
-	const list = schema.ui[view]?.filters ?? schema.ui.task_filters;
+	const list = schema.ui[view]?.filters ??
+		schema.ui.task_filters ?? [
+			...Object.entries(schema.fields)
+				.filter(
+					([key, field]) => (PICK_TYPES.has(field.type) || key === "labels") && !(view === "board" && key === "status"),
+				)
+				.map(([key]) => key),
+			OVERDUE,
+		];
 	const keys = new Set(list.map((key) => (key === "exclude_status" ? "status" : key)));
 	const canBeOverdue = Object.values(schema.fields).some((field) => field.type === "date" && field.overdue_when);
 	return [...keys].filter((key) => (key === OVERDUE ? canBeOverdue : schema.fields[key] && !schema.fields[key].hidden));
@@ -123,7 +141,7 @@ export function writeTaskFilters(
 	for (const name of filterParamNames(schema, view)) next.delete(name);
 	for (const filter of filters) {
 		if (filter.key === OVERDUE) next.set(OVERDUE, "1");
-		else for (const value of filter.values) next.append(filter.not ? `${NOT_PREFIX}${filter.key}` : filter.key, value);
+		else for (const value of filter.values) next.append(parameterNames(filter.key, filter.not)[0] as string, value);
 	}
 	return next;
 }

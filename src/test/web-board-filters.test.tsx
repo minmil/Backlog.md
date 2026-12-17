@@ -316,7 +316,7 @@ describe("Web board filters", () => {
 		const pills = container.querySelector("[aria-label='Filters in use']");
 		expect(toolbar?.contains(pills)).toBe(false);
 		expect(toolbar?.parentElement?.contains(pills)).toBe(true);
-		expect(ui.pills()).toEqual(["Assignee: alice", "Labels: bug, enhancement", "Type: Bug", "Priority: high"]);
+		expect(ui.pills()).toEqual(["Assignee: alice", "Labels: bug, enhancement", "Priority: high", "Type: Bug"]);
 		expect(ui.button()?.getAttribute("aria-label")).toBe("Filter, 4 in use");
 	});
 
@@ -418,7 +418,7 @@ describe("Web board filters", () => {
 			"http://localhost/board?assignee=alice&label=bug&priority=high&type=bug&view=compact",
 			{ availableTypes: ["Bug", "Feature"] },
 		);
-		expect(ui.pills()).toEqual(["Assignee: alice", "Labels: bug", "Type: Bug", "Priority: high"]);
+		expect(ui.pills()).toEqual(["Assignee: alice", "Labels: bug", "Priority: high", "Type: Bug"]);
 		expectVisibleTasks(container, ["Fix login bug"]);
 
 		const clearButton = Array.from(container.querySelectorAll("button")).find((button) =>

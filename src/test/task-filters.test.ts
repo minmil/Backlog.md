@@ -51,7 +51,7 @@ const matching = (filters: TaskFilter[], on: TaskSchema = schema()) => {
 describe("task filters", () => {
 	it("reads is and is not from repeated parameters, spelled as the field's values", () => {
 		const params = new URLSearchParams("status=to%20do&status=Done&not.priority=HIGH&assignee=@alice&view=compact");
-		expect(readTaskFilters(params, schema(), "board")).toEqual([
+		expect(readTaskFilters(params, schema(), "task_list")).toEqual([
 			{ key: "status", not: false, values: ["To Do", "Done"] },
 			{ key: "assignee", not: false, values: ["@alice"] },
 			{ key: "priority", not: true, values: ["high"] },
@@ -62,7 +62,7 @@ describe("task filters", () => {
 		const params = new URLSearchParams(
 			"status=To%20Do,In%20Progress&excludeStatus=done&excludeStatuses=In%20Progress&label=bug,ui&assignee=__unassigned__",
 		);
-		expect(readTaskFilters(params, schema(), "board")).toEqual([
+		expect(readTaskFilters(params, schema(), "task_list")).toEqual([
 			{ key: "status", not: false, values: ["To Do", "In Progress"] },
 			{ key: "status", not: true, values: ["Done", "In Progress"] },
 			{ key: "assignee", not: false, values: [NO_VALUE] },
@@ -89,21 +89,62 @@ describe("task filters", () => {
 
 	it("writes each value as its own parameter and leaves other parameters alone", () => {
 		const params = new URLSearchParams("excludeStatus=Done&label=bug&view=compact&status=To%20Do");
-		const written = writeTaskFilters(params, schema(), "board", [
+		const written = writeTaskFilters(params, schema(), "task_list", [
 			{ key: "status", not: true, values: ["Done", "In Progress"] },
 			{ key: "milestone", not: false, values: ["m-1", NO_VALUE] },
 		]);
 		expect(written.toString()).toBe(
 			"view=compact&not.status=Done&not.status=In+Progress&milestone=m-1&milestone=__none",
 		);
-		expect(readTaskFilters(written, schema(), "board")).toEqual([
+		expect(readTaskFilters(written, schema(), "task_list")).toEqual([
 			{ key: "status", not: true, values: ["Done", "In Progress"] },
 			{ key: "milestone", not: false, values: ["m-1", NO_VALUE] },
 		]);
 	});
 
+	it("offers every visible field with values to pick by default, in schema order, and leaves status off the board", () => {
+		const fields = ["assignee", "reporter", "labels", "milestone", "priority", "type"];
+		expect(filterKeys(schema(), "task_list")).toEqual(["status", ...fields]);
+		expect(filterKeys(schema(), "statistics")).toEqual(["status", ...fields]);
+		expect(filterKeys(schema(), "board")).toEqual(fields);
+		const more = schema((next) => {
+			next.fields.reporter = { ...next.fields.reporter, hidden: true } as TaskSchema["fields"][string];
+			next.fields.client_facing = { type: "bool", label: "Client facing" };
+			next.fields.estimate = { type: "number", label: "Estimate" };
+			next.fields.links = { type: "string-list", label: "Links" };
+			if (next.fields.due_date) next.fields.due_date.overdue_when = { status: ["To Do"] };
+		});
+		expect(filterKeys(more, "board")).toEqual([
+			"assignee",
+			"labels",
+			"milestone",
+			"priority",
+			"type",
+			"client_facing",
+			"overdue",
+		]);
+	});
+
+	it("filters a field named like a page parameter under field.<key>, leaving the page parameter alone", () => {
+		const withLang = schema((next) => {
+			next.fields.lang = { type: "enum", label: "Language", values: ["en", "fr"] };
+		});
+		expect(filterKeys(withLang, "board")).toContain("lang");
+		expect(filterParamNames(withLang, "board")).toContain("field.lang");
+		expect(filterParamNames(withLang, "board")).not.toContain("lang");
+		expect(readTaskFilters(new URLSearchParams("lang=fr"), withLang, "board")).toEqual([]);
+		const written = writeTaskFilters(new URLSearchParams("lang=ja"), withLang, "board", [
+			{ key: "lang", not: false, values: ["fr"] },
+			{ key: "lang", not: true, values: ["en"] },
+		]);
+		expect(written.toString()).toBe("lang=ja&field.lang=fr&not.lang=en");
+		expect(readTaskFilters(written, withLang, "board")).toEqual([
+			{ key: "lang", not: false, values: ["fr"] },
+			{ key: "lang", not: true, values: ["en"] },
+		]);
+	});
+
 	it("treats exclude_status as the status filter and offers overdue only with an overdue rule", () => {
-		expect(filterKeys(schema(), "board")).toEqual(["status", "assignee", "labels", "type", "priority", "milestone"]);
 		const overdue = schema((next) => {
 			next.ui.task_filters = ["exclude_status", "overdue"];
 			if (next.fields.due_date) next.fields.due_date.overdue_when = { status: ["To Do"] };
@@ -119,7 +160,7 @@ describe("task filters", () => {
 		expect(readTaskFilters(new URLSearchParams("overdue=1"), overdue, "board")).toEqual([
 			{ key: "overdue", not: false, values: [] },
 		]);
-		expect(readTaskFilters(new URLSearchParams("overdue=1"), schema(), "board")).toEqual([]);
+		expect(readTaskFilters(new URLSearchParams("overdue=1"), schema(), "task_list")).toEqual([]);
 	});
 
 	it("gives each view its own list, or else the shared one, and writes only the view's parameters", () => {

@@ -73,7 +73,7 @@ describe("the Filter button and its panel", () => {
 		expect(ui.button()?.querySelector("span")).toBeNull();
 		await ui.open();
 		expect(ui.dialog()?.getAttribute("aria-label")).toBe("Filters");
-		expect(ui.fields()).toEqual(["Status", "Assignee", "Labels", "Type", "Priority", "Milestone"]);
+		expect(ui.fields()).toEqual(["Status", "Assignee", "Labels", "Milestone", "Priority", "Type"]);
 		expect(ui.values()).toEqual(["To Do", "In Progress", "Done"]);
 
 		await ui.tick("Done", "To Do");
@@ -106,6 +106,39 @@ describe("the Filter button and its panel", () => {
 		expect(search).toBeTruthy();
 		await ui.field("Status");
 		expect(document.querySelector("[role='dialog'] input")).toBeNull();
+	});
+
+	it("offers a field only once there is a value to pick", async () => {
+		await mountList(getDefaultTaskSchema(), [...TASKS, task("TASK-5", { reporter: "@carol" })]);
+		await ui.open();
+		expect(ui.fields()).toEqual(["Status", "Assignee", "Reporter", "Labels", "Milestone", "Priority", "Type"]);
+	});
+
+	it("searches more than eight fields by name and keeps one height while moving between them", async () => {
+		const schema = structuredClone(getDefaultTaskSchema());
+		for (const name of ["Region", "Team", "Phase", "Stage"])
+			schema.fields[name.toLowerCase()] = { type: "enum", label: name, values: Array.from({ length: 12 }, (_, index) => `${name} ${index}`) };
+		await mountList(schema);
+		await ui.open();
+		const search = document.querySelector<HTMLInputElement>("input[aria-label='Search filter fields']");
+		expect(document.activeElement).toBe(search);
+		const body = () => ui.dialog()?.firstElementChild as HTMLElement;
+		const height = body().style.height;
+		expect(height).toBe("385px");
+		await ui.field("Region");
+		expect(body().style.height).toBe(height);
+
+		await act(async () => {
+			const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+			setValue?.call(search, "ta");
+			search?.dispatchEvent(new window.Event("input", { bubbles: true }));
+		});
+		expect(ui.fields()).toEqual(["Status", "Stage"]);
+		await ui.key("ArrowDown", search);
+		expect(document.activeElement?.textContent).toBe("Status");
+		await ui.key("ArrowUp");
+		expect(document.activeElement).toBe(search);
+		expect(body().style.height).toBe(height);
 	});
 
 	it("turns Overdue on and off from its one entry", async () => {

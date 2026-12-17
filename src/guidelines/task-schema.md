@@ -191,11 +191,11 @@ Browser task-detail edits save immediately. History keeps one net change for eac
 
 Each setting below lists field keys. Every listed field must be declared and not hidden, and may appear only once in a list. Filters only accept the filterable types.
 
-`task_filters` is the ordered filter list of Kanban, All Tasks, and Statistics. A view can replace it with a `filters` list of its own under `board`, `task_list`, or `statistics`; a view with neither list offers no filters. Use both forms together, for example to leave `status` off the board, where status is already the columns.
+Kanban, All Tasks, and Statistics offer as filters every field that is not hidden and has values to pick, in the order of `fields`: `enum`, `multi-enum`, `bool`, `user`, `user-list`, and `milestone-ref` fields, and `labels`. Kanban leaves out `status`, which is already its columns. A field with no values to pick, neither declared nor on any task, is not offered. To choose and order a view's filters, give it a `filters` list under `board`, `task_list`, or `statistics`. An older `task_filters` list does the same for every view without a list of its own.
 
-A filter keeps the tasks whose field is one of the chosen values, or with is not, none of them; it can also choose tasks where the field is empty. Selections carry between the views that list the same field and survive a browser reload. A selection on a field a view does not list is ignored there and kept for the views that list it. Reset filters clears the current view's filters only. Releases, drafts, task details, and document and decision views do not apply these filters. In addition to declared filterable fields, a filter list may hold `overdue`, which adds a checkbox when at least one date field defines `overdue_when`. An older `exclude_status` entry is still accepted and adds nothing: the status filter's is not covers it.
+A filter keeps the tasks whose field is one of the chosen values, or with is not, none of them; it can also choose tasks where the field is empty. Selections carry between the views that offer the same field and survive a browser reload. A selection on a field a view does not offer is ignored there and kept for the views that offer it. Reset filters clears the current view's filters only. Releases, drafts, task details, and document and decision views do not apply these filters. When at least one date field defines `overdue_when`, the filters also offer Overdue; a `filters` list adds it with an `overdue` entry. An older `exclude_status` entry is still accepted and adds nothing: the status filter's is not covers it.
 
-The page address carries the filters, one parameter per value: `status=To%20Do&status=Done` for is, `not.status=Done` for is not, and `__none` for an empty field, as in `milestone=__none`.
+The page address carries the filters, one parameter per value: `status=To%20Do&status=Done` for is, `not.status=Done` for is not, and `__none` for an empty field, as in `milestone=__none`. A field whose key is one of the page's own parameters, `lang`, `lane`, `highlight`, or `overdue`, is written as `field.<key>`, as in `field.lang=fr`.
 
 #### `board`
 
@@ -204,7 +204,7 @@ The page address carries the filters, one parameter per value: `status=To%20Do&s
 | `card_fields` | yes | Fields on each card. Cards group pills, lists, and footer values, and keep the listed order within each group. The task ID and title are always shown, so do not list `id` or `title`. |
 | `card_id_field` | no | A visible `sequence` field shown beside the task ID. |
 | `user_display` | no | `name` (default) or `initials`: how cards show people. |
-| `filters` | no | The board's filters, in place of `task_filters`. |
+| `filters` | no | The board's filters, in order, in place of the default. |
 
 #### `task_list`
 
@@ -215,7 +215,7 @@ The All Tasks table.
 | `frozen_columns` | no | Leading columns that stay in place while the table scrolls sideways. With this set, the table shows exactly the listed columns. |
 | `columns` | yes | The other columns, in order. A field goes in `frozen_columns` or `columns`, never both. Without `frozen_columns`, `id` and `title` are added at the front if neither is listed. |
 | `user_display` | no | `name` (default) or `initials`. |
-| `filters` | no | The All Tasks filters, in place of `task_filters`. |
+| `filters` | no | The All Tasks filters, in order, in place of the default. |
 
 People can resize columns in the browser; widths are kept per browser, not in the schema.
 
@@ -223,7 +223,7 @@ People can resize columns in the browser; widths are kept per browser, not in th
 
 | Setting | Required | Purpose |
 | --- | --- | --- |
-| `filters` | no | The Statistics filters, in place of `task_filters`. |
+| `filters` | no | The Statistics filters, in order, in place of the default. |
 
 #### `milestone_tasks`
 
@@ -312,7 +312,6 @@ sections:
   history: {kind: history, title: History}
 
 ui:
-  task_filters: [status, project, type, assignee, priority, client_facing, overdue]
   board:
     card_id_field: client_ref
     card_fields: [type, project, priority, due_date, assignee]

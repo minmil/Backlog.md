@@ -35,11 +35,15 @@ export function useTaskFilters(
 ) {
 	const { schema, registry } = useSchema();
 	const [params, setParams] = useSharedFilterParams();
-	const keys = useMemo(() => filterKeys(schema, view), [schema, view]);
 	const labels = useMemo(() => collectAvailableLabels(tasks, availableLabels), [tasks, availableLabels]);
 	const choices = useCallback(
 		(key: string): string[] => (key === "labels" ? labels : filterChoices(registry, tasks, key)),
 		[labels, registry, tasks],
+	);
+	/** The view's filter fields that have values to pick. */
+	const keys = useMemo(
+		() => filterKeys(schema, view).filter((key) => key === OVERDUE || choices(key).length > 0),
+		[schema, view, choices],
 	);
 	const filters = useMemo(() => readTaskFilters(params, schema, view, choices), [params, schema, view, choices]);
 	const setFilters = useCallback(

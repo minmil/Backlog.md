@@ -296,7 +296,6 @@ describe("Web board project filter", () => {
 		if (availableProjects?.length) {
 			schema.fields.project!.values = availableProjects;
 			schema.fields.project!.hidden = false;
-			schema.ui.task_filters.push("project");
 			schema.ui.board.card_fields.push("project");
 		}
 		activeRoot = createRoot(container);

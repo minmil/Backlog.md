@@ -14,7 +14,7 @@ export const LINK_CLASS =
 const BADGE_CLASS =
 	"inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] bg-blue-50 px-1.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300";
 const ROW_CLASS =
-	"flex w-full items-center gap-2.5 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-[13px] text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none dark:text-gray-200 dark:hover:bg-white/5 dark:focus:bg-white/5";
+	"flex h-8 w-full items-center gap-2.5 whitespace-nowrap rounded-md px-2 text-left text-[13px] text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none dark:text-gray-200 dark:hover:bg-white/5 dark:focus:bg-white/5";
 
 function CheckBox({ checked }: { checked: boolean }) {
 	return (
@@ -57,7 +57,7 @@ function usePopover(label: string, align: "start" | "end", minWidth: number) {
 	const [open, setOpen] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
-	const { style, place } = useAnchoredMenu(open, setOpen, triggerRef, menuRef, { minWidth, height: 360, align });
+	const { style, place } = useAnchoredMenu(open, setOpen, triggerRef, menuRef, { minWidth, height: 400, align });
 	useEffect(() => {
 		if (open) menuRef.current?.querySelector<HTMLElement>("input, [tabindex='0']")?.focus({ preventScroll: true });
 	}, [open]);
@@ -146,8 +146,8 @@ function ValueList({ state, fieldKey, onBack }: { state: TaskFilterState; fieldK
 	};
 
 	return (
-		<div className="w-60">
-			<div className="flex items-center justify-between gap-3 px-2 pb-2 pt-1 text-[13px] font-semibold text-gray-900 dark:text-gray-100">
+		<div className="flex h-full w-60 flex-col">
+			<div className="flex h-9 shrink-0 items-center justify-between gap-3 px-2 text-[13px] font-semibold text-gray-900 dark:text-gray-100">
 				<span className="truncate">{label}</span>
 				<SegmentedControl
 					aria-label={`${label} condition`}
@@ -175,7 +175,7 @@ function ValueList({ state, fieldKey, onBack }: { state: TaskFilterState; fieldK
 					}}
 				/>
 			) : null}
-			<div ref={listRef} role="group" aria-label={`${label} values`} className="max-h-64 overflow-y-auto py-1">
+			<div ref={listRef} role="group" aria-label={`${label} values`} className="max-h-[264px] min-h-0 flex-1 overflow-y-auto py-1">
 				{shown.length === 0 ? (
 					<p className="px-2 py-1.5 text-[13px] text-gray-500 dark:text-gray-400">{query ? "Nothing matches" : "Nothing to choose"}</p>
 				) : (
@@ -197,7 +197,7 @@ function ValueList({ state, fieldKey, onBack }: { state: TaskFilterState; fieldK
 					))
 				)}
 			</div>
-			<div className="flex justify-end border-t border-gray-200 px-2 pb-0.5 pt-1.5 dark:border-gray-700">
+			<div className="mt-auto flex h-8 shrink-0 items-center justify-end border-t border-gray-200 px-2 dark:border-gray-700">
 				<button type="button" aria-label={`Clear the ${label} filter`} onClick={() => state.setFilter(fieldKey, null)} className={LINK_CLASS}>
 					Clear
 				</button>
@@ -206,69 +206,120 @@ function ValueList({ state, fieldKey, onBack }: { state: TaskFilterState; fieldK
 	);
 }
 
+const ROW_PX = 32;
+const SEARCH_PX = 41;
+// A list scrolls past eight rows, as it gets a search box past eight entries.
+const listHeight = (count: number) => Math.min(Math.max(count, 1), SEARCH_MIN_OPTIONS) * ROW_PX;
+
 /**
- * The view's filter fields on the left and the chosen field's values on the right. Up and Down move between the
- * fields, Right goes into the values; Overdue turns on and off in place.
+ * Room for the field list and for the longest value list, each up to eight rows, so the panel keeps one height while
+ * focus moves between fields. The sums follow the fixed heights of the rows, search boxes, headers and footers.
+ */
+function panelHeight(state: TaskFilterState): number {
+	const search = (count: number) => (count > SEARCH_MIN_OPTIONS ? SEARCH_PX : 0);
+	const fields = search(state.keys.length) + 12 + listHeight(state.keys.length);
+	const values = state.keys
+		.filter((key) => key !== OVERDUE)
+		.map((key) => state.options(key).length)
+		.map((count) => 12 + 36 + search(count) + 8 + listHeight(count) + 32);
+	return Math.max(fields, ...values);
+}
+
+/**
+ * The view's filter fields on the left and the chosen field's values on the right. More than eight fields get a search
+ * box. Up and Down move between the fields, Right goes into the values; Overdue turns on and off in place.
  */
 function FilterPanel({ state }: { state: TaskFilterState }) {
+	const [height] = useState(() => panelHeight(state));
+	const [query, setQuery] = useState("");
+	const matching = (text: string) => (text ? state.keys.filter((key) => matchesQuery(state.label(key), text)) : state.keys);
+	const shown = matching(query);
 	const [current, setCurrent] = useState(
 		() => state.filters.find((filter) => filter.key !== OVERDUE)?.key ?? state.keys.find((key) => key !== OVERDUE),
 	);
 	const [focused, setFocused] = useState(current ?? state.keys[0]);
+	const tabStop = focused && shown.includes(focused) ? focused : shown[0];
+	const searchable = state.keys.length > SEARCH_MIN_OPTIONS;
+	const searchRef = useRef<HTMLInputElement>(null);
 	const fieldsRef = useRef<HTMLDivElement>(null);
 	const valuesRef = useRef<HTMLDivElement>(null);
+	const fieldRows = () => [...(fieldsRef.current?.querySelectorAll<HTMLElement>("button") ?? [])];
 	const overdue = state.filters.some((filter) => filter.key === OVERDUE);
 	const toggleOverdue = () => state.setFilter(OVERDUE, overdue ? null : { key: OVERDUE, not: false, values: [] });
 	const onFieldKey = (event: React.KeyboardEvent) => {
 		if (event.key === "ArrowRight") {
 			event.preventDefault();
 			valuesRef.current?.querySelector<HTMLElement>("input, [tabindex='0']")?.focus();
-		} else rove(event, [...(fieldsRef.current?.querySelectorAll<HTMLElement>("button") ?? [])]);
+		} else if (event.key === "ArrowUp" && searchable && fieldRows()[0] === document.activeElement) {
+			event.preventDefault();
+			searchRef.current?.focus();
+		} else rove(event, fieldRows());
+	};
+	const search = (next: string) => {
+		setQuery(next);
+		const matches = matching(next);
+		if (current && !matches.includes(current)) setCurrent(matches.find((key) => key !== OVERDUE) ?? current);
 	};
 	return (
-		<div className="flex">
-			<div ref={fieldsRef} role="group" aria-label="Filter fields" className="w-44 shrink-0 border-r border-gray-200 p-1.5 dark:border-gray-700">
-				{state.keys.map((key) => {
-					const roving = { tabIndex: key === focused ? 0 : -1, onKeyDown: onFieldKey };
-					if (key === OVERDUE)
+		<div className="flex" style={{ height }}>
+			<div className="flex w-44 shrink-0 flex-col border-r border-gray-200 dark:border-gray-700">
+				{searchable ? (
+					<MenuSearch
+						inputRef={searchRef}
+						aria-label="Search filter fields"
+						value={query}
+						onChange={(event) => search(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key !== "ArrowDown" && event.key !== "Enter") return;
+							event.preventDefault();
+							fieldRows()[0]?.focus();
+						}}
+					/>
+				) : null}
+				<div ref={fieldsRef} role="group" aria-label="Filter fields" className="min-h-0 flex-1 overflow-y-auto p-1.5">
+					{shown.length === 0 ? <p className="px-2 py-1.5 text-[13px] text-gray-500 dark:text-gray-400">Nothing matches</p> : null}
+					{shown.map((key) => {
+						const roving = { tabIndex: key === tabStop ? 0 : -1, onKeyDown: onFieldKey };
+						if (key === OVERDUE)
+							return (
+								<button
+									key={key}
+									type="button"
+									role="checkbox"
+									aria-checked={overdue}
+									{...roving}
+									onKeyDown={(event) => tick(event, toggleOverdue) || onFieldKey(event)}
+									onFocus={() => setFocused(key)}
+									onClick={toggleOverdue}
+									className={`${ROW_CLASS} justify-between`}
+								>
+									{state.label(key)}
+									<CheckBox checked={overdue} />
+								</button>
+							);
+						const count = state.filters.find((filter) => filter.key === key)?.values.length ?? 0;
 						return (
 							<button
 								key={key}
 								type="button"
-								role="checkbox"
-								aria-checked={overdue}
+								aria-current={key === current ? "true" : undefined}
 								{...roving}
-								onKeyDown={(event) => tick(event, toggleOverdue) || onFieldKey(event)}
-								onFocus={() => setFocused(key)}
-								onClick={toggleOverdue}
-								className={`${ROW_CLASS} justify-between`}
+								onFocus={() => {
+									setFocused(key);
+									setCurrent(key);
+								}}
+								onClick={() => setCurrent(key)}
+								className={`${ROW_CLASS} justify-between ${key === current ? "bg-gray-100 text-gray-900 dark:bg-white/5 dark:text-gray-100" : ""}`}
 							>
 								{state.label(key)}
-								<CheckBox checked={overdue} />
+								{count ? <span className={BADGE_CLASS}>{count}</span> : null}
 							</button>
 						);
-					const count = state.filters.find((filter) => filter.key === key)?.values.length ?? 0;
-					return (
-						<button
-							key={key}
-							type="button"
-							aria-current={key === current ? "true" : undefined}
-							{...roving}
-							onFocus={() => {
-								setFocused(key);
-								setCurrent(key);
-							}}
-							onClick={() => setCurrent(key)}
-							className={`${ROW_CLASS} justify-between ${key === current ? "bg-gray-100 text-gray-900 dark:bg-white/5 dark:text-gray-100" : ""}`}
-						>
-							{state.label(key)}
-							{count ? <span className={BADGE_CLASS}>{count}</span> : null}
-						</button>
-					);
-				})}
+					})}
+				</div>
 			</div>
 			{current ? (
-				<div ref={valuesRef} className="p-1.5">
+				<div ref={valuesRef} className="h-full p-1.5">
 					<ValueList
 						key={current}
 						state={state}

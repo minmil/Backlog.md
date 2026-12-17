@@ -164,30 +164,16 @@ describe("task schema", () => {
 	});
 
 	test("filters reject non-filterable types", () => {
-		expect(getDefaultTaskSchema().ui.task_filters).toEqual([
-			"status",
-			"assignee",
-			"labels",
-			"type",
-			"priority",
-			"milestone",
-		]);
-		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [title,"))).toThrow(
-			/cannot be filtered/,
-		);
-		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [missing,"))).toThrow(
-			/Unknown field missing/,
-		);
-		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [status, status,"))).toThrow(
-			/must not repeat/,
-		);
-		expect(() => parseTaskSchema(altered("task_filters: [status,", "task_filters: [status, overdue,"))).toThrow(
-			/Overdue requires a date field/,
-		);
+		const withTaskFilters = (list: string) =>
+			getDefaultTaskSchemaText().replace("\nui:\n", `\nui:\n  task_filters: [${list}]\n`);
+		expect(getDefaultTaskSchema().ui.task_filters).toBeUndefined();
+		expect(parseTaskSchema(withTaskFilters("status, assignee")).ui.task_filters).toEqual(["status", "assignee"]);
+		expect(() => parseTaskSchema(withTaskFilters("title"))).toThrow(/cannot be filtered/);
+		expect(() => parseTaskSchema(withTaskFilters("missing"))).toThrow(/Unknown field missing/);
+		expect(() => parseTaskSchema(withTaskFilters("status, status"))).toThrow(/must not repeat/);
+		expect(() => parseTaskSchema(withTaskFilters("status, overdue"))).toThrow(/Overdue requires a date field/);
 		// An older schema may still list exclude_status; the status filter's "is not" stands in for it.
-		expect(
-			parseTaskSchema(altered("task_filters: [status,", "task_filters: [status, exclude_status,")).ui.task_filters,
-		).toContain("exclude_status");
+		expect(parseTaskSchema(withTaskFilters("status, exclude_status")).ui.task_filters).toContain("exclude_status");
 	});
 
 	test("keeps each view's own filter list next to the shared one and checks each under its own path", () => {
@@ -201,7 +187,7 @@ describe("task schema", () => {
 					"    columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]",
 					`    columns: [id, title, status, priority, ordinal, labels, assignee, milestone, created_date]\n    filters: [${list}]`,
 				)
-				.replace("  task_filters: [status, assignee, labels, type, priority, milestone]\n", task)
+				.replace("\nui:\n", `\nui:\n${task}`)
 				.concat(statistics);
 		const both = parseTaskSchema(
 			withViews("  task_filters: [status, assignee, labels, type, priority, milestone]\n", "status, assignee"),
@@ -212,7 +198,7 @@ describe("task schema", () => {
 		expect(both.ui.statistics).toBeUndefined();
 
 		const viewsOnly = parseTaskSchema(withViews("", "status, exclude_status", "  statistics:\n    filters: []\n"));
-		expect(viewsOnly.ui.task_filters).toEqual([]);
+		expect(viewsOnly.ui.task_filters).toBeUndefined();
 		expect(viewsOnly.ui.task_list.filters).toEqual(["status", "exclude_status"]);
 		expect(viewsOnly.ui.statistics?.filters).toEqual([]);
 

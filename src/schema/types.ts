@@ -91,7 +91,7 @@ export interface TaskSchema {
 	sections: Record<string, SchemaSection>;
 	ui: {
 		/** The task filters of every view without a `filters` list of its own. */
-		task_filters: string[];
+		task_filters?: string[];
 		board: { card_fields: string[]; card_id_field?: string; user_display?: UserDisplay; filters?: string[] };
 		task_list: { frozen_columns: string[]; columns: string[]; user_display?: UserDisplay; filters?: string[] };
 		statistics?: { filters?: string[] };

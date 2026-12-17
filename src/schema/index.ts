@@ -542,7 +542,8 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	const board = record(source?.board);
 	const taskList = record(source?.task_list);
 	const statistics = record(source?.statistics);
-	// task_filters is the list of every view without a `filters` list of its own.
+	// task_filters is the list of every view without a `filters` list of its own; with neither, a view offers every
+	// field with values to pick.
 	const filterList = (area: Record<string, unknown> | null | undefined, path: string, name: string) => {
 		if (area?.[name] === undefined) return undefined;
 		const keys = validateArea(area, path, name, fields, issues, true);
@@ -550,7 +551,7 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 			issues.push({ key: `${path}.${name}`, message: "Overdue requires a date field with overdue_when" });
 		return keys;
 	};
-	const taskFilters = filterList(source, "ui", "task_filters") ?? [];
+	const taskFilters = filterList(source, "ui", "task_filters");
 	const boardFilters = filterList(board, "ui.board", "filters");
 	const taskListFilters = filterList(taskList, "ui.task_list", "filters");
 	const statisticsFilters = filterList(statistics, "ui.statistics", "filters");
@@ -638,7 +639,7 @@ function validateUi(value: unknown, fields: Record<string, SchemaField>, issues:
 	validateReference(cardId, "ui.board.card_id_field");
 	const header = validateHeader(taskDetail?.header, fields, issues, validateReference);
 	return {
-		task_filters: taskFilters,
+		...(taskFilters ? { task_filters: taskFilters } : {}),
 		board: {
 			card_fields: validateArea(
 				{ card_fields: pick(board, "card_fields", "card", "ui.board") },

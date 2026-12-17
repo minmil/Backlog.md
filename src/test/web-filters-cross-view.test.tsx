@@ -64,7 +64,9 @@ const mount = async (element: React.ReactElement): Promise<HTMLElement> => {
 	return container;
 };
 
-const schema = getDefaultTaskSchema();
+// One list for every view: by default the board leaves out status, which is its columns.
+const schema = structuredClone(getDefaultTaskSchema());
+schema.ui.task_filters = ["status", "assignee", "labels", "milestone"];
 const idsIn = (text: string) => TASKS.map((item) => item.id).filter((id) => text.includes(`Card ${id}`));
 
 const boardTasks = async (query: string) => {
